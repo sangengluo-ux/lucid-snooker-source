@@ -181,7 +181,7 @@ jobs:
           $manifest = [ordered]@{
             version = $env:VERSION
             notes = $notes
-            published = (Get-Date).ToString('yyyy-MM-dd')
+            published = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'China Standard Time').ToString('yyyy-MM-dd')
             base_url = "https://github.com/$($env:UPDATE_REPO)/releases/download/$($env:TAG)/"
             files = @(
               [ordered]@{
