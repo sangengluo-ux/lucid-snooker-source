@@ -77,7 +77,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $exe = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
           if (-not (Test-Path -LiteralPath $exe)) {
             New-Item -ItemType Directory -Force -Path $env:GODOT_DIR | Out-Null
             $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
@@ -95,7 +95,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
           $log = Join-Path $env:RUNNER_TEMP 'godot_import.log'
           & $godot --headless --path $env:GITHUB_WORKSPACE --import *> $log
           $code = $LASTEXITCODE
@@ -114,7 +114,7 @@ jobs:
           EXPECTED_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
           $log = Join-Path $env:RUNNER_TEMP 'godot_smoke.log'
           & $godot --headless --path $env:GITHUB_WORKSPACE --quit-after 10 *> $log
           $code = $LASTEXITCODE
@@ -131,7 +131,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
           $version = '${{ steps.ver.outputs.version }}'
           $buildDir = Join-Path $env:GITHUB_WORKSPACE 'build'
           New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
