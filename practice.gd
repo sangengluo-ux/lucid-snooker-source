@@ -424,6 +424,7 @@ func _setup_online_match(host_name: String, guest_name: String, frames_count: in
 	mode = 0
 	difficulty = 1
 	online_active = true
+	sound.announce_quiet()
 	my_seat = seat
 	online_host_name = host_name
 	online_guest_name = guest_name
@@ -473,6 +474,7 @@ func _start_mode(chosen: int, level: int) -> void :
 	decision_pending = false
 	_clear_remote_aim()
 	mode = chosen
+	if mode == 0: sound.announce_quiet()
 	difficulty = level
 	first_breaker = menu.opening_player.selected
 	match_frames = menu.frame_count.get_selected_id()
@@ -2083,6 +2085,7 @@ func _finish_shot() -> void :
 	if drill == 0:
 		var run_before: = rules.current_break
 		var before: = rules.player
+		var penalty_before: = rules.penalty
 		if before == 0: opponent.failed_lines.clear()
 		var fallen: = stats.drops(model, rules)
 		var was_over: = rules.beyond()
@@ -2096,6 +2099,7 @@ func _finish_shot() -> void :
 		scoreboard.record_pots(model, fallen, rules.last_points > 0 and not rules.last_foul, run_before)
 		if mode == 0: stats.settle(rules, fallen)
 		if not _finished(): sound.reward(model, rules, run_before, fallen)
+		if rules.last_foul: sound.announce_foul(rules.penalty - penalty_before)
 		var voice_id: = 0 if before == 0 else opponent.profile + 1
 		if _finished():
 			if mode == 0: _commit_frame()
@@ -2300,6 +2304,10 @@ func _apply_foul_choice(replay: bool, restore: = false) -> void :
 	var reset_layout: = replay and (rules.player == 0 or restore)
 	if not rules.choose_after_foul(model, replay, restore):
 		return
+	if restore:
+		sound.announce_miss()
+	if rules.free_available:
+		sound.announce_free_ball()
 	if reset_layout:
 		if _is_ai_turn() and opponent.selected != null:
 			if retry_goal == 0:

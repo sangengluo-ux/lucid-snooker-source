@@ -34,13 +34,28 @@ var music_enabled: = true
 var music = AudioStreamPlayer.new()
 var calls = AudioStreamPlayer.new()
 var queue = []
-var clips = []
+var ball_clips = []
+var rail_soft = []
+var rail_firm = []
+var corner_soft = []
+var corner_firm = []
+var side_soft = []
+var side_firm = []
+var cue_clips = []
 var voices = []
 var cursor = 0
 var match_track: AudioStreamMP3
 var in_game = false
 var activity = 0.0
 var bus_name = "TableMix"
+
+
+func _load_clips(prefix: String, count: int) -> Array:
+	var result = []
+	for i in count:
+		result.append(load("res://media/impact/%s_%d.wav" % [prefix, i]) as AudioStreamWAV)
+	return result
+
 
 func _ready():
 	var bus = AudioServer.get_bus_index(bus_name)
@@ -51,10 +66,15 @@ func _ready():
 		var limiter = AudioEffectHardLimiter.new()
 		limiter.ceiling_db = -4.0
 		AudioServer.add_bus_effect(bus, limiter)
-	for i in 8:
-		clips.append(load("res://media/%d_%d.wav" % [i / 2, i % 2]) as AudioStreamWAV)
-	for file in ["side_drop", "side_ring"]:
-		clips.append(load("res://media/%s.wav" % file) as AudioStreamWAV)
+	ball_clips = _load_clips("ball", 4)
+	# rail_0/1 are soft, rail_2/3 are firm; keep the velocity banks explicit.
+	rail_soft = _load_clips("rail", 2)
+	rail_firm = [load("res://media/impact/rail_2.wav") as AudioStreamWAV, load("res://media/impact/rail_3.wav") as AudioStreamWAV]
+	corner_soft = [load("res://media/impact/corner_0.wav") as AudioStreamWAV, load("res://media/impact/corner_1.wav") as AudioStreamWAV]
+	corner_firm = [load("res://media/impact/corner_2.wav") as AudioStreamWAV, load("res://media/impact/corner_3.wav") as AudioStreamWAV]
+	side_soft = [load("res://media/impact/side_0.wav") as AudioStreamWAV, load("res://media/impact/side_1.wav") as AudioStreamWAV]
+	side_firm = [load("res://media/impact/side_2.wav") as AudioStreamWAV, load("res://media/impact/side_3.wav") as AudioStreamWAV]
+	cue_clips = _load_clips("cue", 3)
 	for i in 32:
 		var p = AudioStreamPlayer3D.new()
 		p.unit_size = 3.6
@@ -109,40 +129,54 @@ func _free_voice(priority: bool) -> AudioStreamPlayer3D:
 			return player
 	return null
 
+func _pick_clip(bank: Array) -> AudioStreamWAV:
+	return bank[randi() % bank.size()] as AudioStreamWAV
+
+
 func play_impact(kind: int, at: Vector2, speed: float):
 	if kind < 0 or kind > 3: return
 	var t = smoothstep(0.02, [3.1, 3.6, 2.45, 5.6][kind], speed)
 	var gain = lerpf(0.075, 1.0, pow(t, 0.37)) / sqrt(1.0 + activity * 0.38)
 	activity += gain
 	if kind != 1:
-		var clip: = 0
+		var clip: AudioStreamWAV
 		var db: = 0.0
+		var pitch: = 1.0
 		if kind == CUE:
-			clip = 6 + int(speed >= 2.15)
+			# Soft, standard and firm cue strikes, with slight natural pitch variation.
+			var strike: = 0 if speed < 1.1 else (1 if speed < 2.8 else 2)
+			clip = cue_clips[strike]
 			db = lerpf(-16.0, -3.5, pow(clampf(speed / 4.8, 0.0, 1.0), 0.64))
+			pitch = randf_range(0.985, 1.015) + 0.018 * clampf(speed / 4.8, 0.0, 1.0)
 		elif kind == 0:
-			clip = cursor % 2
+			# Real phenolic snooker-ball clashes with four natural variants.
+			clip = _pick_clip(ball_clips)
 			db = lerpf(-23.0, -5.0, smoothstep(0.02, 0.85, speed))
 			db += 2.0 * smoothstep(0.85, 3.5, speed)
+			pitch = randf_range(0.965, 1.035) + 0.018 * smoothstep(0.85, 3.5, speed)
 		else:
 			var ring: = speed >= 1.48
-			clip = (8 if absf(at.x) < 0.2 else 4) + int(ring)
+			if absf(at.x) < 0.2:
+				clip = _pick_clip(side_firm if ring else side_soft)
+			else:
+				clip = _pick_clip(corner_firm if ring else corner_soft)
 			db = lerpf(-8.0, -2.0, smoothstep(1.48, 3.4, speed)) if ring else lerpf(-19.0, -11.0, smoothstep(0.0, 1.48, speed))
+			pitch = randf_range(0.975, 1.025) + (0.012 if ring else 0.0)
 		var voice: = _free_voice(kind == CUE or kind == 2)
 		if voice == null: return
 		voice.position = Vector3(at.x, 0.03, at.y)
-		voice.stream = clips[clip]
+		voice.stream = clip
 		voice.volume_db = db - linear_to_db(sqrt(1.0 + maxf(activity - gain, 0.0) * 0.38))
-		voice.pitch_scale = 1.0
+		voice.pitch_scale = pitch
 		voice.play()
 		return
 
 	var p: = _free_voice(false)
 	if p == null: return
 	p.position = Vector3(at.x, 0.03, at.y)
-	p.stream = clips[2 + int(t >= 0.5)]
+	p.stream = _pick_clip(rail_firm if t >= 0.5 else rail_soft)
 	p.volume_db = linear_to_db(gain) - 15.0
-	p.pitch_scale = 1.0
+	p.pitch_scale = randf_range(0.955, 1.045)
 	p.play()
 
 func _process(dt):
@@ -153,6 +187,22 @@ func _process(dt):
 	duck = move_toward(duck, 10.0 if talking else (5.0 if crowd.playing else 0.0), dt * (60.0 if talking else 9.0))
 	music.volume_db = (-20.786 if in_game else -16.0) - duck
 	crowd.volume_db = move_toward(crowd.volume_db, crowd_level - (6.0 if calls.playing else 0.0), dt * 45.0)
+
+func _queue_referee(call_name: String):
+	queue.append(call_name)
+	if not calls.playing and pause_time <= 0.0: next_call()
+
+func announce_foul(points: int):
+	_queue_referee("ref_foul%d" % clampi(points, 4, 7))
+
+func announce_miss():
+	_queue_referee("ref_miss")
+
+func announce_free_ball():
+	_queue_referee("ref_free")
+
+func announce_quiet():
+	_queue_referee("ref_quiet")
 
 func number(n: int):
 	if n == 0: queue.append("v8")

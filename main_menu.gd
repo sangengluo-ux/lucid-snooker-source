@@ -169,6 +169,10 @@ func _ready() -> void :
 	music_credit.text = "配乐 Lobby Time · Kevin MacLeod (Incompetech) · CC BY 4.0"
 	music_credit.uri = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054"
 	help.add_child(music_credit)
+	var sfx_credit: = LinkButton.new()
+	sfx_credit.text = "球台音效 Iain McCurdy · KVV_Audio · 署名与许可"
+	sfx_credit.uri = "https://github.com/sangengluo-ux/lucid-snooker-updates/blob/main/AUDIO_CREDITS.md"
+	help.add_child(sfx_credit)
 	var help_actions: = HBoxContainer.new()
 	help.add_child(help_actions)
 	_button(help_actions, "返回主菜单", _show_cover)
