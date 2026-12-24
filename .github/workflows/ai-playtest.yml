@@ -1,0 +1,226 @@
+name: Cloud AI Playtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: 'AI 自对弈局数（默认 3）'
+        required: false
+        default: '3'
+      max_shots:
+        description: '每局最大杆数（默认 220）'
+        required: false
+        default: '220'
+      think_ms:
+        description: 'AI 每杆思考预算毫秒（默认 1800）'
+        required: false
+        default: '1800'
+      seed:
+        description: '随机种子（默认 20261225）'
+        required: false
+        default: '20261225'
+      pairs:
+        description: '难度组合，例如 2:2,2:1,1:0'
+        required: false
+        default: '2:2,2:1,1:0'
+  schedule:
+    # 每天北京时间 04:00 自动在云端跑一轮，不需要玩家电脑开机。
+    - cron: '0 20 * * *'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: lucid-ai-playtest
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: '4.7.2'
+  GODOT_DIR: 'C:\godot'
+
+jobs:
+  playtest:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: C:\godot
+          key: godot-${{ env.GODOT_VERSION }}-win64
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
+            New-Item -ItemType Directory -Force -Path $env:GODOT_DIR | Out-Null
+            $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
+            $url = "https://github.com/godotengine/godot/releases/download/$($env:GODOT_VERSION)-stable/Godot_v$($env:GODOT_VERSION)-stable_win64.exe.zip"
+            Write-Host "Downloading $url"
+            & curl.exe -L --fail --retry 3 --retry-delay 5 -o $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Godot download failed: exit $LASTEXITCODE" }
+            Expand-Archive -LiteralPath $zip -DestinationPath $env:GODOT_DIR -Force
+            Remove-Item -Force $zip
+          }
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Godot executable missing after install: $exe" }
+          & $exe --version
+
+      - name: Import Godot resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
+          $log = Join-Path $env:RUNNER_TEMP 'godot_import.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --import *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Select-Object -Last 20
+          if ($code -ne 0) { throw "Godot import failed with exit code $code" }
+          $bad = Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -ErrorAction SilentlyContinue
+          if ($bad) {
+            $bad | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
+            throw 'Godot import reported script errors.'
+          }
+          Write-Host 'IMPORT_OK'
+
+      - name: Headless boot smoke check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
+          $log = Join-Path $env:RUNNER_TEMP 'godot_boot_smoke.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --quit-after 10 *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Select-Object -Last 25
+          if ($code -ne 0) { throw "Boot smoke check failed with exit code $code" }
+          if (Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -ErrorAction SilentlyContinue) {
+            throw 'Boot smoke check reported script errors.'
+          }
+          Write-Host 'BOOT_SMOKE_OK'
+
+      - name: Run cloud AI playtest
+        id: play
+        shell: pwsh
+        env:
+          INPUT_FRAMES: ${{ inputs.frames }}
+          INPUT_MAX_SHOTS: ${{ inputs.max_shots }}
+          INPUT_THINK_MS: ${{ inputs.think_ms }}
+          INPUT_SEED: ${{ inputs.seed }}
+          INPUT_PAIRS: ${{ inputs.pairs }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'build\ai-playtest'
+          if (Test-Path -LiteralPath $out) { Remove-Item -Recurse -Force -LiteralPath $out }
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $framesValue = [string]$env:INPUT_FRAMES
+          if ([string]::IsNullOrWhiteSpace($framesValue)) { $framesValue = '3' }
+          $maxShotsValue = [string]$env:INPUT_MAX_SHOTS
+          if ([string]::IsNullOrWhiteSpace($maxShotsValue)) { $maxShotsValue = '220' }
+          $thinkValue = [string]$env:INPUT_THINK_MS
+          if ([string]::IsNullOrWhiteSpace($thinkValue)) { $thinkValue = '1800' }
+          $seedValue = [string]$env:INPUT_SEED
+          if ([string]::IsNullOrWhiteSpace($seedValue)) {
+            # 定时任务每次自动换种子，让每天的云端试玩覆盖不同球局。
+            $seedValue = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'China Standard Time').ToString('yyyyMMdd')
+          }
+          $pairsValue = [string]$env:INPUT_PAIRS
+          if ([string]::IsNullOrWhiteSpace($pairsValue)) { $pairsValue = '2:2,2:1,1:0' }
+          $env:LUCID_PLAYTEST_OUT = $out
+          $env:LUCID_PLAYTEST_FRAMES = $framesValue.Trim()
+          $env:LUCID_PLAYTEST_MAX_SHOTS = $maxShotsValue.Trim()
+          $env:LUCID_PLAYTEST_THINK_MS = $thinkValue.Trim()
+          $env:LUCID_PLAYTEST_SEED = $seedValue.Trim()
+          $env:LUCID_PLAYTEST_PAIRS = $pairsValue.Trim()
+          Write-Host "PLAYTEST_CONFIG frames=$($env:LUCID_PLAYTEST_FRAMES) max_shots=$($env:LUCID_PLAYTEST_MAX_SHOTS) think_ms=$($env:LUCID_PLAYTEST_THINK_MS) seed=$($env:LUCID_PLAYTEST_SEED) pairs=$($env:LUCID_PLAYTEST_PAIRS)"
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64_console.exe"
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE '.github\playtest\ai_playtest.gd'
+          $log = Join-Path $env:RUNNER_TEMP 'ai_playtest.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --script $scriptPath *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log -Encoding utf8 | Select-Object -Last 50
+          if ($code -ne 0) { throw "AI playtest script failed with exit code $code" }
+          $text = Get-Content -LiteralPath $log -Raw -Encoding utf8
+          if ($text -match 'SCRIPT ERROR|Parse Error|Failed to load script') { throw 'AI playtest reported script errors.' }
+          if ($text -notmatch 'AI_PLAYTEST_DONE') { throw 'AI playtest did not reach completion marker.' }
+          $md = Join-Path $out 'ai-playtest-report.md'
+          $json = Join-Path $out 'ai-playtest-report.json'
+          if (-not (Test-Path -LiteralPath $md) -or -not (Test-Path -LiteralPath $json)) {
+            throw 'AI playtest report files were not produced.'
+          }
+          "report_dir=$out" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish playtest summary
+        id: summary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'build\ai-playtest'
+          $md = Join-Path $out 'ai-playtest-report.md'
+          $json = Join-Path $out 'ai-playtest-report.json'
+          $report = Get-Content -LiteralPath $json -Raw -Encoding utf8 | ConvertFrom-Json
+          $markdown = Get-Content -LiteralPath $md -Raw -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $markdown -Encoding utf8
+          $bugs = [int]$report.bug_total
+          $suggestions = @($report.suggestions).Count
+          $completed = [int]$report.coverage.frames_completed
+          $total = [int]$report.coverage.frames_total
+          $shots = [int]$report.coverage.shots
+          "bug_total=$bugs" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "completed=$completed" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "total=$total" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "shots=$shots" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "AI_PLAYTEST_RESULT completed=$completed/$total shots=$shots bugs=$bugs suggestions=$suggestions"
+
+      - name: Upload AI playtest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-playtest-report-${{ github.run_number }}
+          path: |
+            build/ai-playtest/ai-playtest-report.md
+            build/ai-playtest/ai-playtest-report.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Update latest feedback issue
+        if: steps.summary.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUG_TOTAL: ${{ steps.summary.outputs.bug_total }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'build\ai-playtest'
+          $md = Join-Path $out 'ai-playtest-report.md'
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $body = Get-Content -LiteralPath $md -Raw -Encoding utf8
+          $body += "`n---`n"
+          $body += "最新云端运行：[$($env:GITHUB_RUN_NUMBER)]($runUrl) · 历史快照见该次运行的 Artifact（保留 30 天）。`n"
+          $bodyPath = Join-Path $env:RUNNER_TEMP 'ai-playtest-issue.md'
+          [IO.File]::WriteAllText($bodyPath, $body, (New-Object Text.UTF8Encoding($false)))
+          $gh = Get-Command gh -ErrorAction SilentlyContinue
+          if (-not $gh) {
+            Write-Host 'gh CLI unavailable; skip issue update.'
+            exit 0
+          }
+          & gh label create ai-playtest --repo $env:GITHUB_REPOSITORY --color 0e8a16 --description '云端 AI 试玩自动发现的问题' --force *> $null
+          $raw = & gh issue list --repo $env:GITHUB_REPOSITORY --label ai-playtest --state open --json number --limit 1 2>$null
+          $items = @()
+          if (-not [string]::IsNullOrWhiteSpace(($raw -join ''))) {
+            $items = @($raw | ConvertFrom-Json)
+          }
+          if ($items.Count -gt 0) {
+            $number = $items[0].number
+            & gh issue edit $number --repo $env:GITHUB_REPOSITORY --body-file $bodyPath
+            Write-Host "Updated latest AI playtest issue #$number"
+          } else {
+            $title = '[AI 试玩] 最新反馈记录（自动更新）'
+            & gh issue create --repo $env:GITHUB_REPOSITORY --title $title --label ai-playtest --body-file $bodyPath
+          }
+          if ($LASTEXITCODE -ne 0) { Write-Host "Issue update exited with code $LASTEXITCODE" }
