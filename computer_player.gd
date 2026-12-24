@@ -164,6 +164,7 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 	reply_rules.clearance_value = rules.clearance_value
 	reply_rules.reds_left = rules.reds_left
 	reply_rules.nominated = rules.nominated
+	reply_rules.declared_colour = rules.declared_colour
 	reply_rules.free_available = rules.free_available
 	table_opp_chance = _opponent_chance(table, rules)
 	var pots: Array[Candidate] = []
@@ -382,7 +383,20 @@ func advance(table: Table, rules: Rules) -> void :
 	var legal: = simulation.contact_index >= 0 and rules.can_hit_index(table, simulation.contact_index)
 	var points: = 0
 	var value: = table.balls[simulation.contact_index].value if simulation.contact_index >= 0 else -1
-	var on_value: = rules.clearance_value if rules.phase == Rules.Phase.CLEARANCE else 1
+	var declared: = rules.declared_colour
+	var free_ball: = rules.nominated >= 0
+	var on_value: = 1
+	if rules.phase == Rules.Phase.CLEARANCE:
+		on_value = rules.clearance_value
+	elif rules.phase == Rules.Phase.COLOUR:
+		if free_ball and declared >= 2:
+			on_value = declared
+		elif declared >= 2:
+			on_value = declared
+		elif free_ball and value >= 2:
+			on_value = value
+		else:
+			on_value = value if value >= 2 else 0
 	if simulation.table.balls[0].sunk:
 		legal = false
 	for i in range(table.balls.size()):
@@ -390,13 +404,23 @@ func advance(table: Table, rules: Rules) -> void :
 			continue
 		var potted: = table.balls[i].value
 		var free: = i == rules.nominated
-		legal = legal and (free or potted == (on_value if rules.nominated >= 0 else value))
-		points += on_value if free else potted
+		if free:
+			legal = legal and on_value > 0
+			points += on_value if on_value > 0 else 1
+		else:
+			legal = legal and potted == on_value
+			points += potted
 	var result: = simulation.table
 	var plan: = candidates[index]
 	var intended: = plan.target > 0 and simulation.contact_index == plan.target and result.balls[plan.target].sunk and Table._nearest_pocket(result.balls[plan.target].location) == plan.pocket_id
-	if intended and rules.phase == Rules.Phase.COLOUR and plan.target >= Rules.FIRST_COLOUR:
-		rules._respot_colour(result, plan.target)
+	if intended:
+		if free_ball and plan.target == rules.nominated:
+			if table.balls[plan.target].value >= 2:
+				rules._respot_colour(result, plan.target)
+			else:
+				rules._respot_red(result, plan.target)
+		elif rules.phase == Rules.Phase.COLOUR and plan.target >= Rules.FIRST_COLOUR:
+			rules._respot_colour(result, plan.target)
 	var next_value: = -1
 	var next_any_colour: = false
 	if points > 0:
@@ -407,7 +431,10 @@ func advance(table: Table, rules: Rules) -> void :
 			Rules.Phase.COLOUR:
 				next_value = 1 if rules.reds_left > 0 else 2
 			Rules.Phase.CLEARANCE:
-				next_value = mini(7, rules.clearance_value + 1)
+				if free_ball and plan.target == rules.nominated:
+					next_value = rules.clearance_value
+				else:
+					next_value = mini(7, rules.clearance_value + 1)
 	else:
 		next_value = rules.clearance_value if rules.phase == Rules.Phase.CLEARANCE else (1 if rules.reds_left > 0 else 2)
 	var position: = _next_chance(result, next_value, next_any_colour) if points > 0 else 0.0

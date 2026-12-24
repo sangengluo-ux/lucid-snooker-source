@@ -371,10 +371,10 @@ func send_foul_choice(replay: bool, restore: bool) -> void:
 		return
 	_rpc_foul_choice.rpc_id(1, replay, restore)
 
-func send_nominate(index: int) -> void:
+func send_nominate(index: int, on_value: int = -1) -> void:
 	if not in_room or is_host:
 		return
-	_rpc_nominate.rpc_id(1, index)
+	_rpc_nominate.rpc_id(1, index, on_value)
 
 func send_state(payload: Dictionary) -> void:
 	if not in_room or not is_host or not HMultiplayer.is_active():
@@ -433,11 +433,11 @@ func _rpc_foul_choice(replay: bool, restore: bool) -> void:
 	action_received.emit("foul_choice", {replay = replay, restore = restore})
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_nominate(index: int) -> void:
+func _rpc_nominate(index: int, on_value: int = -1) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if not is_host or sender == 0 or sender == 1:
 		return
-	action_received.emit("nominate", {chosen = index})
+	action_received.emit("nominate", {chosen = index, on_value = on_value})
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_state(payload: Dictionary) -> void:

@@ -30,6 +30,7 @@ func start(source: Table, direction: Vector2, speed: float, tip: Vector2 = Vecto
 	object_path_closed = false
 	table.balls.clear()
 	table.first_contact = -1
+	table.first_contacts.clear()
 	table.rolling_deceleration = source.rolling_deceleration
 	table.cushion_restitution = source.cushion_restitution
 	table.ball_restitution = source.ball_restitution

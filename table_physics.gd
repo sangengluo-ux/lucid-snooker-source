@@ -59,6 +59,7 @@ var jaw_pockets: = PackedInt32Array()
 var jaw_inward: = PackedVector2Array()
 var rail_profiles: Array[PackedVector2Array] = []
 var first_contact: = -1
+var first_contacts: Array[int] = []
 var capture_impacts: = false
 var trace_contacts: = false
 var contact_log: Array[Dictionary] = []
@@ -159,6 +160,7 @@ static func catches_at(index: int, point: Vector2) -> bool:
 func reset(positions: Array[Vector2], values: Array[int] = []) -> void :
 	balls.clear()
 	first_contact = -1
+	first_contacts.clear()
 	for i in range(positions.size()):
 		var value: = values[i] if not values.is_empty() else int(i != 0)
 		balls.append(Ball.new(positions[i], value))
@@ -179,6 +181,7 @@ static func _spin_ratio(tip: Vector2) -> float:
 
 func strike(direction: Vector2, speed: float, tip: Vector2 = Vector2.ZERO) -> void :
 	first_contact = -1
+	first_contacts.clear()
 	var cue: = balls[0]
 	var offset: = tip.limit_length(SPIN_LIMIT)
 	curve_time = 0.0
@@ -271,6 +274,15 @@ func step(delta: float) -> void :
 					if contact and i == 0 and first_contact == -1:
 						first_contact = j
 						first_contact_position = last_collision_position
+						first_contacts.clear()
+						first_contacts.append(j)
+						# 同一瞬间贴住白球的其它目标球也算同时首碰（WPBSA 规则 6）。
+						var near_limit: = BALL_RADIUS * 2.0 + 0.0012
+						for k in range(1, balls.size()):
+							if k == j or balls[k].sunk or balls[k].falling >= 0.0: continue
+							if balls[k].location.distance_squared_to(first_contact_position) <= near_limit * near_limit:
+								first_contacts.append(k)
+						first_contacts.sort()
 			for ball in balls:
 				if not ball.sunk and ball.falling < 0.0 and (absf(ball.location.x) > HALF_LENGTH - 0.07 or absf(ball.location.y) > HALF_WIDTH - 0.07):
 					_keep_ball_on_bed(ball)

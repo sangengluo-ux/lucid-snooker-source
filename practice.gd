@@ -217,6 +217,8 @@ func _remaining() -> int:
 	return rules.remaining()
 
 var restore_button: Button
+var replay_button: Button
+var on_select: OptionButton
 var exceeded: = false
 var tip_seconds: = 0.0
 var next_by_r: = false
@@ -542,9 +544,16 @@ func _snapshot_state(round_reset: bool = false) -> Dictionary:
 		foul_choice = rules.foul_choice, 
 		free_available = rules.free_available, 
 		nominated = rules.nominated, 
+		declared_colour = rules.declared_colour, 
 		last_foul = rules.last_foul, 
 		last_points = rules.last_points, 
+		last_miss = rules.last_miss, 
 		miss_available = rules.miss_available, 
+		miss_streak = rules.miss_streak, 
+		miss_sequence_active = rules.miss_sequence_active, 
+		miss_original_full = rules.miss_original_full, 
+		miss_warned = rules.miss_warned, 
+		decision_note = rules.decision_note, 
 		before_shot = rules.before_shot, 
 		before_sunk = rules.before_sunk, 
 		before_phase = int(rules.before_phase), 
@@ -601,9 +610,16 @@ func _restore_rules_state(r: Dictionary) -> void :
 	rules.foul_choice = bool(r.get("foul_choice", false))
 	rules.free_available = bool(r.get("free_available", false))
 	rules.nominated = int(r.get("nominated", -1))
+	rules.declared_colour = int(r.get("declared_colour", -1))
 	rules.last_foul = bool(r.get("last_foul", false))
 	rules.last_points = int(r.get("last_points", 0))
+	rules.last_miss = bool(r.get("last_miss", false))
 	rules.miss_available = bool(r.get("miss_available", false))
+	rules.miss_streak = int(r.get("miss_streak", 0))
+	rules.miss_sequence_active = bool(r.get("miss_sequence_active", false))
+	rules.miss_original_full = bool(r.get("miss_original_full", false))
+	rules.miss_warned = bool(r.get("miss_warned", false))
+	rules.decision_note = str(r.get("decision_note", ""))
 	var bs: Variant = r.get("before_shot", PackedVector2Array())
 	rules.before_shot = bs if bs is PackedVector2Array else PackedVector2Array(bs)
 	var bk: Variant = r.get("before_sunk", PackedByteArray())
@@ -665,6 +681,7 @@ func _apply_online_state(payload: Dictionary) -> void :
 			b.cushion_hits = 0
 			b.cushion_lift = 0.0
 	model.first_contact = -1
+	model.first_contacts.clear()
 	model.impacts.clear()
 	_restore_rules_state(payload.get("rules", {}))
 	frame_wins = payload.get("frame_wins", frame_wins)
@@ -699,9 +716,9 @@ func _apply_online_state(payload: Dictionary) -> void :
 		_set_stance(false)
 		shot_wait = 0.12
 		if _is_local_decision_turn():
-			status_label.text = host_status if host_status != "" else "对手犯规，请选择接手或复位重解。"
+			status_label.text = host_status if host_status != "" else "对手犯规，请选择接手、让对手重打或复位重解。"
 		else:
-			status_label.text = "%s 正在选择接手或复位重解…" % rules.opponent_name
+			status_label.text = "%s 正在选择接手、重打或复位重解…" % rules.opponent_name
 		status_label.visible = true
 		_update_camera()
 	elif in_hand:
@@ -746,8 +763,14 @@ func _on_online_action(kind: String, payload: Dictionary) -> void :
 		"nominate":
 			if Online.is_host:
 				var chosen: int = int(payload.get("chosen", -1))
+				var on_value: int = int(payload.get("on_value", -1))
+				if rules.phase == Rules.Phase.COLOUR:
+					if on_value >= 2:
+						rules.declare_colour(on_value)
+					elif on_value == -1:
+						rules.declared_colour = -1
 				if rules.nominate(model, chosen):
-					status_label.text = "已指定 %s 为自由球。" % _ball_label(model.balls[chosen].value) if chosen >= 0 else "使用本球。"
+					_announce_free_choice(chosen)
 					_refresh_hud()
 					_update_rule_controls()
 					_broadcast_state()
@@ -1271,7 +1294,9 @@ func _unhandled_input(event: InputEvent) -> void :
 		if _is_local_decision_turn() and not decision_pending and event is InputEventKey and event.pressed and not event.echo:
 			if event.physical_keycode == KEY_ENTER:
 				_handle_foul(false)
-			elif event.physical_keycode in [KEY_F, KEY_G] and rules.miss_available:
+			elif event.physical_keycode == KEY_F:
+				_handle_foul(true, false)
+			elif event.physical_keycode == KEY_G and rules.miss_available:
 				_handle_miss()
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			_toggle_settings()
@@ -1686,9 +1711,15 @@ func _process(delta: float) -> void :
 		if rules.foul_choice:
 			shot_wait -= delta
 			if shot_wait <= 0.0:
-				var blocked: = rules._snookered(model) and rules.free_candidates(model).is_empty()
-				if blocked and rules.miss_available:
+				var snookered: bool = rules._snookered(model)
+				var no_free: bool = rules.free_candidates(model).is_empty()
+				if rules.miss_available and ((rules.miss_streak >= 2 and rules.miss_original_full) or (snookered and no_free)):
+					# 对手从原球位连续未击中且面对满球机会时，继续让他重解；
+					# 第二次 Miss 后再次要求重解会触发裁判警告，第三次再失手直接判负。
 					_handle_miss()
+				elif snookered and no_free:
+					# 没有自由球可用的斯诺克，让犯规方从当前位置重打而不是自己解球。
+					_handle_foul(true, false)
 				else:
 					_handle_foul(false)
 		else:
@@ -1973,6 +2004,7 @@ func _play_computer(delta: float) -> void :
 			rule_copy.phase = rules.phase
 			rule_copy.clearance_value = rules.clearance_value
 			rule_copy.nominated = rules.nominated
+			rule_copy.declared_colour = rules.declared_colour
 			rule_copy.reds_left = rules.reds_left
 			rule_copy.current_break = rules.current_break
 			rule_copy.player = rules.player
@@ -2100,6 +2132,7 @@ func _finish_shot() -> void :
 		if mode == 0: stats.settle(rules, fallen)
 		if not _finished(): sound.reward(model, rules, run_before, fallen)
 		if rules.last_foul: sound.announce_foul(rules.penalty - penalty_before)
+		if rules.last_foul and rules.last_miss: sound.announce_miss()
 		var voice_id: = 0 if before == 0 else opponent.profile + 1
 		if _finished():
 			if mode == 0: _commit_frame()
@@ -2207,9 +2240,11 @@ func _draw_aim() -> void :
 	var single_ai_show: bool = not online_active and _computer_turn() and ai_stage >= 2
 	var remote_show: bool = online_active and _computer_turn() and remote_aim_active
 	var show: = ( not _computer_turn() or single_ai_show or remote_show) and not menu.visible and not settings_open and not shot_in_progress and not _finished() and not in_hand and not rules.foul_choice
-	if show and drill == 0 and rules.phase == Rules.Phase.COLOUR and rules.nominated < 0:
-		var first: = AimGeometry.first_contact(model, aim).ball
-		var value: = model.balls[first].value if first >= Rules.FIRST_COLOUR else 0
+	if show and drill == 0 and rules.phase == Rules.Phase.COLOUR:
+		var value: int = rules.declared_colour if rules.declared_colour >= 2 else 0
+		if value < 2 and rules.nominated < 0:
+			var first: = AimGeometry.first_contact(model, aim).ball
+			value = model.balls[first].value if first >= Rules.FIRST_COLOUR else 0
 		if scoreboard.target != value:
 			scoreboard.target = value
 			scoreboard.queue_redraw()
@@ -2283,6 +2318,9 @@ func _confirm_placement() -> void :
 func _handle_miss() -> void :
 	_handle_foul(true, true)
 
+func _handle_retry() -> void :
+	_handle_foul(true, false)
+
 func _handle_foul(replay: bool, restore: = false) -> void :
 	if online_active:
 		if not Online.is_host:
@@ -2304,8 +2342,6 @@ func _apply_foul_choice(replay: bool, restore: = false) -> void :
 	var reset_layout: = replay and (rules.player == 0 or restore)
 	if not rules.choose_after_foul(model, replay, restore):
 		return
-	if restore:
-		sound.announce_miss()
 	if rules.free_available:
 		sound.announce_free_ball()
 	if reset_layout:
@@ -2325,9 +2361,12 @@ func _apply_foul_choice(replay: bool, restore: = false) -> void :
 		preview_power = -1.0
 		live_power = -1.0
 		_refresh_hud()
-	status_label.text = rules.turn_text()
 	if rules.free_available:
 		status_label.text = "判自由球。可指定一颗球，或直接打本球。"
+	elif rules.decision_note != "":
+		status_label.text = rules.decision_note + "  " + rules.turn_text()
+	else:
+		status_label.text = rules.turn_text()
 	if model.balls[0].sunk:
 		_begin_placement()
 	_check_offer()
@@ -2346,29 +2385,97 @@ func _nominate_free(index: int) -> void :
 	if not free_select.visible or index < 0 or index >= free_select.item_count:
 		return
 	var chosen: = free_select.get_item_id(index) - 1
+	var on_value: = -1
+	if rules.phase == Rules.Phase.COLOUR and on_select != null and on_select.visible and on_select.selected >= 0:
+		var picked: = on_select.get_item_id(on_select.selected)
+		if picked >= 2:
+			on_value = picked
+			rules.declare_colour(on_value)
 	if rules.nominate(model, chosen):
-		status_label.text = "已指定 %s 为自由球。" % _ball_label(model.balls[chosen].value) if chosen >= 0 else "使用本球。"
+		_announce_free_choice(chosen)
 		_refresh_hud()
+		call_deferred("_update_rule_controls")
 		if online_active:
 			if Online.is_host:
 				_broadcast_state()
 			else:
-				Online.send_nominate(chosen)
+				Online.send_nominate(chosen, on_value)
+
+func _announce_free_choice(chosen: int) -> void :
+	if chosen >= 0 and chosen < model.balls.size():
+		var text: = "已指定 %s 为自由球" % _ball_label(model.balls[chosen].value)
+		if rules.phase == Rules.Phase.COLOUR and rules.declared_colour >= 2:
+			text += "（按%s计）" % Rules.COLOUR_NAMES[rules.declared_colour - 2]
+		status_label.text = text + "。"
+	elif rules.phase == Rules.Phase.COLOUR and rules.declared_colour >= 2:
+		status_label.text = "本球按%s计（%d 分）。" % [Rules.COLOUR_NAMES[rules.declared_colour - 2], rules.declared_colour]
+	else:
+		status_label.text = "使用本球。"
+
+func _on_on_colour_selected(index: int) -> void :
+	if rules.phase != Rules.Phase.COLOUR or not rules.free_available:
+		return
+	if index < 0 or index >= on_select.item_count:
+		return
+	var value: = on_select.get_item_id(index)
+	var sync_value: = -1
+	if value >= 2 and rules.declare_colour(value):
+		sync_value = value
+		status_label.text = "本球声明为%s；可指定一颗自由球，或不指定直接打本球。" % Rules.COLOUR_NAMES[value - 2]
+	else:
+		rules.declared_colour = -1
+		rules.nominated = -1
+		status_label.text = "本球可任选一颗彩球；可指定自由球。"
+	_refresh_hud()
+	call_deferred("_update_rule_controls")
+	if online_active:
+		if Online.is_host:
+			_broadcast_state()
+		else:
+			Online.send_nominate(rules.nominated, sync_value)
+
+func _free_label(value: int) -> String :
+	var name_text: = _ball_label(value)
+	if rules.phase == Rules.Phase.RED:
+		return "指定 %s（按红球 1 分）" % name_text
+	if rules.phase == Rules.Phase.COLOUR and rules.declared_colour >= 2:
+		return "指定 %s（按%s %d 分）" % [name_text, Rules.COLOUR_NAMES[rules.declared_colour - 2], rules.declared_colour]
+	if rules.phase == Rules.Phase.CLEARANCE:
+		return "指定 %s（按%s %d 分）" % [name_text, _ball_label(rules.clearance_value), rules.clearance_value]
+	return "指定 %s" % name_text
 
 func _ball_label(value: int) -> String:
 	return "红球" if value == 1 else Rules.COLOUR_NAMES[value - 2]
 
 func _update_rule_controls() -> void :
-	restore_button.visible = rules.miss_available
-	decision_panel.visible = mode == 0 and rules.foul_choice and _is_local_decision_turn() and not decision_pending
+	var can_choose: = mode == 0 and rules.foul_choice and _is_local_decision_turn() and not decision_pending
+	decision_panel.visible = can_choose
+	replay_button.visible = can_choose
+	restore_button.visible = can_choose and rules.miss_available
+	restore_button.disabled = not rules.miss_available
 	free_select.visible = mode == 0 and _is_local_decision_turn() and rules.free_available and not in_hand and not shot_in_progress and not rules.foul_choice and not decision_pending
+	if on_select != null:
+		on_select.visible = free_select.visible and rules.phase == Rules.Phase.COLOUR
 	if free_select.visible:
 		free_select.clear()
-		free_select.add_item("打本球 / 自由球", 0)
+		free_select.add_item("不指定自由球（打本球）", 0)
 		for i in rules.free_candidates(model):
-			free_select.add_item("指定 %s" % _ball_label(model.balls[i].value), i + 1)
+			free_select.add_item(_free_label(model.balls[i].value), i + 1)
 			if rules.nominated == i:
 				free_select.select(free_select.item_count - 1)
+	if on_select != null and on_select.visible:
+		on_select.clear()
+		on_select.add_item("本球色：自动（首碰彩球）", 0)
+		for value in range(7, 1, -1):
+			if rules.available_colours(model).has(value):
+				on_select.add_item("本球色：%s（%d 分）" % [Rules.COLOUR_NAMES[value - 2], value], value)
+		if rules.declared_colour >= 2:
+			for k in range(on_select.item_count):
+				if on_select.get_item_id(k) == rules.declared_colour:
+					on_select.select(k)
+					break
+		else:
+			on_select.select(0)
 
 func _refresh_hud() -> void :
 	displayed_second = int(match_time)
@@ -2383,11 +2490,14 @@ func _refresh_hud() -> void :
 			reset_button.text = "等待房主开始下一局"
 	if drill == 0:
 		var ball: = 1
-		if rules.nominated >= 0: ball = model.balls[rules.nominated].value
+		if rules.phase == Rules.Phase.RED: ball = 1
 		elif rules.phase == Rules.Phase.CLEARANCE: ball = rules.clearance_value
 		elif rules.phase == Rules.Phase.COLOUR:
-			var idx: = shot_target if shot_in_progress else AimGeometry.first_contact(model, aim).ball
-			ball = model.balls[idx].value if idx >= Rules.FIRST_COLOUR else 0
+			if rules.declared_colour >= 2:
+				ball = rules.declared_colour
+			else:
+				var idx: = shot_target if shot_in_progress else AimGeometry.first_contact(model, aim).ball
+				ball = model.balls[idx].value if idx >= Rules.FIRST_COLOUR else 0
 		scoreboard.state(-1 if _finished() else ball, shots, rules.current_break, rules.current_break + _remaining())
 		score_label.text = rules.target_label()
 	else:
@@ -2452,6 +2562,13 @@ func _build_hud() -> void :
 	_style_button(free_select)
 	free_select.item_selected.connect(_nominate_free)
 	buttons.add_child(free_select)
+	on_select = OptionButton.new()
+	on_select.focus_mode = Control.FOCUS_NONE
+	_style_button(on_select)
+	on_select.custom_minimum_size = Vector2(218, 40)
+	on_select.item_selected.connect(_on_on_colour_selected)
+	on_select.visible = false
+	buttons.add_child(on_select)
 	settings_button = _button(buttons, "设置  ESC", _toggle_settings)
 
 	var footer: = _hud_panel(screen, true, 126)
@@ -2481,16 +2598,18 @@ func _build_hud() -> void :
 	decision_panel = decision
 	screen.add_child(decision)
 	decision.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	decision.offset_left = -220
-	decision.offset_right = 220
+	decision.offset_left = -280
+	decision.offset_right = 280
 	decision.offset_top = -205
 	decision.offset_bottom = -143
 	decision.add_theme_stylebox_override("panel", _style(Color("#111d2bef"), Color("#53657b"), 5))
 	var rule_panel: = HBoxContainer.new()
 	rule_panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	rule_panel.add_theme_constant_override("separation", 8)
 	decision.add_child(rule_panel)
 	_button(rule_panel, "接手  Enter", func() -> void : _handle_foul(false))
-	restore_button = _button(rule_panel, "复位重解  F / G", _handle_miss)
+	replay_button = _button(rule_panel, "让对手重打  F", _handle_retry)
+	restore_button = _button(rule_panel, "复位重解  G", _handle_miss)
 	_build_settings_panel(screen)
 	menu = MainMenu.new()
 	canvas.add_child(menu)
