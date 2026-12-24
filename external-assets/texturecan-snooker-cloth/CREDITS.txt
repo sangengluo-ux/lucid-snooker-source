@@ -1,0 +1,7 @@
+Snooker Pool Table Cloth (Baize, Worsted Billiard, Felt Fabric) - Fabrics 0075
+Source: https://www.texturecan.com/details/527/
+Downloaded map set: 1K color, OpenGL normal, roughness, ambient occlusion and height.
+
+License note: TextureCan states its PBR materials are released under CC0 1.0 Universal.
+Third-party summaries also describe commercial use, modification and redistribution as allowed without attribution.
+Keep this source record with the project. If redistributing raw texture files, verify the source page and license again.

@@ -1,0 +1,93 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
+[application]
+
+config/name="露西德斯诺克"
+config/version="5.0.2"
+run/main_scene="res://practice.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/LucidSnooker2026"
+config/features=PackedStringArray("4.7", "Forward Plus")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/image="res://media/splash.png"
+
+[autoload]
+
+EOSGRuntime="*res://addons/epic-online-services-godot/runtime.gd"
+HPlatform="*res://addons/epic-online-services-godot/heos/hplatform.gd"
+HAuth="*res://addons/epic-online-services-godot/heos/hauth.gd"
+HAchievements="*res://addons/epic-online-services-godot/heos/hachievements.gd"
+HFriends="*res://addons/epic-online-services-godot/heos/hfriends.gd"
+HStats="*res://addons/epic-online-services-godot/heos/hstats.gd"
+HLeaderboards="*res://addons/epic-online-services-godot/heos/hleaderboards.gd"
+HLobbies="*res://addons/epic-online-services-godot/heos/hlobbies.gd"
+HP2P="*res://addons/epic-online-services-godot/heos/hp2p.gd"
+HSessions="*res://addons/epic-online-services-godot/heos/hsessions.gd"
+HPresence="*res://addons/epic-online-services-godot/heos/hpresence.gd"
+HStorage="*res://addons/epic-online-services-godot/heos/hstorage.gd"
+HMultiplayer="*res://addons/epic-online-services-godot/heos/hmultiplayer.gd"
+HEcom="*res://addons/epic-online-services-godot/heos/hecom.gd"
+HUI="*res://addons/epic-online-services-godot/heos/hui.gd"
+Online="*res://online.gd"
+UpdateService="*res://update_service.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/vsync/vsync_mode=1
+
+[editor_overrides]
+
+text_editor/behavior/indent/type=0
+text_editor/behavior/indent/size=4
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/epic-online-services-godot/plugin.cfg")
+
+[eosg]
+
+multiplayer/transport=1
+multiplayer/enet_port=7777
+multiplayer/eos_socket_name="LUCIDSNOOKER"
+credentials/product_name="Lucid Snooker"
+credentials/product_version="4.0"
+credentials/product_id="08b31160563241d0a94b56351d703a5d"
+credentials/sandbox_id="270cfb295a884849bd9b0a9a58dbc17c"
+credentials/deployment_id="830a7f007b6d4d4aaa95fd60dd513fce"
+credentials/client_id="xyza7891g7FL6XevNDcihtR7o9uEuIHM"
+credentials/client_secret="LLCahzBtegrhsF5BsY3KN3LNHeoR3+Ygn/zaGVeEBhI"
+editor/registered_autoloads=PackedStringArray("EOSGRuntime", "HPlatform", "HAuth", "HAchievements", "HFriends", "HStats", "HLeaderboards", "HLobbies", "HP2P", "HSessions", "HPresence", "HStorage", "HMultiplayer", "HEcom", "HUI")
+
+[filesystem]
+
+import/blender/enabled=false
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=3
+anti_aliasing/quality/screen_space_aa=1
+scaling_3d/scale=1.0
+textures/default_filters/anisotropic_filtering_level=4
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/atlas_size=4096
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3

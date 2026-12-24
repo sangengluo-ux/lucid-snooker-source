@@ -1,0 +1,715 @@
+extends Node
+
+const REPO := "sangengluo-ux/lucid-snooker-updates"
+const MANIFEST_URL := "https://github.com/%s/releases/latest/download/version.json" % REPO
+const CHECK_TIMEOUT := 18.0
+const DOWNLOAD_TIMEOUT := 600.0
+
+var current_version: String = "5.0.0"
+var manifest_url: String = MANIFEST_URL
+var status: String = "idle" # idle / checking / available / up_to_date / downloading / applying / error
+var latest_version: String = ""
+var latest_manifest: Dictionary = {}
+var update_available: bool = false
+var error_text: String = ""
+
+var _active_request: HTTPRequest = null
+var _file_index: int = 0
+var _file_count: int = 0
+var _file_done_bytes: int = 0
+var _current_expected: int = 0
+var _total_bytes: int = 0
+
+var _font: SystemFont
+var _badge_layer: CanvasLayer
+var _badge_panel: PanelContainer
+var _version_label: Label
+var _update_button: Button
+var _prompt_layer: CanvasLayer
+var _prompt_title: Label
+var _prompt_notes: Label
+var _prompt_meta: Label
+var _prompt_update_button: Button
+var _progress_layer: CanvasLayer
+var _progress_title: Label
+var _progress_bar: ProgressBar
+var _progress_detail: Label
+
+func _migrate_legacy_settings() -> void:
+	# One-time copy from a previous LUCID/Snooker user dir so existing camera/control/music settings survive the rename.
+	var new_cfg: String = ProjectSettings.globalize_path("user://player_library.cfg")
+	if FileAccess.file_exists(new_cfg):
+		return
+	var current_dir: String = new_cfg.get_base_dir()
+	var base: String = current_dir.get_base_dir()
+	var d: DirAccess = DirAccess.open(base)
+	if d == null:
+		return
+	d.include_hidden = true
+	var best_path: String = ""
+	var best_time: int = 0
+	d.list_dir_begin()
+	while true:
+		var n: String = d.get_next()
+		if n == "":
+			break
+		if n == "." or n == ".." or not d.current_is_dir():
+			continue
+		var dir_path: String = base.path_join(n)
+		if dir_path == current_dir:
+			continue
+		var cfg_path: String = dir_path.path_join("player_library.cfg")
+		if not FileAccess.file_exists(cfg_path):
+			continue
+		var log_path: String = dir_path.path_join("updates").path_join("update.log")
+		var mark: String = FileAccess.get_file_as_string(log_path) if FileAccess.file_exists(log_path) else ""
+		if not mark.contains("lucid-snooker-updates"):
+			continue
+		var t: int = int(FileAccess.get_modified_time(cfg_path))
+		if t >= best_time:
+			best_time = t
+			best_path = cfg_path
+	d.list_dir_end()
+	if best_path != "":
+		DirAccess.make_dir_recursive_absolute(current_dir)
+		var err: int = DirAccess.copy_absolute(best_path, new_cfg)
+		print("UPDATE legacy_settings_migrated err=%d" % err)
+
+func _ready() -> void:
+	_migrate_legacy_settings()
+	current_version = str(ProjectSettings.get_setting("application/config/version", "5.0.0"))
+	var env_url: String = OS.get_environment("LUCID_UPDATE_MANIFEST_URL").strip_edges()
+	if env_url != "":
+		manifest_url = env_url
+	_log("service_ready version=%s manifest=%s" % [current_version, manifest_url])
+	if OS.has_feature("editor"):
+		return
+	if DisplayServer.get_name() != "headless":
+		_font = SystemFont.new()
+		_font.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
+		_build_prompt_ui()
+		_build_progress_ui()
+		get_tree().create_timer(1.6).timeout.connect(func() -> void: check_for_updates(false))
+	elif OS.get_environment("LUCID_UPDATE_AUTO") == "1":
+		get_tree().create_timer(0.8).timeout.connect(func() -> void: check_for_updates(true))
+
+func _log(message: String) -> void:
+	print("UPDATE ", message)
+	var dir_path: String = ProjectSettings.globalize_path("user://updates")
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	var log_path: String = dir_path.path_join("update.log")
+	var f: FileAccess = FileAccess.open(log_path, FileAccess.READ_WRITE)
+	if f == null:
+		f = FileAccess.open(log_path, FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line("%s %s" % [Time.get_datetime_string_from_system(), message])
+		f.close()
+
+func _panel_style(bg: Color = Color("#0c2028f5"), border: Color = Color("#86b3a9aa")) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	return sb
+
+func _button_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 7
+	return sb
+
+func _make_button(text: String, primary: bool = false) -> Button:
+	var b: Button = Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", _font)
+	b.add_theme_font_size_override("font_size", 14)
+	if primary:
+		b.add_theme_stylebox_override("normal", _button_style(Color("#176f65"), Color("#edce86")))
+		b.add_theme_stylebox_override("hover", _button_style(Color("#218b7d"), Color("#ffe3a5")))
+		b.add_theme_stylebox_override("pressed", _button_style(Color("#12564f"), Color("#edce86")))
+		b.add_theme_color_override("font_color", Color("#fff8ec"))
+	else:
+		b.add_theme_stylebox_override("normal", _button_style(Color("#15313a"), Color("#57727a")))
+		b.add_theme_stylebox_override("hover", _button_style(Color("#1c424b"), Color("#8db0aa")))
+		b.add_theme_stylebox_override("pressed", _button_style(Color("#10252d"), Color("#57727a")))
+		b.add_theme_color_override("font_color", Color("#eaf2ed"))
+	return b
+
+func _build_badge_ui() -> void:
+	_badge_layer = CanvasLayer.new()
+	_badge_layer.layer = 70
+	add_child(_badge_layer)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_layer.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	var holder: HBoxContainer = HBoxContainer.new()
+	holder.alignment = BoxContainer.ALIGNMENT_END
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(holder)
+	var top_col: VBoxContainer = VBoxContainer.new()
+	top_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(top_col)
+	_badge_panel = PanelContainer.new()
+	var badge_style: StyleBoxFlat = _panel_style(Color("#08181dd9"), Color("#6c8d8788"))
+	badge_style.content_margin_left = 12
+	badge_style.content_margin_right = 12
+	badge_style.content_margin_top = 7
+	badge_style.content_margin_bottom = 7
+	_badge_panel.add_theme_stylebox_override("panel", badge_style)
+	top_col.add_child(_badge_panel)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	_badge_panel.add_child(row)
+	_version_label = Label.new()
+	_version_label.text = "v" + current_version
+	_version_label.add_theme_font_override("font", _font)
+	_version_label.add_theme_font_size_override("font_size", 12)
+	_version_label.add_theme_color_override("font_color", Color("#9eb6ad"))
+	row.add_child(_version_label)
+	_update_button = _make_button("检查更新", false)
+	_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_update_button.custom_minimum_size.y = 30
+	_update_button.pressed.connect(_on_badge_pressed)
+	row.add_child(_update_button)
+
+func _build_prompt_ui() -> void:
+	_prompt_layer = CanvasLayer.new()
+	_prompt_layer.layer = 85
+	add_child(_prompt_layer)
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.005, 0.018, 0.024, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_prompt_layer.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center: CenterContainer = CenterContainer.new()
+	_prompt_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(590, 0)
+	panel.add_theme_stylebox_override("panel", _panel_style())
+	center.add_child(panel)
+	var col: VBoxContainer = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	_prompt_title = Label.new()
+	_prompt_title.add_theme_font_override("font", _font)
+	_prompt_title.add_theme_font_size_override("font_size", 26)
+	_prompt_title.add_theme_color_override("font_color", Color("#f2e8dc"))
+	_prompt_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_prompt_title)
+	_prompt_notes = Label.new()
+	_prompt_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prompt_notes.custom_minimum_size.x = 520
+	_prompt_notes.add_theme_font_override("font", _font)
+	_prompt_notes.add_theme_font_size_override("font_size", 15)
+	_prompt_notes.add_theme_color_override("font_color", Color("#d3e2dc"))
+	col.add_child(_prompt_notes)
+	_prompt_meta = Label.new()
+	_prompt_meta.add_theme_font_override("font", _font)
+	_prompt_meta.add_theme_font_size_override("font_size", 13)
+	_prompt_meta.add_theme_color_override("font_color", Color("#9db3ab"))
+	_prompt_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_prompt_meta)
+	var actions: HBoxContainer = HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 12)
+	col.add_child(actions)
+	var later: Button = _make_button("稍后", false)
+	later.custom_minimum_size = Vector2(100, 40)
+	later.pressed.connect(func() -> void: _prompt_layer.hide())
+	actions.add_child(later)
+	_prompt_update_button = _make_button("立即更新", true)
+	_prompt_update_button.custom_minimum_size = Vector2(150, 40)
+	_prompt_update_button.pressed.connect(_on_update_pressed)
+	actions.add_child(_prompt_update_button)
+	_prompt_layer.hide()
+
+func _build_progress_ui() -> void:
+	_progress_layer = CanvasLayer.new()
+	_progress_layer.layer = 86
+	add_child(_progress_layer)
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.005, 0.018, 0.024, 0.78)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_progress_layer.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center: CenterContainer = CenterContainer.new()
+	_progress_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(540, 0)
+	panel.add_theme_stylebox_override("panel", _panel_style())
+	center.add_child(panel)
+	var col: VBoxContainer = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	panel.add_child(col)
+	_progress_title = Label.new()
+	_progress_title.text = "正在下载更新…"
+	_progress_title.add_theme_font_override("font", _font)
+	_progress_title.add_theme_font_size_override("font_size", 22)
+	_progress_title.add_theme_color_override("font_color", Color("#f2e8dc"))
+	_progress_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_progress_title)
+	_progress_bar = ProgressBar.new()
+	_progress_bar.min_value = 0
+	_progress_bar.max_value = 100
+	_progress_bar.value = 0
+	_progress_bar.show_percentage = false
+	_progress_bar.custom_minimum_size = Vector2(480, 22)
+	col.add_child(_progress_bar)
+	_progress_detail = Label.new()
+	_progress_detail.text = "正在连接更新服务器…"
+	_progress_detail.add_theme_font_override("font", _font)
+	_progress_detail.add_theme_font_size_override("font_size", 14)
+	_progress_detail.add_theme_color_override("font_color", Color("#b9cdc4"))
+	_progress_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_progress_detail)
+	_progress_layer.hide()
+
+func _refresh_badge() -> void:
+	if _update_button == null:
+		return
+	_version_label.text = "v" + current_version
+	_update_button.disabled = false
+	match status:
+		"checking":
+			_update_button.text = "检查更新中…"
+			_update_button.disabled = true
+		"available":
+			_update_button.text = "发现新版 v%s" % latest_version
+		"up_to_date":
+			_update_button.text = "已是最新"
+		"downloading":
+			_update_button.text = "正在下载更新…"
+			_update_button.disabled = true
+		"applying":
+			_update_button.text = "正在应用更新…"
+			_update_button.disabled = true
+		"error":
+			_update_button.text = "检查更新失败 · 重试"
+		_:
+			_update_button.text = "检查更新"
+
+func _on_badge_pressed() -> void:
+	if status == "available":
+		_show_prompt()
+	elif status in ["idle", "up_to_date", "error"]:
+		check_for_updates(false)
+
+func _show_prompt(title_override: String = "", notes_override: String = "") -> void:
+	if _prompt_layer == null:
+		return
+	if title_override != "":
+		_prompt_title.text = title_override
+	else:
+		_prompt_title.text = "发现新版本 v%s" % latest_version
+	var notes: String = notes_override if notes_override != "" else str(latest_manifest.get("notes", "包含最新的游戏改动与问题修复。"))
+	_prompt_notes.text = notes
+	var files: Array = latest_manifest.get("files", [])
+	var bytes: int = 0
+	for entry in files:
+		bytes += int(entry.get("size", 0))
+	if bytes > 0:
+		_prompt_meta.text = "本次需要下载约 %.1f MB，下载完成后会自动重启并应用更新。" % (bytes / 1048576.0)
+	else:
+		_prompt_meta.text = "下载完成后会自动重启并应用更新。"
+	_prompt_update_button.disabled = false
+	_prompt_update_button.text = "立即更新"
+	_prompt_layer.show()
+
+func check_for_updates(silent: bool = true) -> void:
+	if status in ["checking", "downloading", "applying"]:
+		return
+	status = "checking"
+	error_text = ""
+	_refresh_badge()
+	_log("check_start")
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = CHECK_TIMEOUT
+	req.max_redirects = 8
+	add_child(req)
+	_active_request = req
+	req.request_completed.connect(_on_manifest_response.bind(req))
+	var err: int = req.request(manifest_url)
+	if err != OK:
+		req.queue_free()
+		_active_request = null
+		_on_check_failed("无法发起更新检查（错误 %d）" % err)
+		return
+	if silent and _prompt_layer != null and status == "checking":
+		_refresh_badge()
+
+func _on_manifest_response(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, req: HTTPRequest) -> void:
+	if req != _active_request:
+		return
+	_active_request = null
+	req.queue_free()
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_on_check_failed("连接更新服务器失败（%d）" % result)
+		return
+	if response_code < 200 or response_code >= 300:
+		_on_check_failed("更新服务器返回错误（HTTP %d）" % response_code)
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_on_check_failed("更新清单格式不正确")
+		return
+	var data: Dictionary = parsed as Dictionary
+	var remote_version: String = str(data.get("version", "")).strip_edges()
+	if remote_version == "":
+		_on_check_failed("更新清单缺少版本号")
+		return
+	latest_manifest = data
+	latest_version = remote_version
+	_log("manifest latest=%s current=%s files=%d" % [latest_version, current_version, (data.get("files", []) as Array).size()])
+	if not _is_newer(remote_version, current_version):
+		update_available = false
+		status = "up_to_date"
+		_refresh_badge()
+		if OS.get_environment("LUCID_UPDATE_TEST_QUIT") == "1":
+			_test_quit_soon()
+		return
+	update_available = true
+	status = "available"
+	_refresh_badge()
+	_log("update_available latest=%s" % latest_version)
+	if OS.get_environment("LUCID_UPDATE_AUTO") == "1":
+		_on_update_pressed()
+	else:
+		_show_prompt()
+
+func _on_check_failed(message: String) -> void:
+	error_text = message
+	status = "error"
+	_refresh_badge()
+	_log("check_failed " + message)
+
+func _test_quit_soon() -> void:
+	await get_tree().create_timer(1.0).timeout
+	_log("test_quit")
+	get_tree().quit(0)
+
+func _is_newer(remote: String, local: String) -> bool:
+	var a: Array = _version_parts(remote)
+	var b: Array = _version_parts(local)
+	var n: int = maxi(a.size(), b.size())
+	for i in range(n):
+		var av: int = int(a[i]) if i < a.size() else 0
+		var bv: int = int(b[i]) if i < b.size() else 0
+		if av > bv:
+			return true
+		if av < bv:
+			return false
+	return false
+
+func _version_parts(value: String) -> Array:
+	var out: Array = []
+	var cleaned: String = value.strip_edges().trim_prefix("v").trim_prefix("V")
+	var main_part: String = cleaned.split("-")[0].split("+")[0]
+	for piece in main_part.split("."):
+		var digits: String = ""
+		for ch in piece:
+			if ch >= "0" and ch <= "9":
+				digits += ch
+			else:
+				break
+		out.append(int(digits) if digits != "" else 0)
+	return out
+
+func _on_update_pressed() -> void:
+	if _prompt_layer != null:
+		_prompt_layer.hide()
+	if not update_available or latest_manifest.is_empty():
+		return
+	if status in ["downloading", "applying"]:
+		return
+	begin_update()
+
+func begin_update() -> void:
+	status = "downloading"
+	error_text = ""
+	_log("download_start version=%s" % latest_version)
+	var files: Array = latest_manifest.get("files", [])
+	if files.is_empty():
+		_fail_download("更新清单里没有需要下载的文件。")
+		return
+	var updates_dir: String = ProjectSettings.globalize_path("user://updates")
+	var staging_dir: String = updates_dir.path_join("staging")
+	DirAccess.make_dir_recursive_absolute(updates_dir)
+	_remove_dir_recursive(staging_dir)
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var base_url: String = str(latest_manifest.get("base_url", "")).strip_edges()
+	if base_url == "":
+		base_url = "https://github.com/%s/releases/download/v%s/" % [REPO, latest_version]
+	if not base_url.ends_with("/"):
+		base_url += "/"
+	_total_bytes = 0
+	for entry in files:
+		_total_bytes += int((entry as Dictionary).get("size", 0))
+	_file_count = files.size()
+	_file_index = 0
+	_file_done_bytes = 0
+	_current_expected = 0
+	if _progress_layer != null:
+		_progress_title.text = "正在下载更新 v%s…" % latest_version
+		_progress_bar.value = 0
+		_progress_detail.text = "正在连接更新服务器…"
+		_progress_layer.show()
+	for idx in range(files.size()):
+		var entry: Dictionary = files[idx] as Dictionary
+		_file_index = idx
+		var file_name: String = str(entry.get("path", "")).strip_edges()
+		if file_name == "" or file_name.contains("/") or file_name.contains("\\") or file_name == ".." or file_name == ".":
+			_fail_download("更新清单包含无效文件名。")
+			return
+		var asset_name: String = str(entry.get("asset", file_name)).strip_edges()
+		var url: String = str(entry.get("url", "")).strip_edges()
+		if url == "":
+			url = base_url + asset_name.uri_encode()
+		var dest: String = staging_dir.path_join(file_name)
+		var expected_size: int = int(entry.get("size", -1))
+		_current_expected = expected_size
+		_log("file_download %d/%d %s" % [idx + 1, files.size(), file_name])
+		var err: int = await _download_file(url, dest)
+		if err != OK:
+			_fail_download("下载 %s 失败，请检查网络后重试。" % file_name)
+			return
+		if expected_size > 0:
+			var f: FileAccess = FileAccess.open(dest, FileAccess.READ)
+			if f == null or f.get_length() != expected_size:
+				_fail_download("下载 %s 大小不正确，请重试。" % file_name)
+				return
+		var expected_hash: String = str(entry.get("sha256", "")).strip_edges().to_lower()
+		if expected_hash != "":
+			var actual_hash: String = _sha256_file(dest)
+			if actual_hash != expected_hash:
+				_fail_download("%s 校验失败，请重试。" % file_name)
+				return
+			_log("file_verified %s sha256=%s" % [file_name, actual_hash.substr(0, 12)])
+		_file_done_bytes += expected_size if expected_size > 0 else _file_size(dest)
+		_file_index = idx + 1
+		if _progress_bar != null:
+			_progress_bar.value = 100.0 if idx + 1 >= files.size() else clampf(float(_file_done_bytes) / float(maxi(_total_bytes, 1)) * 100.0, 0.0, 99.0)
+	_log("download_complete files=%d bytes=%d" % [files.size(), _file_done_bytes])
+	_launch_apply_script(staging_dir)
+
+func _download_file(url: String, dest: String) -> int:
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = DOWNLOAD_TIMEOUT
+	req.max_redirects = 10
+	req.download_file = dest
+	add_child(req)
+	_active_request = req
+	var err: int = req.request(url)
+	if err != OK:
+		_active_request = null
+		req.queue_free()
+		return err
+	var res: Array = await req.request_completed
+	if req == _active_request:
+		_active_request = null
+	req.queue_free()
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		return int(res[0])
+	var code: int = int(res[1])
+	if code < 200 or code >= 300:
+		return ERR_CANT_CONNECT
+	return OK
+
+func _process(_delta: float) -> void:
+	if status != "downloading" or _active_request == null or _progress_bar == null:
+		return
+	var current: int = int(_active_request.get_downloaded_bytes())
+	if _current_expected <= 0:
+		var body_size: int = int(_active_request.get_body_size())
+		if body_size > 0:
+			_current_expected = body_size
+	var total_est: int = maxi(_total_bytes, _file_done_bytes + maxi(_current_expected, 1))
+	var pct_val: float = clampf(float(_file_done_bytes + current) / float(total_est) * 100.0, 0.0, 99.5)
+	_progress_bar.value = pct_val
+	var current_file: int = mini(_file_index + 1, _file_count)
+	var got_mb: float = (_file_done_bytes + current) / 1048576.0
+	var total_mb: float = _total_bytes / 1048576.0 if _total_bytes > 0 else 0.0
+	if total_mb > 0.0:
+		_progress_detail.text = "第 %d / %d 个文件 · %.1f / %.1f MB" % [current_file, _file_count, got_mb, total_mb]
+	else:
+		_progress_detail.text = "第 %d / %d 个文件 · %.1f MB" % [current_file, _file_count, got_mb]
+
+func _fail_download(message: String) -> void:
+	_log("download_failed " + message)
+	error_text = message
+	status = "available"
+	_refresh_badge()
+	if _progress_layer != null:
+		_progress_layer.hide()
+	_show_prompt("更新下载失败", message + "\n请检查网络连接后点击“立即更新”重试。")
+
+func _file_size(path: String) -> int:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return 0
+	var size: int = f.get_length()
+	f.close()
+	return size
+
+func _sha256_file(path: String) -> String:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var ctx: HashingContext = HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	var length: int = f.get_length()
+	while f.get_position() < length:
+		var chunk: PackedByteArray = f.get_buffer(mini(1048576, length - f.get_position()))
+		if chunk.is_empty():
+			break
+		ctx.update(chunk)
+	f.close()
+	return ctx.finish().hex_encode()
+
+func _remove_dir_recursive(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	var d: DirAccess = DirAccess.open(path)
+	if d == null:
+		return
+	d.include_hidden = true
+	d.list_dir_begin()
+	var name: String = d.get_next()
+	while name != "":
+		if name != "." and name != "..":
+			var full: String = path.path_join(name)
+			if d.current_is_dir():
+				_remove_dir_recursive(full)
+			else:
+				DirAccess.remove_absolute(full)
+		name = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(path)
+
+func _launch_apply_script(staging_dir: String) -> void:
+	status = "applying"
+	_refresh_badge()
+	if _progress_layer != null:
+		_progress_title.text = "下载完成，正在重启更新…"
+		_progress_detail.text = "请稍候，游戏会自动关闭并重新打开。"
+		_progress_bar.value = 100.0
+	var exe_path: String = OS.get_executable_path()
+	var exe_name: String = exe_path.get_file()
+	var install_dir: String = exe_path.get_base_dir()
+	var updates_dir: String = ProjectSettings.globalize_path("user://updates")
+	var script_path: String = updates_dir.path_join("apply_update.ps1")
+	var backup_dir: String = install_dir.path_join("_backup_v" + current_version)
+	var script_text: String = """param(
+  [int]$GamePid,
+  [string]$InstallDir,
+  [string]$StagedDir,
+  [string]$ExeName,
+  [string]$BackupDir,
+  [string]$LogFile
+)
+$ErrorActionPreference = 'Stop'
+function Log($m) {
+  try { Add-Content -LiteralPath $LogFile -Value ("$(Get-Date -Format o) $m") -Encoding UTF8 } catch {}
+}
+function CopyRetry($src, $dst) {
+  # Retry briefly if Windows has not released the file handle yet.
+  for ($i = 0; $i -lt 25; $i++) {
+    try {
+      Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
+      return
+    } catch {
+      Start-Sleep -Milliseconds 300
+    }
+  }
+  Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
+}
+Log "apply_start pid=$GamePid exe=$ExeName dir=$InstallDir"
+try {
+  $deadline = (Get-Date).AddSeconds(30)
+  while (Get-Process -Id $GamePid -ErrorAction SilentlyContinue) {
+    if ((Get-Date) -gt $deadline) { throw 'timeout waiting for game exit' }
+    Start-Sleep -Milliseconds 200
+  }
+  Start-Sleep -Milliseconds 700
+  Get-ChildItem -LiteralPath $InstallDir -Directory -Filter '_backup_v*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+  $files = Get-ChildItem -LiteralPath $StagedDir -File
+  foreach ($f in $files) {
+    $dest = Join-Path $InstallDir $f.Name
+    if (Test-Path -LiteralPath $dest) {
+      CopyRetry $dest (Join-Path $BackupDir $f.Name)
+    }
+    CopyRetry $f.FullName $dest
+    Log "copied $($f.Name) size=$($f.Length)"
+  }
+  Log "launch_new $ExeName"
+  Start-Process -FilePath (Join-Path $InstallDir $ExeName) -WorkingDirectory $InstallDir
+  Log "apply_done"
+} catch {
+  Log "apply_error $($_.Exception.Message)"
+  $backupFiles = Get-ChildItem -LiteralPath $BackupDir -File -ErrorAction SilentlyContinue
+  foreach ($f in $backupFiles) {
+    try {
+      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $InstallDir $f.Name) -Force
+      Log "restored $($f.Name)"
+    } catch {}
+  }
+  try {
+    Start-Process -FilePath (Join-Path $InstallDir $ExeName) -WorkingDirectory $InstallDir
+    Log "relaunch_old"
+  } catch {}
+}
+"""
+	# Write UTF-8 with BOM so Windows PowerShell 5.1 never mis-decodes the script on non-UTF-8 locales.
+	var sf: FileAccess = FileAccess.open(script_path, FileAccess.WRITE)
+	if sf == null:
+		_fail_download("无法写入更新脚本，请检查磁盘权限。")
+		return
+	sf.store_buffer(PackedByteArray([0xEF, 0xBB, 0xBF]))
+	sf.store_buffer(script_text.to_utf8_buffer())
+	sf.close()
+	var apply_log: String = updates_dir.path_join("apply.log")
+	var args: PackedStringArray = PackedStringArray([
+		"-NoProfile",
+		"-ExecutionPolicy", "Bypass",
+		"-WindowStyle", "Hidden",
+		"-File", script_path,
+		"-GamePid", str(OS.get_process_id()),
+		"-InstallDir", install_dir,
+		"-StagedDir", staging_dir,
+		"-ExeName", exe_name,
+		"-BackupDir", backup_dir,
+		"-LogFile", apply_log,
+	])
+	var pid: int = OS.create_process("powershell.exe", args, false)
+	_log("apply_script_started pid=%d script=%s" % [pid, script_path])
+	if pid <= 0:
+		status = "available"
+		_refresh_badge()
+		if _progress_layer != null:
+			_progress_layer.hide()
+		_show_prompt("更新启动失败", "无法启动更新脚本，请稍后重试。")
+		return
+	await get_tree().create_timer(0.9).timeout
+	get_tree().quit(0)

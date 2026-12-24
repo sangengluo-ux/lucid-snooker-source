@@ -1,0 +1,25 @@
+LUCID cue, ball and pocket samples edited from the four user-provided Captures recordings. Original source rights remain with their owners.
+Legacy sample credits follow.
+Recorded audio credits
+
+Billiard balls single hit-dry.wav — juskiddink, 2010
+https://freesound.org/s/108615/
+Used for ball-to-ball impact.
+
+SPRTIndor-BILLIARDS_Billiard Ball Cue Hit 01_KVV AUDIO_FREE — KVV Audio, 2026
+https://freesound.org/people/KVV_Audio/sounds/851086/
+Used for cue contact.
+
+SPRTIndor-BILLIARDS_Dropping Ball In Full Pocket 01_KVV AUDIO_FREE — KVV Audio, 2026
+https://freesound.org/people/KVV_Audio/sounds/851089/
+Used for pocket contact.
+
+All three recordings are licensed CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+Changes: public preview decoded, excerpted to one isolated transient, converted to mono, level-adjusted and faded.
+Lobby Time — Kevin MacLeod (Incompetech), CC BY 4.0
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054
+The game loops the recording and plays it at reduced volume.
+Crowd: Applause i, PD Sounds, public domain. https://commons.wikimedia.org/wiki/File:Applause_i.ogg (trim, envelopes and stereo layering).
+English calls: Piper en_GB-alba-medium, synthetic, EQ and room response. https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium
+Opening: user supplied HENLMix Adversity overcome 01:10-02:14, replaces Lobby Time.

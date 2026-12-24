@@ -1,0 +1,229 @@
+name: Build and Publish Update
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish this build to the public update repository'
+        type: choice
+        default: 'false'
+        options:
+          - 'false'
+          - 'true'
+      notes:
+        description: 'Release notes (leave blank to use the latest commit message)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lucid-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: '4.7.2'
+  GODOT_DIR: 'C:\godot'
+  UPDATE_REPO: 'sangengluo-ux/lucid-snooker-updates'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and verify tag
+        id: ver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $projectPath = Join-Path $env:GITHUB_WORKSPACE 'project.godot'
+          $text = [IO.File]::ReadAllText($projectPath)
+          $m = [regex]::Match($text, 'config/version="([^"]+)"')
+          if (-not $m.Success) { throw 'config/version not found in project.godot' }
+          $version = $m.Groups[1].Value.Trim()
+          $tag = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) {
+            throw "Tag $env:GITHUB_REF_NAME does not match project.godot version $version (expected $tag)"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Version: $version  Tag: $tag"
+
+      - name: Decide whether to publish
+        id: flags
+        shell: pwsh
+        run: |
+          $publish = ($env:GITHUB_REF_TYPE -eq 'tag') -or ($env:INPUT_PUBLISH -eq 'true')
+          "publish=$($publish.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Publish: $publish"
+        env:
+          INPUT_PUBLISH: ${{ inputs.publish }}
+
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: C:\godot
+          key: godot-${{ env.GODOT_VERSION }}-win64
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
+            New-Item -ItemType Directory -Force -Path $env:GODOT_DIR | Out-Null
+            $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
+            $url = "https://github.com/godotengine/godot/releases/download/$($env:GODOT_VERSION)-stable/Godot_v$($env:GODOT_VERSION)-stable_win64.exe.zip"
+            Write-Host "Downloading $url"
+            & curl.exe -L --fail --retry 3 --retry-delay 5 -o $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Godot download failed: exit $LASTEXITCODE" }
+            Expand-Archive -LiteralPath $zip -DestinationPath $env:GODOT_DIR -Force
+            Remove-Item -Force $zip
+          }
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Godot executable missing after install: $exe" }
+          & $exe --version
+
+      - name: Import Godot resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $log = Join-Path $env:RUNNER_TEMP 'godot_import.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --import *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Select-Object -Last 30
+          if ($code -ne 0) { throw "Godot import failed with exit code $code" }
+          $bad = Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|Failed to load script' -ErrorAction SilentlyContinue
+          if ($bad) {
+            $bad | Select-Object -First 15 | ForEach-Object { Write-Host $_.Line }
+            throw 'Godot import reported script errors.'
+          }
+          Write-Host 'IMPORT_OK'
+
+      - name: Headless smoke test
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $log = Join-Path $env:RUNNER_TEMP 'godot_smoke.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --quit-after 10 *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Select-Object -Last 40
+          if ($code -ne 0) { throw "Smoke test failed with exit code $code" }
+          $text = Get-Content -LiteralPath $log -Raw
+          $expected = [regex]::Escape("UPDATE service_ready version=$($env:EXPECTED_VERSION)")
+          if ($text -notmatch $expected) { throw 'UpdateService did not initialize with the expected version.' }
+          if ($text -match 'SCRIPT ERROR|Parse Error') { throw 'Smoke run reported script errors.' }
+          Write-Host 'SMOKE_OK'
+
+      - name: Export PCK
+        id: export
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $godot = Join-Path $env:GODOT_DIR "Godot_v$($env:GODOT_VERSION)-stable_win64.exe"
+          $version = '${{ steps.ver.outputs.version }}'
+          $buildDir = Join-Path $env:GITHUB_WORKSPACE 'build'
+          New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+          $pckName = "LucidSnooker-v$version.pck"
+          $pckPath = Join-Path $buildDir $pckName
+          $log = Join-Path $env:RUNNER_TEMP 'godot_export.log'
+          & $godot --headless --path $env:GITHUB_WORKSPACE --export-pack 'Windows Desktop' $pckPath *> $log
+          $code = $LASTEXITCODE
+          Get-Content -LiteralPath $log | Select-Object -Last 20
+          if ($code -ne 0) { throw "Godot export failed with exit code $code" }
+          if (-not (Test-Path -LiteralPath $pckPath)) { throw "PCK not produced: $pckPath" }
+          $size = (Get-Item -LiteralPath $pckPath).Length
+          if ($size -lt 50MB) { throw "PCK unexpectedly small: $size bytes" }
+          $sha = (Get-FileHash -LiteralPath $pckPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "PCK_READY $pckName bytes=$size sha256=$sha"
+          "pck_path=$pckPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "pck_name=$pckName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "size=$size" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha256=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Brand audit
+        shell: pwsh
+        env:
+          PCK_PATH: ${{ steps.export.outputs.pck_path }}
+        run: |
+          & (Join-Path $env:GITHUB_WORKSPACE '.github\scripts\check_brand.ps1') -Root $env:GITHUB_WORKSPACE -PckPath $env:PCK_PATH
+          if (-not $?) { exit 1 }
+
+      - name: Generate version.json
+        id: manifest
+        shell: pwsh
+        env:
+          INPUT_NOTES: ${{ inputs.notes }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          PCK_NAME: ${{ steps.export.outputs.pck_name }}
+          PCK_SIZE: ${{ steps.export.outputs.size }}
+          PCK_SHA: ${{ steps.export.outputs.sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = [string]$env:INPUT_NOTES
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = (& git -C $env:GITHUB_WORKSPACE log -1 --pretty=%B 2>$null) -join "`n"
+          }
+          if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "露西德斯诺克 v$($env:VERSION)" }
+          $notes = $notes.Trim()
+          $manifest = [ordered]@{
+            version = $env:VERSION
+            notes = $notes
+            published = (Get-Date).ToString('yyyy-MM-dd')
+            base_url = "https://github.com/$($env:UPDATE_REPO)/releases/download/$($env:TAG)/"
+            files = @(
+              [ordered]@{
+                path = 'LucidSnooker.pck'
+                asset = $env:PCK_NAME
+                size = [int64]$env:PCK_SIZE
+                sha256 = $env:PCK_SHA
+              }
+            )
+          }
+          $json = $manifest | ConvertTo-Json -Depth 6
+          $path = Join-Path $env:GITHUB_WORKSPACE 'build\version.json'
+          [IO.File]::WriteAllText($path, $json, (New-Object Text.UTF8Encoding($false)))
+          Get-Content -LiteralPath $path
+          "manifest_path=$path" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LucidSnooker-v${{ steps.ver.outputs.version }}-pck
+          path: |
+            build/LucidSnooker-v*.pck
+            build/version.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish to update repository
+        if: steps.flags.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          UPDATE_REPO_TOKEN: ${{ secrets.UPDATE_REPO_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          PCK_PATH: ${{ steps.export.outputs.pck_path }}
+          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest_path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE '.github\scripts\publish_release.ps1') `
+            -Repo $env:UPDATE_REPO `
+            -Token $env:UPDATE_REPO_TOKEN `
+            -Tag $env:TAG `
+            -Version $env:VERSION `
+            -ManifestPath $env:MANIFEST_PATH `
+            -AssetPaths $env:PCK_PATH
+          if (-not $?) { exit 1 }
