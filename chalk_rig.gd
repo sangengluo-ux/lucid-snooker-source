@@ -19,8 +19,8 @@ const AMP: = 0.0048
 const C_POWDER: = Color("#4a90cf")
 const C_POWDER_WORN: = Color("#8cc3e8")
 const C_PAPER: = Color("#252c34")
-const C_TIP_DRY: = Color("#455055")
-const C_TIP_WET: = Color("#5f93b4")
+const C_TIP_DRY: = Color("#6d8ea2")
+const C_TIP_WET: = Color("#5ca8da")
 
 enum Phase{IDLE, ARRIVE, SCRUB, DEPART, HOLD, DONE}
 
@@ -90,18 +90,19 @@ func _build() -> void :
 
 	var ash: = ShaderMaterial.new()
 	ash.shader = preload("res://cue_ash.gdshader")
-	ash.set_shader_parameter("wood_light", Color(0.87, 0.77, 0.61))
-	ash.set_shader_parameter("wood_dark", Color(0.53, 0.39, 0.26))
-	ash.set_shader_parameter("streak_tint", Color(0.27, 0.18, 0.1))
-	ash.set_shader_parameter("streak_strength", 0.95)
-	ash.set_shader_parameter("fiber_frequency", 12.0)
-	ash.set_shader_parameter("roughness_low", 0.28)
-	ash.set_shader_parameter("roughness_high", 0.5)
-	ash.set_shader_parameter("sheen", 0.44)
-	var brass: = _mat(Color("#e3c589"), 0.19)
-	brass.metallic = 0.55
-	brass.metallic_specular = 0.72
-	tip_mat = _mat(C_TIP_DRY, 0.86)
+	ash.set_shader_parameter("wood_light", Color(0.88, 0.79, 0.64))
+	ash.set_shader_parameter("wood_dark", Color(0.64, 0.52, 0.36))
+	ash.set_shader_parameter("streak_tint", Color(0.30, 0.20, 0.11))
+	ash.set_shader_parameter("streak_strength", 0.62)
+	ash.set_shader_parameter("fiber_frequency", 18.0)
+	ash.set_shader_parameter("roughness_low", 0.26)
+	ash.set_shader_parameter("roughness_high", 0.43)
+	ash.set_shader_parameter("sheen", 0.48)
+	ash.set_shader_parameter("splice_strength", 0.0)
+	var brass: = _mat(Color("#e6c47e"), 0.22)
+	brass.metallic = 0.90
+	brass.metallic_specular = 0.56
+	tip_mat = _mat(C_TIP_DRY, 0.82)
 
 
 	_cyl(holder, Vector3(0, -0.00275, 0), 0.0045, 0.0047, 0.0055, tip_mat, 48)

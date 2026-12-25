@@ -495,6 +495,7 @@ func _start_mode(chosen: int, level: int) -> void :
 	final_panel.shown = false
 	if mode == 0: stats.start_match()
 	opponent.profile = maxi(0, menu.opponent_select.selected)
+	opponent.reset_style()
 	scoreboard.set_home("锤锤")
 	scoreboard.set_visitor(Opponent.NAMES[opponent.profile], Opponent.CHINESE[opponent.profile], opponent.profile == 2)
 	rules.opponent_name = Opponent.NAMES[opponent.profile]
@@ -2011,7 +2012,7 @@ func _play_computer(delta: float) -> void :
 		if rules.free_available:
 			opponent.nominate_free(model, rules)
 		opponent.begin(model, rules, _shot_speed(1.0), false, difficulty, shots == 0)
-		status_label.text = rules.opponent_name + "思考走位与防守…"
+		status_label.text = "%s · %s风格 正在思考走位与防守…" % [rules.opponent_name, opponent.style_display_name()]
 		ai_elapsed = 0.0
 		ai_stage = 1
 	ai_elapsed += delta

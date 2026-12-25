@@ -9,6 +9,9 @@ var last_ball: = -1
 var last_limit: = INF
 var last_tick: = -100
 var last_dir: = Vector2.ZERO
+var crowd_mats: Array[ShaderMaterial] = []
+var crowd_excite: = 0.0
+var crowd_ready: = false
 
 func _ready() -> void :
 	super._ready()
@@ -44,11 +47,22 @@ func _ready() -> void :
 	process_priority = 50
 	_finish_room()
 
-func _process(_delta: float) -> void :
+func _process(delta: float) -> void :
+	_update_crowd(delta)
 	var game = get_tree().current_scene
-	if game and game.model: _roll_returns(game, _delta)
-	_settle_fan(_delta)
+	if game and game.model: _roll_returns(game, delta)
+	_settle_fan(delta)
 	hint.visible = game != null and game.charging and not game.menu.visible and not game.shot_in_progress
+
+func cheer(strength: float = 1.0) -> void :
+	crowd_excite = maxf(crowd_excite, strength)
+
+func _update_crowd(delta: float) -> void :
+	if crowd_excite <= 0.0:
+		return
+	crowd_excite = maxf(0.0, crowd_excite - delta * 0.38)
+	for mat in crowd_mats:
+		mat.set_shader_parameter("excite", crowd_excite)
 
 func show_pot_guide(contact: AimGeometry.Contact, limit: = INF, power: float = 0.6, shot_speed: float = 4.05) -> void :
 	var direction: = contact.object_direction.normalized()
@@ -162,9 +176,10 @@ func _stands():
 		var node = find_child("Stand" + str(i), true, false)
 		stands.append(node)
 		arrays.append(node.mesh.surface_get_arrays(0))
-	var seats = stands[2].material_override.albedo_texture
+	var seats = load("res://arena_audience.png") if ResourceLoader.exists("res://arena_audience.png") else stands[2].material_override.albedo_texture
 	var corner = stands[3].material_override.albedo_texture
 	var tunnel = stands[1].material_override.albedo_texture
+	crowd_mats.clear()
 	for i in 8:
 		var n = (i + 1) % 8
 		for row in 61:
@@ -193,7 +208,12 @@ func _stands():
 		mat.set_shader_parameter("seats", seats)
 		mat.set_shader_parameter("corner", corner)
 		mat.set_shader_parameter("tunnel", tunnel)
+		mat.set_shader_parameter("excite", 0.0)
 		stands[i].material_override = mat
+		crowd_mats.append(mat)
+	if not crowd_ready:
+		crowd_ready = true
+		add_to_group("lucid_crowd")
 
 
 

@@ -16,6 +16,8 @@ func cheer(victory: = false):
 	crowd.pitch_scale = 1.0 if victory else 1.0
 	crowd.play()
 	pause_time = 0.82 if victory else 0.35
+	if is_inside_tree():
+		get_tree().call_group("lucid_crowd", "cheer", 1.55 if victory else 1.0)
 
 func reward(table, rules, prior: int, drops: Dictionary) -> bool:
 	if rules.last_foul or rules.last_points <= 0 or drops.is_empty(): return false

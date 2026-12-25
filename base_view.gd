@@ -10,6 +10,7 @@ const CUE_GUIDE: = preload("res://cue_path.gdshader")
 const AIM_LANE: = preload("res://aim_lane.gdshader")
 const CUE_TINT: = Color("#cef8f7")
 const CUE_ASH: = preload("res://cue_ash.gdshader")
+const CUE_WRAP: = preload("res://cue_wrap.gdshader")
 const BALL_RESIN: = preload("res://ball_resin.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
@@ -114,58 +115,87 @@ func _ready() -> void :
 	add_child(cue_stick)
 	var ash: = ShaderMaterial.new()
 	ash.shader = CUE_ASH
-	ash.set_shader_parameter("wood_light", Color(0.87, 0.77, 0.61))
-	ash.set_shader_parameter("wood_dark", Color(0.53, 0.39, 0.26))
-	ash.set_shader_parameter("streak_tint", Color(0.27, 0.18, 0.1))
-	ash.set_shader_parameter("streak_strength", 0.95)
-	ash.set_shader_parameter("fiber_frequency", 12.0)
-	ash.set_shader_parameter("roughness_low", 0.28)
-	ash.set_shader_parameter("roughness_high", 0.5)
-	ash.set_shader_parameter("sheen", 0.44)
+	ash.set_shader_parameter("wood_light", Color(0.88, 0.79, 0.64))
+	ash.set_shader_parameter("wood_dark", Color(0.61, 0.48, 0.33))
+	ash.set_shader_parameter("streak_tint", Color(0.30, 0.20, 0.11))
+	ash.set_shader_parameter("streak_strength", 0.74)
+	ash.set_shader_parameter("fiber_frequency", 18.0)
+	ash.set_shader_parameter("roughness_low", 0.26)
+	ash.set_shader_parameter("roughness_high", 0.43)
+	ash.set_shader_parameter("sheen", 0.48)
+	ash.set_shader_parameter("splice_strength", 1.0)
+	ash.set_shader_parameter("splice_start", 0.19)
+	ash.set_shader_parameter("splice_end", 0.4745)
+	ash.set_shader_parameter("veneer_color", Color(0.90, 0.81, 0.64))
+	ash.set_shader_parameter("grain_wobble", 1.0)
+	ash.set_shader_parameter("pore_strength", 0.30)
 	var ebony: = ShaderMaterial.new()
 	ebony.shader = CUE_ASH
-	ebony.set_shader_parameter("wood_light", Color(0.21, 0.17, 0.15))
-	ebony.set_shader_parameter("wood_dark", Color(0.1, 0.08, 0.07))
-	ebony.set_shader_parameter("streak_tint", Color(0.04, 0.03, 0.03))
-	ebony.set_shader_parameter("streak_strength", 0.7)
-	ebony.set_shader_parameter("fiber_frequency", 22.0)
-	ebony.set_shader_parameter("roughness_low", 0.17)
-	ebony.set_shader_parameter("roughness_high", 0.33)
-	ebony.set_shader_parameter("sheen", 0.6)
-	var brass: = _mat(Color("#e3c589"), 0.19)
-	brass.metallic = 0.55
-	brass.metallic_specular = 0.72
-	var brass_dark: = _mat(Color("#b08b46"), 0.3)
-	brass_dark.metallic = 0.5
-	brass_dark.metallic_specular = 0.66
-	var wrap: = _mat(Color("#2a2b2e"), 0.82)
+	ebony.set_shader_parameter("wood_light", Color(0.095, 0.070, 0.055))
+	ebony.set_shader_parameter("wood_dark", Color(0.025, 0.018, 0.016))
+	ebony.set_shader_parameter("streak_tint", Color(0.014, 0.010, 0.008))
+	ebony.set_shader_parameter("streak_strength", 0.72)
+	ebony.set_shader_parameter("fiber_frequency", 24.0)
+	ebony.set_shader_parameter("roughness_low", 0.15)
+	ebony.set_shader_parameter("roughness_high", 0.30)
+	ebony.set_shader_parameter("sheen", 0.58)
+	ebony.set_shader_parameter("pore_strength", 0.5)
+	var brass: = _mat(Color("#e6c47e"), 0.22)
+	brass.metallic = 0.90
+	brass.metallic_specular = 0.56
+	var brass_dark: = _mat(Color("#b18645"), 0.32)
+	brass_dark.metallic = 0.85
+	brass_dark.metallic_specular = 0.52
+	var fiber: = _mat(Color("#17191b"), 0.32)
+	var wrap: = ShaderMaterial.new()
+	wrap.shader = CUE_WRAP
+	wrap.set_shader_parameter("leather_color", Color(0.085, 0.078, 0.072))
+	wrap.set_shader_parameter("leather_high", Color(0.20, 0.175, 0.15))
+	wrap.set_shader_parameter("stitch_color", Color(0.52, 0.44, 0.32))
+	wrap.set_shader_parameter("length_m", 0.30)
+	var backing: = _mat(Color("#182126"), 0.56)
 	var bumper: = _mat(Color("#131313"), 0.52)
-	tip_material = _mat(Color("#455055"), 0.86)
+	tip_material = _mat(Color("#5f84a0"), 0.82)
 
-	_cue_section(-0.0855, 0.0055, 0.0047, 0.0045, tip_material)
+	# 蓝巧粉皮头：先一层深色衬片，再是略收弧的皮头，最后套黄铜先角。
+	_cue_section(-0.0858, 0.0048, 0.00455, 0.00455, tip_material)
 	var nose: = SphereMesh.new()
-	nose.radius = 0.0045
-	nose.height = 0.009
-	nose.radial_segments = 24
-	nose.rings = 12
-	var nose_node: = _mesh(cue_stick, Vector3(0, 0, -0.0885), nose, tip_material)
+	nose.radius = 0.00455
+	nose.height = 0.0091
+	nose.radial_segments = 28
+	nose.rings = 14
+	var nose_node: = _mesh(cue_stick, Vector3(0, 0, -0.08830), nose, tip_material)
 	nose_node.rotation.x = PI / 2.0
-	nose_node.scale = Vector3(1.0, 0.4, 1.0)
+	nose_node.scale = Vector3(1.0, 0.40, 1.0)
+	_cue_section(-0.08340, 0.0014, 0.00462, 0.00462, backing)
 
-	_cue_section(-0.078, 0.011, 0.0048, 0.00476, brass)
+	_cue_section(-0.0780, 0.0112, 0.00480, 0.00478, brass)
+	_cue_section(-0.07265, 0.0007, 0.00479, 0.00479, fiber)
 
-	_cue_section(0.4015, 0.949, 0.0108, 0.00476, ash)
+	# 白蜡杆身含四角黑檀插花，插花尖端向前延伸约 28cm。
+	_cue_section(0.4018, 0.949, 0.01085, 0.00479, ash)
 
-	_cue_section(0.8795, 0.007, 0.0113, 0.0113, brass)
+	_cue_section(0.8780, 0.0034, 0.0110, 0.0110, brass)
+	_cue_section(0.8812, 0.0030, 0.01105, 0.01105, fiber)
 
-	_cue_section(1.1258, 0.485, 0.0148, 0.0113, ebony)
+	_cue_section(1.1255, 0.4856, 0.01485, 0.01105, ebony)
 
-	_cue_section(1.115, 0.3, 0.01432, 0.01216, wrap)
-	_cue_section(0.9665, 0.0022, 0.01222, 0.01222, brass_dark)
-	_cue_section(1.2635, 0.0022, 0.0144, 0.0144, brass_dark)
+	_cue_section(1.115, 0.300, 0.01435, 0.01220, wrap)
+	_cue_section(0.9585, 0.0040, 0.01195, 0.01195, brass)
+	_cue_section(0.9628, 0.0044, 0.01210, 0.01210, fiber)
+	_cue_section(1.2680, 0.0040, 0.01446, 0.01446, brass)
+	_cue_section(1.2730, 0.0045, 0.01448, 0.01448, fiber)
 
-	_cue_section(1.3725, 0.009, 0.01492, 0.01488, brass_dark)
-	_cue_section(1.38, 0.006, 0.0143, 0.013, bumper)
+	_cue_section(1.3715, 0.0075, 0.01505, 0.01498, brass_dark)
+	_cue_section(1.3788, 0.0060, 0.01440, 0.01310, bumper)
+	var butt_cap: = SphereMesh.new()
+	butt_cap.radius = 0.01435
+	butt_cap.height = 0.0287
+	butt_cap.radial_segments = 28
+	butt_cap.rings = 14
+	var butt_node: = _mesh(cue_stick, Vector3(0, 0, 1.3818), butt_cap, bumper)
+	butt_node.rotation.x = PI / 2.0
+	butt_node.scale = Vector3(1.0, 0.32, 1.0)
 
 	# 高架杆零件较多，提前创建并隐藏，避免第一次出现时在击球帧里同步建网格。
 	_make_rest()
@@ -189,8 +219,8 @@ func _prewarm_rest() -> void :
 func set_tip_chalk(level: float) -> void :
 	if not tip_material:
 		return
-	var dry: = Color("#5a7a86")
-	var wet: = Color("#59a3d4")
+	var dry: = Color("#6d8ea2")
+	var wet: = Color("#5ca8da")
 	tip_material.albedo_color = dry.lerp(wet, clampf(level, 0.0, 1.0))
 	tip_material.roughness = lerpf(0.88, 0.72, clampf(level, 0.0, 1.0))
 
@@ -419,138 +449,307 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	if blocked or debug_rest:
 		_place_rest(balls, frame, origin, axis.z)
 
+const REST_HEAD_Y: = 0.112
+const REST_HEAD_PEAK: = 0.1205
+const REST_HEAD_BOTTOM: = 0.0985
+const REST_HEAD_HALF: = 0.053
+const REST_HEAD_DEPTH: = 0.0185
+const REST_FOOT_X: = 0.067
+const REST_FOOT_Z: = 0.060
+
+func _rest_top(x: float) -> float:
+	var y: = REST_HEAD_PEAK
+	for c in [-0.031, 0.0, 0.031]:
+		var dx: float = x - float(c)
+		if absf(dx) < 0.0112:
+			y = minf(y, REST_HEAD_PEAK - 0.0112 + sqrt(maxf(0.0, 0.0112 * 0.0112 - dx * dx)))
+	return y
+
+func _rest_head_mesh() -> ArrayMesh:
+	# 圆角铸铜桥头：沿宽度方向放样，顶面切出三道半圆弧槽，周边全部倒圆角。
+	var rc: = 0.0034
+	var d: = REST_HEAD_DEPTH
+	var st: = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx: = 112
+	var rings: Array = []
+	for i in range(nx + 1):
+		var x: = - REST_HEAD_HALF + 2.0 * REST_HEAD_HALF * float(i) / float(nx)
+		var top: = _rest_top(x)
+		var pr: Array = []
+		var specs: = [
+			[Vector2(d - rc, REST_HEAD_BOTTOM + rc), - PI * 0.5, 0.0], 
+			[Vector2(d - rc, top - rc), 0.0, PI * 0.5], 
+			[Vector2( - d + rc, top - rc), PI * 0.5, PI], 
+			[Vector2( - d + rc, REST_HEAD_BOTTOM + rc), PI, PI * 1.5]
+		]
+		for ci in 4:
+			var spec = specs[ci]
+			for k in 5:
+				if ci > 0 and k == 0: continue
+				var a: float = lerpf(float(spec[1]), float(spec[2]), float(k) / 4.0)
+				var c: Vector2 = spec[0]
+				pr.append(Vector3(x, c.y + sin(a) * rc, c.x + cos(a) * rc))
+		rings.append(pr)
+	var count: int = (rings[0] as Array).size()
+	for i in nx:
+		var ra: Array = rings[i]
+		var rb: Array = rings[i + 1]
+		for j in count:
+			var j2: = (j + 1) % count
+			var a: Vector3 = ra[j]
+			var b: Vector3 = ra[j2]
+			var c: Vector3 = rb[j2]
+			var dd: Vector3 = rb[j]
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+			st.add_vertex(a); st.add_vertex(dd); st.add_vertex(c)
+	# 两端封口
+	for xs in [-1.0, 1.0]:
+		var ring_end: Array = rings[0] if xs < 0.0 else rings[nx]
+		var center: = Vector3(float(xs) * REST_HEAD_HALF, (REST_HEAD_BOTTOM + REST_HEAD_PEAK) * 0.5, 0.0)
+		for j in count:
+			var j2: = (j + 1) % count
+			var p0: Vector3 = ring_end[j]
+			var p1: Vector3 = ring_end[j2]
+			# 端面法线：左端朝 -X，右端朝 +X
+			if xs < 0.0:
+				st.add_vertex(center); st.add_vertex(p0); st.add_vertex(p1)
+			else:
+				st.add_vertex(center); st.add_vertex(p1); st.add_vertex(p0)
+	st.generate_normals()
+	return st.commit()
+
+func _rest_tube(parent: Node3D, points: Array, radius_a: float, radius_b: float, mat: Material, sides: int = 12) -> MeshInstance3D:
+	# 连续弯管：沿一条平滑路径扫掠圆截面，避免多段圆柱拼接出难看的接缝和黑环。
+	var st: = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	var n: int = points.size()
+	for i in n:
+		var p: Vector3 = points[i]
+		var t: Vector3
+		if i == 0: t = ((points[1] as Vector3) - p).normalized()
+		elif i == n - 1: t = (p - (points[i - 1] as Vector3)).normalized()
+		else: t = ((points[i + 1] as Vector3) - (points[i - 1] as Vector3)).normalized()
+		var ref: = Vector3(0.0, 0.0, 1.0)
+		if absf(t.z) > 0.9: ref = Vector3(1.0, 0.0, 0.0)
+		var n1: = t.cross(ref).normalized()
+		var n2: = t.cross(n1).normalized()
+		var r: = lerpf(radius_a, radius_b, float(i) / float(maxi(1, n - 1)))
+		var pr: Array = []
+		for k in sides:
+			var a: = TAU * float(k) / float(sides)
+			pr.append(p + (n1 * cos(a) + n2 * sin(a)) * r)
+		rings.append(pr)
+	for i in range(n - 1):
+		var ra: Array = rings[i]
+		var rb: Array = rings[i + 1]
+		for k in sides:
+			var k2: = (k + 1) % sides
+			var a: Vector3 = ra[k]
+			var b: Vector3 = ra[k2]
+			var c: Vector3 = rb[k2]
+			var dd: Vector3 = rb[k]
+			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(dd)
+	st.generate_normals()
+	var node: = MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+func _rest_rod(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, mat: Material) -> MeshInstance3D:
+	var rod: = CylinderMesh.new()
+	rod.radial_segments = 18
+	rod.rings = 4
+	rod.top_radius = ra
+	rod.bottom_radius = rb
+	rod.height = a.distance_to(b) + 0.0008
+	var node: = MeshInstance3D.new()
+	node.mesh = rod
+	node.material_override = mat
+	var up: = (a - b).normalized()
+	var basis: = Basis.IDENTITY
+	if up.dot(Vector3.UP) < -0.999:
+		basis = Basis(Vector3.RIGHT, PI)
+	elif up.dot(Vector3.UP) < 0.999:
+		basis = Basis(Quaternion(Vector3.UP, up))
+	node.transform = Transform3D(basis, (a + b) * 0.5)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+func _rest_block(parent: Node3D, at: Vector3, size: Vector3, mat: Material, axis: Vector3 = Vector3.UP) -> MeshInstance3D:
+	var box: = BoxMesh.new()
+	box.size = size
+	var node: = MeshInstance3D.new()
+	node.mesh = box
+	node.material_override = mat
+	var basis: = Basis.IDENTITY
+	if axis.dot(Vector3.UP) < -0.999:
+		basis = Basis(Vector3.RIGHT, PI)
+	elif axis.dot(Vector3.UP) < 0.999:
+		basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
+	node.transform = Transform3D(basis, at)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
 func _make_rest() -> void :
 	spider = Node3D.new()
 	spider.name = "SpiderRest"
 	add_child(spider)
-	var metal: = _mat(Color("#b18c48"), 0.34)
-	metal.metallic = 0.52
-	metal.metallic_specular = 0.62
-	var rubber: = _mat(Color("#242019"), 0.55)
-	var maple: = ShaderMaterial.new()
-	maple.shader = CUE_ASH
-	maple.set_shader_parameter("wood_light", Color(0.79, 0.57, 0.34))
-	maple.set_shader_parameter("wood_dark", Color(0.58, 0.38, 0.21))
-	maple.set_shader_parameter("streak_tint", Color(0.31, 0.18, 0.1))
-	maple.set_shader_parameter("streak_strength", 0.6)
-	maple.set_shader_parameter("fiber_frequency", 11.0)
-	maple.set_shader_parameter("roughness_low", 0.3)
-	maple.set_shader_parameter("roughness_high", 0.46)
-	maple.set_shader_parameter("sheen", 0.38)
-	for i in 19:
-		var mat: Material = maple if i == 18 else (rubber if i in [0, 8, 9, 17] else metal)
-		var shape: Mesh
-		if i in [0, 9]:
+	# 实心铸铜蜘蛛架：三槽圆角桥头、连续弯管拱梁、四足外撇、黑色橡胶脚套。
+	var brass: = _mat(Color("#a98a55"), 0.36)
+	brass.metallic = 0.82
+	brass.metallic_specular = 0.50
+	brass.rim_enabled = true
+	brass.rim = 0.10
+	brass.rim_tint = 0.40
+	brass.clearcoat_enabled = false
+	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var brass_dark: = _mat(Color("#7c6038"), 0.44)
+	brass_dark.metallic = 0.78
+	brass_dark.metallic_specular = 0.45
+	var rubber: = _mat(Color("#151412"), 0.80)
+	var head: = MeshInstance3D.new()
+	head.mesh = _rest_head_mesh()
+	head.material_override = brass
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spider.add_child(head)
+	# 桥头正面的两颗小铆钉，补充铸件的机械细节。
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var pin: = CylinderMesh.new()
+			pin.radial_segments = 16
+			pin.top_radius = 0.0024
+			pin.bottom_radius = 0.0024
+			pin.height = 0.0012
+			var pn: = MeshInstance3D.new()
+			pn.mesh = pin
+			pn.material_override = brass_dark
+			pn.rotation.x = PI * 0.5
+			pn.position = Vector3(float(sx) * 0.028, 0.1075, float(sz) * (REST_HEAD_DEPTH - 0.0005))
+			pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spider.add_child(pn)
+	# 前后两根拱形镂空弯梁，把桥头与四足连成一体。
+	for zs in [-1.0, 1.0]:
+		var z: = float(zs) * 0.014
+		var arch: Array[Vector3] = []
+		for i in range(13):
+			var x: = - 0.044 + 0.088 * float(i) / 12.0
+			var y: = 0.070 + (REST_HEAD_BOTTOM - 0.003 - 0.070) * pow(absf(x) / 0.044, 2.1)
+			arch.append(Vector3(x, y, z))
+		_rest_tube(spider, arch, 0.0034, 0.0034, brass, 10)
+	# 四条外撇的连续弯管腿，末端套黑色橡胶脚垫并加铜箍。
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var top: = Vector3(float(sx) * 0.043, REST_HEAD_BOTTOM + 0.004, float(sz) * 0.012)
+			var ctrl: = Vector3(float(sx) * 0.056, 0.060, float(sz) * 0.036)
+			var foot: = Vector3(float(sx) * REST_FOOT_X, 0.0072, float(sz) * REST_FOOT_Z)
+			var leg: Array[Vector3] = []
+			for k in range(15):
+				var t: = float(k) / 14.0
+				leg.append(top * ((1.0 - t) * (1.0 - t)) + ctrl * (2.0 * (1.0 - t) * t) + foot * (t * t))
+			_rest_tube(spider, leg, 0.0052, 0.0036, brass, 12)
+			var pad: = CylinderMesh.new()
+			pad.radial_segments = 22
+			pad.top_radius = 0.0088
+			pad.bottom_radius = 0.0104
+			pad.height = 0.0086
+			var pn: = MeshInstance3D.new()
+			pn.mesh = pad
+			pn.material_override = rubber
+			pn.position = Vector3(foot.x, 0.0043, foot.z)
+			pn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spider.add_child(pn)
+			var collar: = CylinderMesh.new()
+			collar.radial_segments = 18
+			collar.top_radius = 0.0058
+			collar.bottom_radius = 0.0064
+			collar.height = 0.0050
+			var cn: = MeshInstance3D.new()
+			cn.mesh = collar
+			cn.material_override = brass
+			cn.position = Vector3(foot.x, 0.0108, foot.z)
+			cn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spider.add_child(cn)
+	# 中央轴座、贯穿螺栓与侧面盖帽：黄铜架杆常见的张紧/铰接结构。
+	var hub: = CylinderMesh.new()
+	hub.radial_segments = 24
+	hub.top_radius = 0.0096
+	hub.bottom_radius = 0.0096
+	hub.height = 0.030
+	var hn: = MeshInstance3D.new()
+	hn.mesh = hub
+	hn.material_override = brass_dark
+	hn.rotation.x = PI * 0.5
+	hn.position = Vector3(0.0, 0.072, 0.0)
+	hn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spider.add_child(hn)
+	for zs in [-1.0, 1.0]:
+		var cap_mesh: = CylinderMesh.new()
+		cap_mesh.radial_segments = 24
+		cap_mesh.top_radius = 0.0058
+		cap_mesh.bottom_radius = 0.0058
+		cap_mesh.height = 0.0032
+		var cap: = MeshInstance3D.new()
+		cap.mesh = cap_mesh
+		cap.material_override = brass
+		cap.rotation.x = PI * 0.5
+		cap.position = Vector3(0.0, 0.072, float(zs) * 0.0166)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spider.add_child(cap)
+	_rest_tube(spider, [Vector3(0.0, 0.070, 0.0), Vector3(0.0, 0.0665, 0.0), Vector3(0.0, 0.0635, 0.0)], 0.0046, 0.0054, brass_dark, 12)
+	var finial: = SphereMesh.new()
+	finial.radius = 0.0062
+	finial.height = 0.0124
+	finial.radial_segments = 20
+	finial.rings = 10
+	var fn: = MeshInstance3D.new()
+	fn.mesh = finial
+	fn.material_override = brass
+	fn.position = Vector3(0.0, 0.0610, 0.0)
+	fn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spider.add_child(fn)
 
-			var pad: = SphereMesh.new()
-			pad.radius = 1.0
-			pad.height = 2.0
-			pad.radial_segments = 20
-			pad.rings = 10
-			shape = pad
-		else:
-			var rod: = CylinderMesh.new()
-			rod.radial_segments = 20
-			rod.top_radius = 1.0
-			rod.bottom_radius = 1.0
-			rod.height = 1.0
-			shape = rod
-		rest_parts.append(_mesh(spider, Vector3.ZERO, shape, mat))
-
-	var boss: = CylinderMesh.new()
-	boss.radial_segments = 24
-	boss.top_radius = 1.0
-	boss.bottom_radius = 1.0
-	boss.height = 1.0
-	rest_parts.append(_mesh(spider, Vector3.ZERO, boss, metal))
-
-	for i in 3:
-		var cap: = SphereMesh.new()
-		cap.radius = 1.0
-		cap.height = 2.0
-		cap.radial_segments = 20
-		cap.rings = 10
-		rest_parts.append(_mesh(spider, Vector3.ZERO, cap, rubber if i < 2 else maple))
-
-	# 架杆是细小辅助模型，关闭逐零件阴影通道，避免出现瞬间增加大量 shadow draw call。
-	for part in rest_parts:
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func _cap(i: int, at: Vector3, r: float) -> void :
-	rest_parts[i].visible = true
-	rest_parts[i].transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r), at)
-
-func _bar(i: int, a: Vector3, b: Vector3, r: float) -> void :
-	var up: = (b - a).normalized()
-	var right: = up.cross(Vector3.FORWARD).normalized()
-	var basis: = Basis(right, up, right.cross(up))
-	rest_parts[i].transform = Transform3D(basis.scaled_local(Vector3(r, a.distance_to(b) + 0.001, r)), (a + b) * 0.5)
+func _rest_clear(balls: Array[Table.Ball], center: Vector2, frame: Basis, yaw: float, spread: float) -> bool:
+	var turn: = Basis(Vector3.UP, yaw)
+	var checks: Array = []
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			checks.append([Vector3(float(sx) * REST_FOOT_X * spread, 0.0, float(sz) * REST_FOOT_Z * spread), 0.036])
+			checks.append([Vector3(float(sx) * 0.061 * spread, 0.030, float(sz) * 0.040 * spread), 0.031])
+	checks.append([Vector3.ZERO, 0.026])
+	for item in checks:
+		var p: Vector3 = frame * (turn * (item[0] as Vector3))
+		var foot: = Vector2(center.x + p.x, center.y + p.z)
+		if absf(foot.x) > Table.HALF_LENGTH - 0.022 or absf(foot.y) > Table.HALF_WIDTH - 0.022:
+			return false
+		for ball in balls:
+			if ball.sunk or ball.falling >= 0.0: continue
+			if ball.location.distance_squared_to(foot) < float(item[1]) * float(item[1]):
+				return false
+	return true
 
 func _place_rest(balls: Array[Table.Ball], frame: Basis, origin: Vector3, shaft: Vector3) -> void :
 	if not spider: _make_rest()
-
-	var psi: = 0.46
-	var fx: = cos(psi)
-	var fz: = sin(psi)
-
-	for distance in [0.315, 0.35, 0.39, 0.44, 0.49, 0.55]:
+	for distance in [0.21, 0.245, 0.28, 0.32, 0.37, 0.43, 0.50, 0.57]:
 		var seat: = origin + shaft * float(distance)
 		var center: = Vector2(seat.x, seat.z)
-		var lat_w: = Vector2(frame.x.x, frame.x.z)
-		var back_w: = Vector2(frame.z.x, frame.z.z)
-		for span in [0.063, 0.085, 0.111, 0.145]:
-			var width: = float(span)
-			var clear: = true
-			for sign_x in [-1.0, 1.0]:
-				var foot: = center + lat_w * (fx * width * float(sign_x)) + back_w * (fz * width * float(sign_x))
-				if absf(foot.x) > Table.HALF_LENGTH - 0.022 or absf(foot.y) > Table.HALF_WIDTH - 0.022:
-					clear = false
-					break
-				for ball in balls:
-					if not ball.sunk and ball.location.distance_squared_to(foot) < 0.039 * 0.039:
-						clear = false
-						break
-			if not clear: continue
-			spider.transform = Transform3D(frame, _on_table(center, 0))
-			spider.show()
-			var h: = seat.y - 0.015
-			var apex: = Vector3(0, h, 0)
-			var butt: = Vector3( - 0.245, h + 0.105, 1.23)
-
-			var axis: = (butt - apex).normalized()
-			var lat: = Vector3.UP.cross(axis)
-			if lat.length_squared() < 1e-06: lat = Vector3.RIGHT
-			lat = lat.normalized()
-			var vup: = (Vector3.UP - axis * axis.dot(Vector3.UP)).normalized()
-
-			rest_parts[19].visible = true
-			_bar(19, apex - axis * 0.01, apex + axis * 0.01, 0.0146)
-			for j in 2:
-				var s: = -1.0 if j == 0 else 1.0
-				var foot_local: = Vector3(fx, 0.0, fz) * width * s
-				var edge: = apex + lat * (s * 0.013) - vup * 0.0075 + axis * 0.001
-				var ctrl: = (foot_local + edge) * 0.5 + lat * (s * 0.012) + Vector3(0, 0.016, 0)
-				ctrl.y = minf(ctrl.y, apex.y - 0.004)
-				var prev: = foot_local + Vector3(0, 0.0035, 0)
-				for k in 5:
-					var u: = float(k + 1) / 5.0
-					var p: = foot_local * ((1.0 - u) * (1.0 - u)) + ctrl * (2.0 * (1.0 - u) * u) + edge * (u * u)
-					_bar(j * 9 + k + 1, prev, p, 0.0034)
-					prev = p
-				_bar(j * 9, foot_local + Vector3(0, 0.0012, 0), foot_local + Vector3(0, 0.0056, 0), 0.0056)
-
-				_bar(j * 9 + 8, apex + lat * (s * 0.006) + vup * 0.009 + axis * 0.001, apex + lat * (s * 0.026) + vup * 0.0175 + axis * 0.001, 0.0042)
-
-				_cap(20 + j, apex + lat * (s * 0.026) + vup * 0.0175 + axis * 0.001, 0.005)
-				rest_parts[j * 9 + 6].visible = false
-				rest_parts[j * 9 + 7].visible = false
-			rest_parts[15].visible = false
-
-			rest_parts[6].visible = true
-			_bar(6, apex + axis * 0.011, apex + axis * 0.026, 0.0108)
-			_bar(18, apex - axis * 0.004, butt, 0.008)
-			_cap(22, butt, 0.0082)
-			return
+		for yaw in [0.0, 0.24, -0.24, 0.46, -0.46]:
+			for spread in [1.0, 1.16, 0.86]:
+				if not _rest_clear(balls, center, frame, float(yaw), float(spread)):
+					continue
+				var h: = seat.y - 0.015
+				var sy: = clampf((h + 0.0095) / REST_HEAD_Y, 0.62, 1.16)
+				var basis: = frame * Basis(Vector3.UP, float(yaw)) * Basis.from_scale(Vector3(float(spread), sy, float(spread)))
+				spider.transform = Transform3D(basis, _on_table(center, 0.0))
+				spider.show()
+				return
+	spider.hide()
 
 
 

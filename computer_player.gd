@@ -7,9 +7,9 @@ const NAMES: = ["阿鸡", "老色", "阿宝", "老猫", "老表"]
 const CHINESE: = [true, true, true, true, true]
 const LEVEL_NAMES: = ["1级 · 入门", "2级 · 职业", "3级 · 大师"]
 const LEVEL_NOTES: = [
-	"1级 入门：准度与走位一般，以抓简单球为主，防守偏松，会有明显失误。",
-	"2级 职业：参考丁俊晖的控场与均衡思路，有把握才进攻，机会不好会主动防守、耐心周旋。",
-	"3级 大师：参考特鲁姆普、吴宜泽的连续进攻和丁俊晖的防守控制，能攻能守，但保留真实失误。"
+	"1级 入门：参考世界第12–16位（艾伦、韦克林、常冰玉、肖国栋、周跃龙）的击球风格，准度与走位一般，防守偏松，会有明显失误。",
+	"2级 职业：参考世界第6–11位（希金斯、墨菲、凯伦·威尔逊、威廉姆斯、霍金斯、奥沙利文）的控场与均衡，机会不好会主动做安全球。",
+	"3级 大师：参考世界第1–5位（吴宜泽、赵心童、特鲁姆普、罗伯逊、塞尔比）的连续进攻与防守控制，每场随机匹配一位的击球习惯。"
 ]
 
 # 难度档位参数（0=入门 / 1=职业 / 2=大师）。
@@ -33,13 +33,36 @@ const EXEC_SAFETY_SIGMA: = [0.0045, 0.0030, 0.0018]
 const EXEC_PACE: = [0.042, 0.036, 0.028]
 const ESCAPE_TRIES: = [2, 4, 5]
 
-const SKILLS: = [
-	[0.88, 0.97, 0.92, 0.84, 0.98], 
-	[0.94, 0.85, 0.88, 0.76, 0.9], 
-	[0.96, 0.89, 0.94, 0.91, 0.87], 
-	[0.81, 0.92, 0.83, 0.89, 0.94], 
-	[0.97, 0.86, 0.89, 0.83, 0.91], 
+# 现役世界排名前 16 的击球习惯档案（2026-12-21 官方排名），按三档 AI 实力分组。
+# pot=进球能力，safety=安全球执行与落点控制，position=连续走位，aggr=进攻意愿，
+# safe=防守意愿，long=长台把握，thin=偏好蹭球堆薄边回安全区，tempo=出杆节奏（越大越慢、越耐心）。
+# 数据与风格依据：WST 2025/26–2026/27 赛季平均出杆时间、破百/50+、胜率，及 2026 世锦赛安全球成功率
+# （吴宜泽 81.4% 仅次于塞尔比）等公开统计与技战术评述整理，数值用于相对强弱与习惯差异，不是对真实球员的精确复刻。
+const PRO_STYLES: = [
+	[
+		{"name": "马克·艾伦", "rank": 12, "pot": 0.94, "safety": 0.84, "position": 0.89, "aggr": 1.10, "safe": 0.95, "long": 1.06, "thin": 1.02, "tempo": 1.00},
+		{"name": "克里斯·韦克林", "rank": 13, "pot": 0.91, "safety": 0.82, "position": 0.86, "aggr": 1.00, "safe": 1.00, "long": 1.00, "thin": 1.00, "tempo": 1.03},
+		{"name": "常冰玉", "rank": 14, "pot": 0.93, "safety": 0.78, "position": 0.85, "aggr": 1.12, "safe": 0.86, "long": 1.05, "thin": 0.92, "tempo": 0.96},
+		{"name": "肖国栋", "rank": 15, "pot": 0.92, "safety": 0.86, "position": 0.88, "aggr": 1.00, "safe": 1.08, "long": 1.00, "thin": 1.06, "tempo": 1.04},
+		{"name": "周跃龙", "rank": 16, "pot": 0.91, "safety": 0.79, "position": 0.87, "aggr": 1.06, "safe": 0.92, "long": 1.12, "thin": 0.96, "tempo": 1.00}
+	],
+	[
+		{"name": "约翰·希金斯", "rank": 6, "pot": 0.94, "safety": 0.96, "position": 0.96, "aggr": 0.94, "safe": 1.16, "long": 1.00, "thin": 1.16, "tempo": 1.08},
+		{"name": "肖恩·墨菲", "rank": 7, "pot": 0.96, "safety": 0.83, "position": 0.92, "aggr": 1.14, "safe": 0.86, "long": 1.10, "thin": 0.98, "tempo": 0.98},
+		{"name": "凯伦·威尔逊", "rank": 8, "pot": 0.94, "safety": 0.87, "position": 0.90, "aggr": 1.04, "safe": 0.94, "long": 1.02, "thin": 0.98, "tempo": 0.93},
+		{"name": "马克·威廉姆斯", "rank": 9, "pot": 0.95, "safety": 0.88, "position": 0.92, "aggr": 1.08, "safe": 0.92, "long": 1.14, "thin": 1.04, "tempo": 0.91},
+		{"name": "巴里·霍金斯", "rank": 10, "pot": 0.92, "safety": 0.93, "position": 0.88, "aggr": 0.90, "safe": 1.14, "long": 1.00, "thin": 1.12, "tempo": 1.08},
+		{"name": "罗尼·奥沙利文", "rank": 11, "pot": 0.96, "safety": 0.88, "position": 0.98, "aggr": 1.16, "safe": 0.96, "long": 1.12, "thin": 1.08, "tempo": 0.80}
+	],
+	[
+		{"name": "吴宜泽", "rank": 1, "pot": 0.95, "safety": 0.92, "position": 0.92, "aggr": 1.16, "safe": 0.90, "long": 1.10, "thin": 0.94, "tempo": 0.94},
+		{"name": "赵心童", "rank": 2, "pot": 0.97, "safety": 0.86, "position": 0.94, "aggr": 1.18, "safe": 0.86, "long": 1.15, "thin": 0.92, "tempo": 0.86},
+		{"name": "贾德·特鲁姆普", "rank": 3, "pot": 0.96, "safety": 0.90, "position": 0.93, "aggr": 1.12, "safe": 0.92, "long": 1.18, "thin": 1.00, "tempo": 0.95},
+		{"name": "尼尔·罗伯逊", "rank": 4, "pot": 0.95, "safety": 0.92, "position": 0.97, "aggr": 1.04, "safe": 1.00, "long": 1.16, "thin": 1.06, "tempo": 1.02},
+		{"name": "马克·塞尔比", "rank": 5, "pot": 0.94, "safety": 0.99, "position": 0.95, "aggr": 0.88, "safe": 1.25, "long": 0.94, "thin": 1.18, "tempo": 1.18}
+	]
 ]
+
 
 class Candidate:
 	var direction: Vector2
@@ -55,6 +78,7 @@ class Candidate:
 	var tip: = Vector2.ZERO
 	var elevation: = 0.0
 	var is_safety: = false
+	var safety_kind: = ""
 	var aim_ball: = -1
 	var bias: = 0.0
 	var result_ev: = 0.0
@@ -72,6 +96,7 @@ class Candidate:
 		other.tip = tip
 		other.elevation = elevation
 		other.is_safety = is_safety
+		other.safety_kind = safety_kind
 		other.aim_ball = aim_ball
 		other.bias = bias
 		return other
@@ -91,6 +116,33 @@ var safety_only: = false
 var selected_scores: = false
 var level: = 1
 var profile: = 0
+var active_pro: Dictionary = {}
+var active_pro_index: = -1
+
+func reset_style() -> void :
+	active_pro_index = -1
+	active_pro = {}
+
+func _ensure_pro_style() -> void :
+	var tier: Array = PRO_STYLES[clampi(level, 0, 2)]
+	if active_pro_index < 0 or active_pro_index >= tier.size():
+		rng.randomize()
+		active_pro_index = rng.randi_range(0, tier.size() - 1)
+	active_pro = tier[active_pro_index]
+
+func _sp(key: String, fallback: float) -> float:
+	if active_pro.is_empty():
+		return fallback
+	return float(active_pro.get(key, fallback))
+
+func style_display_name() -> String:
+	_ensure_pro_style()
+	return str(active_pro.get("name", "职业"))
+
+func _tempo_norm() -> float:
+	# 0 = 快节奏（奥沙利文/赵心童），1 = 慢而耐心（塞尔比/希金斯）。
+	return clampf((_sp("tempo", 1.0) - 0.80) / 0.40, 0.0, 1.0)
+
 var attack_value: = 1.0
 var opening: = false
 var score_gap: = 0
@@ -135,6 +187,7 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 	search_escape = false
 	safety_only = conservative
 	level = clampi(difficulty, 0, 2)
+	_ensure_pro_style()
 	var gap: = rules.score - rules.computer_score
 	score_gap = gap
 	var available: = rules.remaining()
@@ -159,6 +212,8 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 	evaluated_pots = 0
 	evaluated_safeties = 0
 	var trap_rate: float = TRAP_BEHIND[level] if gap > available else TRAP_CLEARANCE[level]
+	# 慢节奏、耐心的战术型球员更愿意主动做斯诺克；快节奏进攻手较少刻意藏球。
+	trap_rate *= lerpf(0.82, 1.18, _tempo_norm())
 	seek_trap = not previous_trap and rng.randf() < trap_rate
 	reply_rules.phase = rules.phase
 	reply_rules.clearance_value = rules.clearance_value
@@ -169,7 +224,6 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 	table_opp_chance = _opponent_chance(table, rules)
 	var pots: Array[Candidate] = []
 	var reachable_safety: Array = []
-	var safety_shortlist: Array[Candidate] = []
 	var blocked: Array[Candidate] = []
 	var banks: Array[Candidate] = []
 	for i in range(1, table.balls.size()):
@@ -271,41 +325,73 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 			follow_second.bias = pot.bias * 0.5
 			fit_pots.append(follow_second)
 
-	# ============ 防守/回球候选：从最近的可碰目标球里挑直球防守和薄球回球 ============
+	# ============ 防守/回球候选：把“蹭球堆薄边回安全区”放在首位，轻推只留对照 ============
 	reachable_safety.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.distance) < float(b.distance))
+	var clustered_entries: Array = []
+	for entry in reachable_safety:
+		if _cluster_count(table, int(entry.index)) >= 1:
+			clustered_entries.append(entry)
+	var pool: Array[Candidate] = []
 	for rank in range(mini(4, reachable_safety.size())):
 		var entry: Dictionary = reachable_safety[rank]
 		var direct_opts: Array = entry.direct
 		var cut_opts: Array = entry.cut
+		var thin_opts: Array[Candidate] = []
+		var other_cuts: Array[Candidate] = []
+		for c in cut_opts:
+			if c.safety_kind == "thin": thin_opts.append(c)
+			else: other_cuts.append(c)
 		if rank == 0:
-			# 最近的目标球：同时比较轻推、低杆回拉、左右薄球回防守。
-			if direct_opts.size() > 0: safety_shortlist.append(direct_opts[0])
-			if direct_opts.size() > 1: safety_shortlist.append(direct_opts[1])
-			if cut_opts.size() > 0: safety_shortlist.append(cut_opts[0])
-			if cut_opts.size() > 1: safety_shortlist.append(cut_opts[1])
+			for k in range(mini(4, thin_opts.size())): _push_unique(pool, thin_opts[k])
+			if other_cuts.size() > 0: _push_unique(pool, other_cuts[0])
+			if direct_opts.size() > 1: _push_unique(pool, direct_opts[1])
+			if direct_opts.size() > 0: _push_unique(pool, direct_opts[0])
 		elif rank == 1:
-			if direct_opts.size() > 0: safety_shortlist.append(direct_opts[0])
-			if cut_opts.size() > 0: safety_shortlist.append(cut_opts[0])
-			if cut_opts.size() > 1: safety_shortlist.append(cut_opts[1])
+			if thin_opts.size() > 0: _push_unique(pool, thin_opts[0])
+			if other_cuts.size() > 0: _push_unique(pool, other_cuts[0])
+			if direct_opts.size() > 1: _push_unique(pool, direct_opts[1])
+			elif direct_opts.size() > 0: _push_unique(pool, direct_opts[0])
 		elif rank == 2:
-			if direct_opts.size() > 1: safety_shortlist.append(direct_opts[1])
-			elif direct_opts.size() > 0: safety_shortlist.append(direct_opts[0])
-			if cut_opts.size() > 0: safety_shortlist.append(cut_opts[0])
+			if cut_opts.size() > 0: _push_unique(pool, _prefer_thin(cut_opts))
+			if direct_opts.size() > 1: _push_unique(pool, direct_opts[1])
 		else:
-			if direct_opts.size() > 0: safety_shortlist.append(direct_opts[0])
-	if safety_shortlist.size() < 6 and not reachable_safety.is_empty():
-		# 球少或线路受挡时，从所有可碰球里补齐防守变化，避免只剩一种防守线路。
+			if cut_opts.size() > 0: _push_unique(pool, _prefer_thin(cut_opts))
+	# 有球堆时，把球堆前缘的薄边方案作为独立战术加入候选，保证一定会被模拟评估。
+	for entry in clustered_entries:
+		for c in entry.cut:
+			if c.safety_kind == "thin":
+				_push_unique(pool, c)
+				break
+		if pool.size() >= 12: break
+	for entry in reachable_safety:
+		if pool.size() >= 12: break
+		for c in entry.cut:
+			if pool.size() >= 12: break
+			if c.safety_kind == "thin": _push_unique(pool, c)
+		for c in entry.cut:
+			if pool.size() >= 12: break
+			if c.safety_kind != "thin": _push_unique(pool, c)
+		if pool.size() >= 12: break
+	# 轻推贴球只保留一条作为对照，防止候选表被“轻推贴堆”占满。
+	var soft_kept: = 0
+	var trimmed: Array[Candidate] = []
+	for c in pool:
+		if c.safety_kind == "soft":
+			soft_kept += 1
+			if soft_kept > 1: continue
+		trimmed.append(c)
+	if trimmed.size() < 6 and not reachable_safety.is_empty():
 		for entry in reachable_safety:
 			for option in entry.direct:
-				if safety_shortlist.size() >= 9: break
-				if not safety_shortlist.has(option): safety_shortlist.append(option)
+				if trimmed.size() >= 10: break
+				_push_unique(trimmed, option)
 			for option in entry.cut:
-				if safety_shortlist.size() >= 9: break
-				if not safety_shortlist.has(option): safety_shortlist.append(option)
-			if safety_shortlist.size() >= 9: break
+				if trimmed.size() >= 10: break
+				_push_unique(trimmed, option)
+			if trimmed.size() >= 10: break
 	var ordered_safeties: Array[Candidate] = []
-	ordered_safeties.assign(safety_shortlist.slice(0, 10))
-	var variation: float = SAFETY_VARIATION[level]
+	ordered_safeties.assign(trimmed.slice(0, 12))
+	var variation: float = SAFETY_VARIATION[level] * lerpf(1.05, 0.90, _tempo_norm())
 	for safety in ordered_safeties:
 		safety.is_safety = true
 		safety.target = -1
@@ -443,8 +529,32 @@ func advance(table: Table, rules: Rules) -> void :
 	var rail: = 1.0 - smoothstep(0.026, 0.24, distance_to_rail)
 	var baulk: = 1.0 - smoothstep(Table.BAULK_X - 0.04, Table.BAULK_X + 0.28, landing.x)
 	var opp_after: = _opponent_chance(result, rules) if not result.balls[0].sunk else 1.2
-	var trapped: = legal and not result.balls[0].sunk and (opp_after <= 0.06 or reply_rules._snookered(result))
-	var control: float = SAFETY_CONTROL[level] * SKILLS[profile][3]
+	var control: float = SAFETY_CONTROL[level] * _sp("safety", 0.9)
+	var aggr: float = _sp("aggr", 1.0)
+	var safe_pref: float = _sp("safe", 1.0)
+	var thin_pref: float = _sp("thin", 1.0)
+	var pos_pref: float = _sp("position", 0.92)
+	var nearest_after: = 99.0
+	if plan.is_safety or plan.target < 1:
+		for j in range(1, result.balls.size()):
+			if result.balls[j].sunk: continue
+			nearest_after = minf(nearest_after, landing.distance_to(result.balls[j].location))
+	var safe_zone: = baulk > 0.35 or rail > 0.42
+	# “贴住球堆”不能算作对手被做斯诺克：母球如果停在球堆旁没有回到库边/开球区，
+	# 即使对手暂时没有直接进球机会，也按 hugging 扣分，避免 AI 把轻推贴堆当成好防守。
+	var hugging: = nearest_after < 0.16 and baulk < 0.30 and rail < 0.32
+	var trapped: = legal and not result.balls[0].sunk and not hugging and reply_rules._snookered(result)
+	# 防守时统计被碰动的红球数量：职业安全球只轻蹭球堆边缘，不会把整堆球撞散送给对手。
+	var disturbed: = 0
+	var scattered: = 0
+	if plan.is_safety or plan.target < 1:
+		for bi in range(1, result.balls.size()):
+			if table.balls[bi].sunk or result.balls[bi].sunk: continue
+			var moved_sq: = result.balls[bi].location.distance_squared_to(table.balls[bi].location)
+			if moved_sq > 0.02 * 0.02:
+				disturbed += 1
+			if moved_sq > 0.05 * 0.05:
+				scattered += 1
 	var confidence: = 0.0
 	var ev: = - INF
 	var counted_pot: = false
@@ -456,14 +566,18 @@ func advance(table: Table, rules: Rules) -> void :
 		# 这会让 AI 学会：没有把握、或者打丢会把好局送给对手时，主动改打回球/防守。
 		confidence = _pot_confidence(plan)
 		var risk_weight: float = OPP_RISK_WEIGHT[level]
+		var aggr_n: float = clampf((aggr - 0.85) / 0.35, 0.0, 1.0)
+		# 塞尔比/希金斯这类控制型更看重打丢代价；赵心童/特鲁姆普更愿意承担进攻风险。
+		risk_weight *= lerpf(1.14, 0.86, aggr_n)
 		if score_gap < 0:
 			risk_weight *= 1.0 + 0.28 * clampf(float(-score_gap) / 30.0, 0.0, 1.0)
 		elif score_gap > 0:
 			risk_weight *= 1.0 - 0.16 * clampf(float(score_gap) / 30.0, 0.0, 1.0)
 		var miss_chance: float = clampf(maxf(table_opp_chance, opp_after * 0.85), 0.0, 1.25)
-		var continuation: float = (position + 0.10) * CONT_WEIGHT[level] * SKILLS[profile][4]
+		var continuation: float = (position + 0.10) * CONT_WEIGHT[level] * pos_pref
 		ev = confidence * (POT_BASE[level] + points * POINT_WEIGHT[level] * attack_value + continuation)
 		ev -= (1.0 - confidence) * miss_chance * risk_weight
+		ev += (aggr - 1.0) * 2.4
 		ev -= maxf(0.0, plan.speed - 4.5) * 0.35
 		ev -= maxf(0.0, plan.tip.length() - 0.22) * 1.1
 		# 领先时宁可不冒进，落后时才提高进攻意愿；清彩阶段按台面价值自然更积极。
@@ -489,6 +603,25 @@ func advance(table: Table, rules: Rules) -> void :
 			ev += (2.4 + 2.6 * control) if seek_trap else (1.1 + 1.8 * control)
 		if baulk > 0.35 and rail > 0.35:
 			ev += 0.55 * control
+		# 职业安全球习惯：优先蹭球堆薄边让母球借力回安全区，而不是轻推贴住球堆。
+		ev += (safe_pref - 1.0) * 1.5
+		if plan.safety_kind == "thin":
+			ev += 0.65 * thin_pref
+			if plan.aim_ball > 0 and _cluster_count(table, plan.aim_ball) >= 1:
+				# 蹭球堆薄边的奖励必须和“母球回到库边/开球区”绑定，不能只碰一下球堆停在台面中央也加分。
+				ev += (1.15 if safe_zone else 0.20) * thin_pref
+			if safe_zone:
+				ev += 0.65 + 1.15 * control * thin_pref
+		if hugging:
+			ev -= (1.5 + 1.8 * control) * (0.85 + 0.25 * safe_pref)
+		if plan.safety_kind == "soft" and not safe_zone:
+			ev -= 0.90
+		# 轻蹭球堆外沿只应带动 1~3 颗球；撞散一大片红球即使母球落点安全也要扣分，
+		# 避免把“薄边回球”打成大力开球式的散球堆。
+		if disturbed > 2:
+			ev -= minf(3.6, float(disturbed - 2) * 0.30)
+		if scattered > 0:
+			ev -= minf(2.6, float(scattered) * 0.52)
 		if safety_only:
 			ev += 2.0
 		ev += plan.bias * SAFETY_NOISE[level]
@@ -517,11 +650,16 @@ func _pot_confidence(c: Candidate) -> float:
 	var cut: float = clampf(1.0 - c.fullness, 0.0, 0.95)
 	var cue_t: float = smoothstep(0.55, 2.35, c.cue_run)
 	var obj_t: float = smoothstep(0.55, 2.10, c.object_run)
-	var p: float = 0.97 - 0.66 * cut - 0.13 * cue_t - 0.06 * obj_t
+	var long_pot: float = _sp("long", 1.0)
+	var ability: float = _sp("pot", 0.93)
+	# 长台见长的球员（特鲁姆普/罗伯逊/赵心童）距离惩罚更小；塞尔比等更偏控制。
+	var distance_scale: float = clampf(2.0 - long_pot, 0.78, 1.14)
+	var p: float = 0.97 - 0.66 * cut - 0.13 * cue_t * distance_scale - 0.06 * obj_t
+	p += (ability - 0.94) * 0.30
 	if c.middle: p -= 0.03 + 0.05 * cut
 	p -= maxf(0.0, c.tip.length() - 0.20) * 0.05
 	p -= 0.02 * smoothstep(3.8, 6.2, c.speed)
-	return clampf(p, 0.08, 0.97)
+	return clampf(p, 0.08, 0.975)
 
 func _opponent_chance(state: Table, rules: Rules) -> float:
 	if state.balls.is_empty() or state.balls[0].sunk:
@@ -538,20 +676,23 @@ func _opponent_chance(state: Table, rules: Rules) -> float:
 func _make_direct_safeties(direct: Vector2, distance: float, ball_index: int, maximum_speed: float, decel: float) -> Array[Candidate]:
 	var options: Array[Candidate] = []
 	var reach: float = sqrt(maxf(0.045, 2.0 * decel * maxf(0.08, distance - 2.0 * Table.BALL_RADIUS)))
-	# 轻推回球：力量刚好碰到目标球，把母球留在原地附近。
-	var roll_shot: Candidate = Candidate.new(direct, clampf(reach * 1.38, 0.55, maximum_speed), - distance + 0.34)
+	# 轻推回球：力量刚好碰到目标球，把母球留在原地附近（只作对照方案）。
+	var roll_shot: Candidate = Candidate.new(direct, clampf(reach * 1.30, 0.55, maximum_speed), - distance + 0.30)
 	roll_shot.is_safety = true
+	roll_shot.safety_kind = "soft"
 	roll_shot.aim_ball = ball_index
 	options.append(roll_shot)
-	# 低杆回拉：适合把母球从目标球附近拉回开球区，是职业球员最常用的安全球杆法之一。
-	var screw_shot: Candidate = Candidate.new(direct, clampf(reach * 1.56, 0.62, maximum_speed), - distance + 0.32)
+	# 低杆回拉：把母球从目标球附近拉回开球区，是职业球员最常用的安全球杆法之一。
+	var screw_shot: Candidate = Candidate.new(direct, clampf(reach * 1.60, 0.62, maximum_speed), - distance + 0.34)
 	screw_shot.is_safety = true
+	screw_shot.safety_kind = "screw"
 	screw_shot.aim_ball = ball_index
 	screw_shot.tip = Vector2(0.0, - 0.34)
 	options.append(screw_shot)
 	# 稍带力度的定杆，用于把母球送到库边。
-	var firm_shot: Candidate = Candidate.new(direct, clampf(reach * 1.88, 0.70, maximum_speed), - distance + 0.25)
+	var firm_shot: Candidate = Candidate.new(direct, clampf(reach * 2.04, 0.70, maximum_speed), - distance + 0.26)
 	firm_shot.is_safety = true
+	firm_shot.safety_kind = "firm"
 	firm_shot.aim_ball = ball_index
 	options.append(firm_shot)
 	return options
@@ -560,22 +701,75 @@ func _make_cut_safeties(table: Table, cue: Vector2, ball: Table.Ball, ball_index
 	var options: Array[Candidate] = []
 	var reach: float = sqrt(maxf(0.045, 2.0 * table.rolling_deceleration * maxf(0.08, distance - 2.0 * Table.BALL_RADIUS)))
 	var perpendicular: = direct.orthogonal()
+	var clustered: = _cluster_count(table, ball_index) >= 1
+	# [横向偏移(球半径), 力量系数, 先验分, 左右塞, 高低杆, 类型]
+	# 薄边方案偏移接近 2R（约65°~80°切角），并带一点回旋/侧旋，让母球借力弹库或回到开球区。
 	var specs: = [
-		[1.52, 1.34, 0.22], [-1.52, 1.34, 0.22], 
-		[0.86, 1.46, 0.16], [-0.86, 1.46, 0.16]
+		[1.46, 1.50, 0.22, 0.0, 0.0, "cut"], [-1.46, 1.50, 0.22, 0.0, 0.0, "cut"],
+		[0.88, 1.55, 0.16, 0.0, 0.0, "cut"], [-0.88, 1.55, 0.16, 0.0, 0.0, "cut"]
 	]
+	if clustered:
+		# 球堆边缘：偏移接近 2R（约75°~85°切角）的超薄蹭边球，用中等力量让母球滑向库边安全区；
+		# 球堆只被轻碰外沿（通常只移动边缘1~3颗），不会像大力薄球那样把整堆红球撞散或把母球堵在球堆旁。
+		specs.append_array([
+			[1.975, 2.48, 0.27, 0.12, -0.10, "thin"], [-1.975, 2.48, 0.27, -0.12, -0.10, "thin"],
+			[1.945, 2.30, 0.26, 0.0, -0.06, "thin"], [-1.945, 2.30, 0.26, 0.0, -0.06, "thin"],
+			[1.992, 2.15, 0.25, -0.10, 0.0, "thin"], [-1.992, 2.15, 0.25, 0.10, 0.0, "thin"],
+			[1.74, 1.62, 0.24, 0.10, -0.18, "thin"], [-1.74, 1.62, 0.24, -0.10, -0.18, "thin"]
+		])
+	else:
+		specs.append_array([
+			[1.74, 1.62, 0.24, 0.10, -0.18, "thin"], [-1.74, 1.62, 0.24, -0.10, -0.18, "thin"],
+			[1.91, 1.84, 0.23, 0.10, -0.24, "thin"], [-1.91, 1.84, 0.23, -0.10, -0.24, "thin"]
+		])
 	for spec in specs:
 		var aim_point: = ball.location + perpendicular * float(spec[0]) * Table.BALL_RADIUS
-		if not _open_path(table, cue, aim_point, ball_index):
-			continue
 		var line: = cue.direction_to(aim_point)
 		if line.length_squared() < 0.5:
 			continue
+		# 母球实际在“幽灵球”位置碰到目标球；路径检测必须只查到幽灵球位置，
+		# 不能把瞄准点算进净空，否则贴着球堆的薄边球会被相邻红球误判为阻挡。
+		var rel: = cue - ball.location
+		var bq: = 2.0 * rel.dot(line)
+		var cq: = rel.length_squared() - 4.0 * Table.BALL_RADIUS * Table.BALL_RADIUS
+		var disc: = bq * bq - 4.0 * cq
+		if disc < 0.0:
+			continue
+		var hit_t: = ( - bq - sqrt(disc)) * 0.5
+		if hit_t <= 0.0:
+			continue
+		var ghost: = cue + line * hit_t
+		if not _open_path(table, cue, ghost, ball_index):
+			continue
 		var shot: Candidate = Candidate.new(line, clampf(reach * float(spec[1]), 0.55, maximum_speed), - distance + float(spec[2]))
 		shot.is_safety = true
+		shot.safety_kind = str(spec[5])
 		shot.aim_ball = ball_index
+		shot.tip = Vector2(float(spec[3]), float(spec[4]))
 		options.append(shot)
 	return options
+
+func _cluster_count(table: Table, ball_index: int) -> int:
+	if ball_index < 1 or ball_index >= table.balls.size():
+		return 0
+	var p: Vector2 = table.balls[ball_index].location
+	var count: = 0
+	for j in range(1, table.balls.size()):
+		if j == ball_index or table.balls[j].sunk:
+			continue
+		if table.balls[j].location.distance_squared_to(p) < 0.135 * 0.135:
+			count += 1
+	return count
+
+func _push_unique(pool: Array[Candidate], item: Candidate) -> void:
+	if not pool.has(item):
+		pool.append(item)
+
+func _prefer_thin(opts: Array) -> Candidate:
+	for c in opts:
+		if c.safety_kind == "thin":
+			return c
+	return opts[0]
 
 func _next_chance(table: Table, value: int, any_colour: bool) -> float:
 	var white: = table.balls[0].location
@@ -638,20 +832,23 @@ func nominate_free(table: Table, rules: Rules) -> void :
 func execution_direction() -> Vector2:
 	if not selected_scores or selected.target < 1:
 		# 防守和普通击球也带一点自然的出杆误差，避免 AI 每一杆都像机器一样精确。
-		var s_sigma: float = EXEC_SAFETY_SIGMA[clampi(level, 0, 2)] * (1.85 - float(SKILLS[profile][1]))
+		var s_sigma: float = EXEC_SAFETY_SIGMA[clampi(level, 0, 2)] * (1.85 - _sp("safety", 0.9))
+		s_sigma *= lerpf(1.05, 0.94, _tempo_norm())
 		var safety_error: float = clampf(rng.randfn(0.0, s_sigma), -2.5 * s_sigma, 2.5 * s_sigma)
-		var pace_scale: float = clampf(rng.randfn(1.0, EXEC_PACE[clampi(level, 0, 2)] * 0.65), 0.9, 1.1)
+		var safety_pace: float = EXEC_PACE[clampi(level, 0, 2)] * 0.65 * lerpf(1.05, 0.92, _tempo_norm())
+		var pace_scale: float = clampf(rng.randfn(1.0, safety_pace), 0.9, 1.1)
 		selected.speed = minf(escape_limit, selected.speed * pace_scale)
 		return selected.direction.rotated(safety_error)
 	var c: = selected
 	var cut: = 1.0 - c.fullness
 	var longness: = smoothstep(1.1, 2.45, c.cue_run)
-	var ability: = float(SKILLS[profile][0])
+	var ability: float = _sp("pot", 0.93)
 	var sigma: float = EXEC_SIGMA[clampi(level, 0, 2)]
 	sigma *= (0.55 + 0.64 * longness + 0.33 * c.object_run + 0.65 * cut) * (1.9 - ability)
+	sigma *= lerpf(1.05, 0.93, clampf((_sp("long", 1.0) - 0.94) / 0.24, 0.0, 1.0))
 	sigma *= 1.0 + 0.18 * c.tip.length() + (0.13 if c.middle else 0.0)
 	var error: = clampf(rng.randfn(0.0, sigma), -2.45 * sigma, 2.45 * sigma)
-	var pace: float = EXEC_PACE[clampi(level, 0, 2)]
+	var pace: float = EXEC_PACE[clampi(level, 0, 2)] * lerpf(1.06, 0.92, _tempo_norm())
 	selected.speed = minf(escape_limit, selected.speed * clampf(rng.randfn(1.0, pace), 0.9, 1.1))
 	return c.direction.rotated(error)
 

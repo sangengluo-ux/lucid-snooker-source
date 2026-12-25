@@ -9,6 +9,14 @@ uniform float fiber_frequency = 26.0;
 uniform float roughness_low = 0.30;
 uniform float roughness_high = 0.48;
 uniform float sheen = 0.45;
+// 四角插花（hand-spliced）：白蜡杆身后端嵌入黑檀尖。仅主球杆开启，特写短杆保持 0。
+uniform float splice_strength = 0.0;
+uniform float splice_start = 0.18;
+uniform float splice_end = 0.4745;
+uniform vec3 splice_color : source_color = vec3(0.052, 0.036, 0.028);
+uniform vec3 veneer_color : source_color = vec3(0.88, 0.78, 0.60);
+uniform float grain_wobble = 1.0;
+uniform float pore_strength = 0.35;
 
 varying vec3 shaft;
 
@@ -27,7 +35,7 @@ float noise21(vec2 p) {
 float fbm(vec2 p) {
 	float sum = 0.0;
 	float amp = 0.5;
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 4; i++) {
 		sum += amp * noise21(p);
 		p *= 2.03;
 		amp *= 0.5;
@@ -40,26 +48,50 @@ void vertex() {
 }
 
 void fragment() {
-	// u 绕杆一周，v 沿杆长（米）
+	// u 绕杆一周，shaft.y 沿杆长（米，向杆尾为正）
 	float u = atan(shaft.z, shaft.x) * 0.15915494 + 0.5;
 	float v = shaft.y * 5.0;
-	// 长纤维的轻微扭曲，让纹路不是笔直的
-	float wob = noise21(vec2(u * 1.4 + 1.7, v * 0.35)) - 0.5;
-	float s = u * fiber_frequency + wob * 1.5 + v * 0.18;
+	// 白蜡木直纹：略带弯曲的长纤维 + 宽窄不一的生长带，避免规则琴弦感。
+	float wob = (fbm(vec2(u * 1.6 + 1.7, v * 0.23)) - 0.5) * 1.35
+		+ (noise21(vec2(u * 4.1 + 3.2, v * 0.52)) - 0.5) * 0.35;
+	wob *= grain_wobble;
+	float s = u * fiber_frequency + wob * 1.45 + v * 0.12;
 	float d = abs(fract(s) - 0.5);
-	float thin = 1.0 - smoothstep(0.0, 0.062, d);
-	float wide = 1.0 - smoothstep(0.0, 0.185, d);
-	// 第二层更细的纤维，打破单一节奏
-	float s2 = u * fiber_frequency * 2.7 + wob * 1.1 + v * 0.12;
-	float fine = 1.0 - smoothstep(0.0, 0.10, abs(fract(s2) - 0.5));
-	// 沿杆长时有时无的浓淡，避免纹路太均匀
-	float band = fbm(vec2(u * 1.7 + 5.3, v * 0.20));
-	float streak = clamp(thin * (0.44 + 0.30 * band) + wide * 0.20 + fine * 0.14, 0.0, 1.0);
-	float grain = noise21(vec2(u * 30.0, v * 5.0));
-	vec3 base = mix(wood_dark, wood_light, fbm(vec2(u * 1.6, v * 0.22)));
-	base *= 0.97 + grain * 0.05;
-	ALBEDO = mix(base, streak_tint, clamp(streak * streak_strength, 0.0, 1.0));
-	ROUGHNESS = mix(roughness_high, roughness_low, streak);
+	float thin = 1.0 - smoothstep(0.0, 0.055, d);
+	float wide = 1.0 - smoothstep(0.015, 0.185, d);
+	float s2 = u * fiber_frequency * 2.37 + wob * 0.9 + v * 0.08;
+	float fine = 1.0 - smoothstep(0.0, 0.085, abs(fract(s2) - 0.5));
+	float s3 = u * fiber_frequency * 0.53 + wob * 1.8 - v * 0.05;
+	float broad = 1.0 - smoothstep(0.03, 0.32, abs(fract(s3) - 0.5));
+	float band = fbm(vec2(u * 1.35 + 5.3, v * 0.18));
+	float broken = smoothstep(0.24, 0.72, fbm(vec2(u * 2.8 + 2.1, v * 0.36)));
+	float streak = clamp(thin * (0.30 + 0.42 * band) * (0.35 + 0.65 * broken)
+		+ wide * 0.14 + fine * 0.10 * broken + broad * 0.08 * band, 0.0, 1.0);
+	float grain = noise21(vec2(u * 46.0, v * 7.0));
+	float pore = smoothstep(0.87, 0.99, noise21(vec2(u * 190.0, v * 26.0)));
+	vec3 base = mix(wood_dark, wood_light, clamp(0.34 + 0.52 * fbm(vec2(u * 1.5 + 0.7, v * 0.21)), 0.0, 1.0));
+	base *= 0.94 + 0.08 * grain;
+	base = mix(base, streak_tint, clamp(streak * streak_strength, 0.0, 0.86));
+	base = mix(base, wood_dark * 0.52, pore * pore_strength * 0.42);
+
+	if (splice_strength > 0.001) {
+		float t = clamp((shaft.y - splice_start) / max(0.001, splice_end - splice_start), 0.0, 1.0);
+		float active = step(0.0001, t) * splice_strength;
+		float taper = pow(t, 0.72);
+		// 四支黑檀插花沿圆周 90° 均布，向杆头收成尖角；正对顶面也有一支，举杆时能清楚看到插花。
+		float d4 = abs(fract(u * 4.0 + 0.5) - 0.5);
+		float half_w = 0.105 * taper;
+		float pmask = (1.0 - smoothstep(half_w * 0.76, half_w, d4)) * active;
+		float border_w = max(half_w * 1.20, 0.0055);
+		float bmask = (1.0 - smoothstep(border_w * 0.90, border_w, d4)) * active * (1.0 - pmask);
+		base = mix(base, veneer_color, clamp(bmask * 0.94, 0.0, 1.0));
+		base = mix(base, splice_color, clamp(pmask, 0.0, 1.0));
+		streak *= 1.0 - clamp(bmask + pmask, 0.0, 1.0);
+		pore *= 1.0 - clamp(bmask + pmask, 0.0, 1.0);
+	}
+
+	ALBEDO = base;
+	ROUGHNESS = mix(roughness_high, roughness_low, clamp(streak + 0.14 * band + 0.10 * pore, 0.0, 1.0));
 	SPECULAR = sheen;
 	METALLIC = 0.0;
 }
