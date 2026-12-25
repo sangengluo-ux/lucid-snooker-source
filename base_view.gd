@@ -11,6 +11,7 @@ const AIM_LANE: = preload("res://aim_lane.gdshader")
 const CUE_TINT: = Color("#cef8f7")
 const CUE_ASH: = preload("res://cue_ash.gdshader")
 const CUE_WRAP: = preload("res://cue_wrap.gdshader")
+const CUE_SOLID: = preload("res://cue_solid.gdshader")
 const BALL_RESIN: = preload("res://ball_resin.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
@@ -33,6 +34,7 @@ var guides: Node3D
 var aim_guides: Node3D
 var aim_assist_enabled: = true
 var cue_stick: Node3D
+var cue_clip_materials: Array[ShaderMaterial] = []
 var ball_nodes: Array[Node3D] = []
 var ball_materials: Array[ShaderMaterial] = []
 var shadow_material: = ShaderMaterial.new()
@@ -133,6 +135,7 @@ func _ready() -> void :
 	ash.set_shader_parameter("veneer_color", Color(0.90, 0.81, 0.64))
 	ash.set_shader_parameter("grain_wobble", 1.0)
 	ash.set_shader_parameter("pore_strength", 0.30)
+	cue_clip_materials.append(ash)
 	var ebony: = ShaderMaterial.new()
 	ebony.shader = CUE_ASH
 	ebony.set_shader_parameter("wood_light", Color(0.095, 0.070, 0.055))
@@ -144,22 +147,20 @@ func _ready() -> void :
 	ebony.set_shader_parameter("roughness_high", 0.30)
 	ebony.set_shader_parameter("sheen", 0.58)
 	ebony.set_shader_parameter("pore_strength", 0.5)
-	var brass: = _mat(Color("#e6c47e"), 0.22)
-	brass.metallic = 0.90
-	brass.metallic_specular = 0.56
-	var brass_dark: = _mat(Color("#b18645"), 0.32)
-	brass_dark.metallic = 0.85
-	brass_dark.metallic_specular = 0.52
-	var fiber: = _mat(Color("#17191b"), 0.32)
+	cue_clip_materials.append(ebony)
+	var brass: = _cue_mat(Color("#e6c47e"), 0.22, 0.90, 0.56)
+	var brass_dark: = _cue_mat(Color("#b18645"), 0.32, 0.85, 0.52)
+	var fiber: = _cue_mat(Color("#17191b"), 0.32)
 	var wrap: = ShaderMaterial.new()
 	wrap.shader = CUE_WRAP
 	wrap.set_shader_parameter("leather_color", Color(0.085, 0.078, 0.072))
 	wrap.set_shader_parameter("leather_high", Color(0.20, 0.175, 0.15))
 	wrap.set_shader_parameter("stitch_color", Color(0.52, 0.44, 0.32))
 	wrap.set_shader_parameter("length_m", 0.30)
-	var backing: = _mat(Color("#182126"), 0.56)
-	var bumper: = _mat(Color("#131313"), 0.52)
-	tip_material = _mat(Color("#5f84a0"), 0.82)
+	cue_clip_materials.append(wrap)
+	var backing: = _cue_mat(Color("#182126"), 0.56)
+	var bumper: = _cue_mat(Color("#131313"), 0.52)
+	tip_material = _cue_mat(Color("#5f84a0"), 0.82)
 
 	# 蓝巧粉皮头：先一层深色衬片，再是略收弧的皮头，最后套黄铜先角。
 	_cue_section(-0.0858, 0.0048, 0.00455, 0.00455, tip_material)
@@ -230,8 +231,8 @@ func set_tip_chalk(level: float) -> void :
 		return
 	var dry: = Color("#6d8ea2")
 	var wet: = Color("#5ca8da")
-	tip_material.albedo_color = dry.lerp(wet, clampf(level, 0.0, 1.0))
-	tip_material.roughness = lerpf(0.88, 0.72, clampf(level, 0.0, 1.0))
+	tip_material.set_shader_parameter("albedo", dry.lerp(wet, clampf(level, 0.0, 1.0)))
+	tip_material.set_shader_parameter("roughness", lerpf(0.88, 0.72, clampf(level, 0.0, 1.0)))
 
 func _light_room() -> void :
 	var world: = WorldEnvironment.new()
@@ -405,7 +406,7 @@ var spider: Node3D
 var cross_rest: Node3D
 var debug_rest: = false
 var debug_cross_rest: = false
-var tip_material: StandardMaterial3D
+var tip_material: ShaderMaterial
 var elevation: = 0.0
 var cue_slope: = 0.0
 var rest_parts: Array[MeshInstance3D] = []
@@ -524,10 +525,18 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	if chosen_rest == 0 and not blocked:
 		lift = base_lift
 		pitch = base_pitch
+	if not HIGH_REST_ENABLED:
+		# 高架杆取消后不再画蜘蛛架，但白球后方有其他球时仍要把球杆自然抬过障碍球，
+		# 避免杆身从球体里穿过去；只增加球杆仰角，不改变默认击球机位。
+		if chosen_rest == 0:
+			lift = base_lift
+			pitch = maxf(base_pitch, _cue_blocker_pitch(balls, base, back, across, y, lift, base_pitch))
+		rest_blocker_along = 0.0
 	var axis: = frame * Basis(Vector3.RIGHT, - pitch)
 	var origin: = _on_table(base, R + lift) + axis.y * y
 	var surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + gap))
+	_apply_cue_clip(balls, base, back, across)
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
@@ -539,6 +548,40 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		if not cross_rest: _make_cross_rest()
 		cross_rest.transform = Transform3D(frame, cross_center)
 		cross_rest.show()
+
+const CUE_BLOCKER_RANGE: = 1.60
+const CUE_BLOCKER_MAX_PITCH: = 1.25
+
+func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2, y: float, lift: float, start_pitch: float) -> float:
+	# 扫描整根球杆长度（从白球后方到杆尾）上的障碍球：按球杆与球体的实际间距求最小仰角，
+	# 确保杆身从障碍球上方越过而不是穿模。只改球杆姿态，不影响默认镜头。
+	var need_pitch: = start_pitch
+	for i in range(1, balls.size()):
+		var ball: = balls[i]
+		if ball.sunk or ball.falling >= 0.0: continue
+		var v: = ball.location - base
+		var along: = v.dot(back)
+		if along < 0.028 or along > CUE_BLOCKER_RANGE: continue
+		var side: = absf(v.dot(across))
+		var taper: = clampf(along / 1.5, 0.0, 1.0)
+		var radius: = R + 0.0080 + 0.0048 * taper
+		if side >= radius: continue
+		var clearance: = sqrt(radius * radius - side * side)
+		var cur_h: = lift + y / maxf(0.25, cos(need_pitch)) + along * tan(need_pitch)
+		if cur_h >= clearance: continue
+		var lo: = need_pitch
+		var hi: = CUE_BLOCKER_MAX_PITCH
+		if lift + y / maxf(0.25, cos(hi)) + along * tan(hi) < clearance:
+			continue
+		for step in 28:
+			var mid: = (lo + hi) * 0.5
+			var h: = lift + y / maxf(0.25, cos(mid)) + along * tan(mid)
+			if h < clearance:
+				lo = mid
+			else:
+				hi = mid
+		need_pitch = hi
+	return need_pitch
 
 const REST_TIP_RADIUS: = 0.0052
 const REST_ARM_RADIUS: = 0.0044
@@ -1151,6 +1194,38 @@ func _ribbon(node: MeshInstance3D, path: PackedVector2Array, radius: float, heig
 func _guide_vertex(mesh: ImmediateMesh, point: Vector2, height: float, distance: float, side: float) -> void :
 	mesh.surface_set_uv(Vector2(distance, side))
 	mesh.surface_add_vertex(_on_table(point, height))
+
+func _cue_mat(color: Color, roughness: float, metallic: float = 0.0, specular: float = 0.5) -> ShaderMaterial:
+	var material: = ShaderMaterial.new()
+	material.shader = CUE_SOLID
+	material.set_shader_parameter("albedo", color)
+	material.set_shader_parameter("roughness", roughness)
+	material.set_shader_parameter("metallic", metallic)
+	material.set_shader_parameter("specular", specular)
+	cue_clip_materials.append(material)
+	return material
+
+func _apply_cue_clip(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void :
+	# 低机位下障碍球会挡住球杆：物理上已把杆身抬高越过球顶，
+	# 但投影里杆仍会从球体中间穿过。这里把位于障碍球靠镜头一侧的杆身裁掉，
+	# 裁切口落在障碍球轮廓内部并由球体本身遮挡，画面里只看到球杆在球后自然消失。
+	var cut: = 1000.0
+	for i in range(1, balls.size()):
+		var ball: = balls[i]
+		if ball.sunk or ball.falling >= 0.0: continue
+		var v: = ball.location - base
+		var along: = v.dot(back)
+		if along < 0.012 or along > CUE_BLOCKER_RANGE: continue
+		if absf(v.dot(across)) >= R + 0.008: continue
+		cut = minf(cut, along + 0.002)
+	var enabled: = cut < 999.0
+	for material in cue_clip_materials:
+		if not material: continue
+		material.set_shader_parameter("clip_enabled", 1.0 if enabled else 0.0)
+		if enabled:
+			material.set_shader_parameter("clip_origin", base)
+			material.set_shader_parameter("clip_dir", back)
+			material.set_shader_parameter("clip_max", cut)
 
 func _cue_section(center: float, length: float, back: float, front: float, material: Material) -> void :
 	var component: = CylinderMesh.new()

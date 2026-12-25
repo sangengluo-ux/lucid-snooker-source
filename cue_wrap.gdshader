@@ -6,8 +6,13 @@ uniform vec3 leather_high : source_color = vec3(0.19, 0.17, 0.15);
 uniform vec3 stitch_color : source_color = vec3(0.50, 0.42, 0.31);
 uniform float grain_scale = 1.0;
 uniform float length_m = 0.30;
+uniform float clip_enabled = 0.0;
+uniform vec2 clip_origin = vec2(0.0);
+uniform vec2 clip_dir = vec2(0.0, 1.0);
+uniform float clip_max = 1000.0;
 
 varying vec3 local_pos;
+varying vec2 clip_pos;
 
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -23,9 +28,13 @@ float noise21(vec2 p) {
 
 void vertex() {
 	local_pos = VERTEX;
+	clip_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
 void fragment() {
+	if (clip_enabled > 0.5 && dot(clip_pos - clip_origin, clip_dir) > clip_max) {
+		discard;
+	}
 	float u = atan(local_pos.z, local_pos.x) * 0.15915494 + 0.5;
 	float along = local_pos.y; // 米，沿杆长
 	// 细密粒面 + 不规则摺纹，模拟职业杆常见的手缠黑色皮革握把。
