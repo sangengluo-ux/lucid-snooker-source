@@ -2622,6 +2622,15 @@ func _build_hud() -> void :
 	scoreboard.offset_right = 0
 	scoreboard.offset_top = -81
 	scoreboard.offset_bottom = -37
+	var version_label: Label = _label(screen, "v" + str(ProjectSettings.get_setting("application/config/version", "5.0.0")), 11, Color("#9d947d"))
+	version_label.name = "VersionLabel"
+	version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	version_label.offset_left = -90
+	version_label.offset_top = -25
+	version_label.offset_right = -16
+	version_label.offset_bottom = -7
 	var decision: = PanelContainer.new()
 	decision_panel = decision
 	screen.add_child(decision)

@@ -37,6 +37,8 @@ var cover_font: = EventType.sans()
 var start_button: Button
 var opening_player: OptionButton
 var frame_count: OptionButton
+var version_tag: PanelContainer
+var version_tag_label: Label
 
 func _ready() -> void :
 	f.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
@@ -178,7 +180,40 @@ func _ready() -> void :
 	help.add_child(help_actions)
 	_button(help_actions, "返回主菜单", _show_cover)
 	music_button = _button(help_actions, "音乐 开", func() -> void : music_toggle_requested.emit())
+	_build_version_tag()
 	_show_cover()
+
+func _build_version_tag() -> void :
+	version_tag = PanelContainer.new()
+	version_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tag_style: = StyleBoxFlat.new()
+	tag_style.bg_color = Color("#06151bd9")
+	tag_style.border_color = Color("#cfa86555")
+	tag_style.set_border_width_all(1)
+	tag_style.set_corner_radius_all(6)
+	tag_style.content_margin_left = 12
+	tag_style.content_margin_right = 12
+	tag_style.content_margin_top = 5
+	tag_style.content_margin_bottom = 5
+	version_tag.add_theme_stylebox_override("panel", tag_style)
+	add_child(version_tag)
+	version_tag.anchor_left = 1.0
+	version_tag.anchor_top = 1.0
+	version_tag.anchor_right = 1.0
+	version_tag.anchor_bottom = 1.0
+	version_tag.offset_left = -218
+	version_tag.offset_top = -52
+	version_tag.offset_right = -22
+	version_tag.offset_bottom = -16
+	version_tag_label = Label.new()
+	version_tag_label.text = "LUCID SNOOKER  ·  v%s" % str(ProjectSettings.get_setting("application/config/version", "5.0.0"))
+	version_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	version_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version_tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	version_tag_label.add_theme_font_override("font", cover_font)
+	version_tag_label.add_theme_font_size_override("font_size", 12)
+	version_tag_label.add_theme_color_override("font_color", Color("#d8c8a2"))
+	version_tag.add_child(version_tag_label)
 
 func _cover_hit(title: String, row: int, callback: Callable) -> void :
 	var button: = Button.new()

@@ -716,13 +716,12 @@ func _launch_apply_script(staging_dir: String) -> void:
 	var install_dir: String = exe_path.get_base_dir()
 	var updates_dir: String = ProjectSettings.globalize_path("user://updates")
 	var script_path: String = updates_dir.path_join("apply_update.ps1")
-	var backup_dir: String = install_dir.path_join("_backup_v" + current_version)
 	var script_text: String = """param(
   [int]$GamePid,
   [string]$InstallDir,
   [string]$StagedDir,
   [string]$ExeName,
-  [string]$BackupDir,
+  [string]$Version,
   [string]$LogFile
 )
 $ErrorActionPreference = 'Stop'
@@ -731,7 +730,7 @@ function Log($m) {
 }
 function CopyRetry($src, $dst) {
   # Retry briefly if Windows has not released the file handle yet.
-  for ($i = 0; $i -lt 25; $i++) {
+  for ($i = 0; $i -lt 30; $i++) {
     try {
       Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
       return
@@ -741,41 +740,131 @@ function CopyRetry($src, $dst) {
   }
   Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
 }
-Log "apply_start pid=$GamePid exe=$ExeName dir=$InstallDir"
+function RenameRetry($src, $newName) {
+  for ($i = 0; $i -lt 30; $i++) {
+    try {
+      Rename-Item -LiteralPath $src -NewName $newName -ErrorAction Stop
+      return $true
+    } catch {
+      Start-Sleep -Milliseconds 300
+    }
+  }
+  return $false
+}
+function VersionedName([string]$Name, [string]$VersionText, [bool]$IsFile) {
+  $ver = "v" + $VersionText
+  if ($IsFile) {
+    $base = [IO.Path]::GetFileNameWithoutExtension($Name)
+    $ext = [IO.Path]::GetExtension($Name)
+    $m = [regex]::Match($base, 'v[0-9]+(?:[.][0-9]+)*')
+    if ($m.Success) {
+      $base = $base.Substring(0, $m.Index) + $ver + $base.Substring($m.Index + $m.Length)
+    } else {
+      $base = $base + "-" + $ver
+    }
+    return $base + $ext
+  }
+  $m = [regex]::Match($Name, 'v[0-9]+(?:[.][0-9]+)*')
+  if ($m.Success) {
+    return $Name.Substring(0, $m.Index) + $ver + $Name.Substring($m.Index + $m.Length)
+  }
+  return $Name + "-" + $ver
+}
+Log "apply_start pid=$GamePid exe=$ExeName dir=$InstallDir target=v$Version"
+$InstallDir = [IO.Path]::GetFullPath($InstallDir)
+$StagedDir = [IO.Path]::GetFullPath($StagedDir)
+$originalInstallDir = $InstallDir
+$backupRoot = Join-Path $env:TEMP ("LucidSnookerUpdateBackup_" + $GamePid)
+$backupDir = Join-Path $backupRoot "files"
+$originalExeName = $ExeName
+$finalExeName = $ExeName
+$newExeName = VersionedName $ExeName $Version $true
 try {
-  $deadline = (Get-Date).AddSeconds(30)
+  $deadline = (Get-Date).AddSeconds(45)
   while (Get-Process -Id $GamePid -ErrorAction SilentlyContinue) {
     if ((Get-Date) -gt $deadline) { throw 'timeout waiting for game exit' }
     Start-Sleep -Milliseconds 200
   }
-  Start-Sleep -Milliseconds 700
+  Start-Sleep -Milliseconds 900
+  if (Test-Path -LiteralPath $backupDir) { Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue }
+  New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
   Get-ChildItem -LiteralPath $InstallDir -Directory -Filter '_backup_v*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-  $files = Get-ChildItem -LiteralPath $StagedDir -File
-  foreach ($f in $files) {
-    $dest = Join-Path $InstallDir $f.Name
-    if (Test-Path -LiteralPath $dest) {
-      CopyRetry $dest (Join-Path $BackupDir $f.Name)
-    }
-    CopyRetry $f.FullName $dest
-    Log "copied $($f.Name) size=$($f.Length)"
+  $oldExePath = Join-Path $InstallDir $ExeName
+  $oldPckFiles = @(Get-ChildItem -LiteralPath $InstallDir -File -Filter '*.pck' -ErrorAction SilentlyContinue)
+  foreach ($p in $oldPckFiles) {
+    CopyRetry $p.FullName (Join-Path $backupDir $p.Name)
   }
-  Log "launch_new $ExeName"
-  Start-Process -FilePath (Join-Path $InstallDir $ExeName) -WorkingDirectory $InstallDir
-  Log "apply_done"
+  if (Test-Path -LiteralPath $oldExePath) {
+    CopyRetry $oldExePath (Join-Path $backupDir $ExeName)
+  }
+  # Rename the exe first so the PCK can be named after its final base name.
+  if ($newExeName -ine $ExeName) {
+    $targetExePath = Join-Path $InstallDir $newExeName
+    if (Test-Path -LiteralPath $targetExePath) {
+      Log "exe_target_exists $newExeName"
+    } elseif (Test-Path -LiteralPath $oldExePath) {
+      if (RenameRetry $oldExePath $newExeName) {
+        $finalExeName = $newExeName
+        Log "exe_renamed $ExeName -> $newExeName"
+      } else {
+        Log "exe_rename_failed $ExeName"
+      }
+    }
+  }
+  $finalBase = [IO.Path]::GetFileNameWithoutExtension($finalExeName)
+  $finalPckName = $finalBase + ".pck"
+  $files = @(Get-ChildItem -LiteralPath $StagedDir -File)
+  foreach ($f in $files) {
+    $destName = $f.Name
+    if ($f.Extension -ieq '.pck') { $destName = $finalPckName }
+    $dest = Join-Path $InstallDir $destName
+    CopyRetry $f.FullName $dest
+    Log "copied $($f.Name) -> $destName size=$($f.Length)"
+  }
+  foreach ($p in $oldPckFiles) {
+    if ($p.Name -ine $finalPckName) {
+      Remove-Item -LiteralPath (Join-Path $InstallDir $p.Name) -Force -ErrorAction SilentlyContinue
+      Log "old_pck_removed $($p.Name)"
+    }
+  }
+  $currentFolderName = Split-Path -Path $InstallDir -Leaf
+  $newFolderName = VersionedName $currentFolderName $Version $false
+  if ($newFolderName -ine $currentFolderName) {
+    $targetFolder = Join-Path (Split-Path -Path $InstallDir -Parent) $newFolderName
+    if (Test-Path -LiteralPath $targetFolder) {
+      Log "folder_target_exists $newFolderName"
+    } elseif (RenameRetry $InstallDir $newFolderName) {
+      $InstallDir = $targetFolder
+      Log "folder_renamed $currentFolderName -> $newFolderName"
+    } else {
+      Log "folder_rename_failed $currentFolderName"
+    }
+  }
+  $launchPath = Join-Path $InstallDir $finalExeName
+  Log "launch_new $finalExeName dir=$InstallDir"
+  Start-Process -FilePath $launchPath -WorkingDirectory $InstallDir
+  Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction SilentlyContinue
+  Log "apply_done version=$Version exe=$finalExeName folder=$(Split-Path -Path $InstallDir -Leaf)"
 } catch {
   Log "apply_error $($_.Exception.Message)"
-  $backupFiles = Get-ChildItem -LiteralPath $BackupDir -File -ErrorAction SilentlyContinue
+  $restoreDir = $InstallDir
+  if (-not (Test-Path -LiteralPath $restoreDir)) { $restoreDir = $originalInstallDir }
+  $backupFiles = @(Get-ChildItem -LiteralPath $backupDir -File -ErrorAction SilentlyContinue)
   foreach ($f in $backupFiles) {
     try {
-      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $InstallDir $f.Name) -Force
+      CopyRetry $f.FullName (Join-Path $restoreDir $f.Name)
       Log "restored $($f.Name)"
     } catch {}
   }
+  Get-ChildItem -LiteralPath $restoreDir -File -Filter '*.pck' -ErrorAction SilentlyContinue | Where-Object { $backupFiles.Name -notcontains $_.Name } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+  if ($finalExeName -ine $originalExeName) {
+    try { Remove-Item -LiteralPath (Join-Path $restoreDir $finalExeName) -Force -ErrorAction SilentlyContinue } catch {}
+  }
   try {
-    Start-Process -FilePath (Join-Path $InstallDir $ExeName) -WorkingDirectory $InstallDir
+    Start-Process -FilePath (Join-Path $restoreDir $originalExeName) -WorkingDirectory $restoreDir
     Log "relaunch_old"
   } catch {}
+  Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 """
 	# Write UTF-8 with BOM so Windows PowerShell 5.1 never mis-decodes the script on non-UTF-8 locales.
@@ -796,7 +885,7 @@ try {
 		"-InstallDir", install_dir,
 		"-StagedDir", staging_dir,
 		"-ExeName", exe_name,
-		"-BackupDir", backup_dir,
+		"-Version", latest_version,
 		"-LogFile", apply_log,
 	])
 	var pid: int = OS.create_process("powershell.exe", args, false)
