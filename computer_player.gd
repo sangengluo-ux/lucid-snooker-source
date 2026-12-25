@@ -244,7 +244,7 @@ func begin(table: Table, rules: Rules, maximum_speed: float, conservative: = fal
 			})
 			if not conservative:
 				for p in range(Table.POCKETS.size()):
-					var pocket: Vector2 = Table.POCKETS[p]
+					var pocket: Vector2 = Table.pocket_center(p)
 					var normal: = ball.location.direction_to(pocket)
 					var ghost: = ball.location - normal * (2.0 * Table.BALL_RADIUS)
 					var direction: = cue.direction_to(ghost)
@@ -782,7 +782,7 @@ func _next_chance(table: Table, value: int, any_colour: bool) -> float:
 			continue
 		chance = maxf(chance, 0.05)
 		for pocket in range(Table.POCKETS.size()):
-			var mouth: Vector2 = Table.POCKETS[pocket]
+			var mouth: Vector2 = Table.pocket_center(pocket)
 			var normal: = ball.location.direction_to(mouth)
 			var ghost: = ball.location - normal * (2.0 * Table.BALL_RADIUS)
 			var full: = white.direction_to(ghost).dot(normal)
@@ -819,7 +819,7 @@ func nominate_free(table: Table, rules: Rules) -> void :
 			continue
 		var rating: = 0.5 - white.distance_to(ball.location) * 0.17
 		for p in range(Table.POCKETS.size()):
-			var mouth: Vector2 = Table.POCKETS[p]
+			var mouth: Vector2 = Table.pocket_center(p)
 			var fullness: = white.direction_to(ball.location).dot(ball.location.direction_to(mouth))
 			if fullness > 0.37 and _open_path(table, ball.location, mouth, i):
 				rating = maxf(rating, fullness * 2.3 - ball.location.distance_to(mouth) * 0.54)
@@ -889,7 +889,8 @@ func choose_in_hand(table: Table, rules: Rules) -> void :
 				if not _open_path(table, pt, obj.move_toward(pt, diameter), i): continue
 				count += 1
 				var lane: = 10.0 - d
-				for pocket: Vector2 in Table.POCKETS:
+				for p in range(Table.POCKETS.size()):
+					var pocket: Vector2 = Table.pocket_center(p)
 					var n: = obj.direction_to(pocket)
 					var g: = obj - n * diameter
 					var full: = pt.direction_to(g).dot(n)
