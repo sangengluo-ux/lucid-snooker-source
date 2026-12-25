@@ -1164,7 +1164,8 @@ func _update_camera() -> void :
 	var overview: = Transform3D(Basis.IDENTITY, overview_eye).looking_at(overview_target)
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
-	# 高架杆设定已取消：机位完全使用普通击球姿势，不再因架杆或障碍球做侧移、前探、抬高或焦点切换。
+	# 高架杆（后斯诺蜘蛛架）已取消；低架杆（X 型延长架）和普通击球统一使用默认垂直击球机位，
+	# 不做侧移、前探、抬高或焦点切换。低架杆出现时镜头仍保持在默认瞄准线的同一垂直平面内。
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
 	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
