@@ -16,6 +16,9 @@ const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
 const BALL_COLOURS: = ["#e6d8bf", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
+# 高架杆（X 型延长架 / 拱门蜘蛛架）总开关。
+# 按用户要求暂时关闭，等以后确定合适方案再打开；关闭时不创建架杆、不触发高架杆姿态与机位变化。
+const HIGH_REST_ENABLED: = false
 
 var aim_line: MeshInstance3D
 var object_line: MeshInstance3D
@@ -197,12 +200,13 @@ func _ready() -> void :
 	butt_node.rotation.x = PI / 2.0
 	butt_node.scale = Vector3(1.0, 0.32, 1.0)
 
-	# 两种架杆零件较多，提前创建并隐藏，避免第一次出现时在击球帧里同步建网格。
-	_make_cross_rest()
-	_make_spider_rest()
-	spider.hide()
-	cross_rest.hide()
-	_prewarm_rest()
+	# 高架杆暂时关闭：不创建架杆节点，也不预热架杆着色器。
+	if HIGH_REST_ENABLED:
+		_make_cross_rest()
+		_make_spider_rest()
+		spider.hide()
+		cross_rest.hide()
+		_prewarm_rest()
 
 func _prewarm_rest() -> void :
 	# 用两帧把两种架杆的着色器管线在加载阶段编译好，防止第一次举架时卡顿和画面撕裂。
@@ -427,6 +431,18 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		lift = need * (1.0 - smoothstep(0.065, 0.21, rail))
 		pitch = atan2(need - lift, maxf(0.02, rail - 0.017))
 	pitch = maxf(pitch, deg_to_rad(elevation))
+	if not HIGH_REST_ENABLED:
+		# 取消高架杆设定：始终使用普通球杆姿态与瞄准机位，只保留贴库时的普通抬杆避让。
+		rest_blocker_along = 0.0
+		var plain_frame: = Basis(Vector3.UP, atan2(back.x, back.y))
+		var plain_axis: = plain_frame * Basis(Vector3.RIGHT, - pitch)
+		var plain_origin: = _on_table(base, R + lift) + plain_axis.y * y
+		var plain_surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
+		cue_stick.transform = Transform3D(plain_axis, plain_origin + plain_axis.z * (plain_surface + 0.0904 + gap))
+		cue_slope = tan(pitch)
+		if spider: spider.hide()
+		if cross_rest: cross_rest.hide()
+		return
 	var base_lift: = lift
 	var base_pitch: = pitch
 	# 后斯诺判定：只看白球到持杆手（镜头）之间这一小段，白球后方明显更远的球并不挡架桥手。
@@ -950,6 +966,8 @@ func rest_close() -> float:
 
 func rest_kind() -> int:
 	# 0 无架杆，1 X 型延长架杆，2 拱门蜘蛛架（后斯诺高架杆）。
+	if not HIGH_REST_ENABLED:
+		return 0
 	if spider != null and spider.visible:
 		return 2
 	if cross_rest != null and cross_rest.visible:

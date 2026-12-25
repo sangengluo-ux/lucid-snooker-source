@@ -95,10 +95,6 @@ var selected_power: = -1.0
 var tip: = Vector2.ZERO
 var aim: = Vector2.RIGHT
 var camera_cue: = Vector2.ZERO
-var camera_cue_slope: = 0.0
-var camera_rest_mix: = 0.0
-var camera_rest_close: = 0.0
-var camera_rest_kind: = 0
 var observation_yaw: = 0.0
 var observation_distance: = 1.0
 var observation_distance_target: = 1.0
@@ -943,8 +939,6 @@ func _reset() -> void :
 	match_time = 0.0
 	displayed_second = -1
 	_elevate(0.0)
-	camera_cue_slope = 0.0
-	camera_rest_close = 0.0
 	tip_control.set_tip(Vector2.ZERO)
 	shot_in_progress = false
 	shots = 0
@@ -1170,34 +1164,11 @@ func _update_camera() -> void :
 	var overview: = Transform3D(Basis.IDENTITY, overview_eye).looking_at(overview_target)
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
-	var right: = forward.cross(Vector3.UP).normalized()
-	# 真实架杆逻辑：无论蜘蛛架还是 X 型架杆，木杆都从桥头向后伸向持杆球员，不再伸向目标球横在进球线上。
-	# 球员用架杆时头部本来就在球杆线左侧，因此机位只按架杆出现平滑向左让开 15~24cm，
-	# 视线仍沿正常击球方向看目标球，不做大幅侧移、后拉或特写。球杆仰角大时才略抬高越过蜘蛛架皇冠。
-	var steep: = smoothstep(0.45, 1.05, camera_cue_slope)
+	# 高架杆设定已取消：机位完全使用普通击球姿势，不再因架杆或障碍球做侧移、前探、抬高或焦点切换。
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
-	# 两球相贴等极限后斯诺：蜘蛛架皇冠紧贴白球后方，普通机位即使抬高也会被皇冠挡住白球。
-	# 参考球员/转播在这种球上的取景：顺着击球线稍微前探并抬高，从皇冠侧上方俯看白球与整条进球线，
-	# 仍保持击球姿态，只在障碍球贴到白球附近时平滑过渡，平时完全使用普通击球机位。
-	var close_pose: = camera_rest_mix * camera_rest_close
-	var close_back: = 0.44 if broadcast_view else 0.40
-	var close_height: = 0.64 if broadcast_view else 0.60
-	var close_side: = 0.31 if broadcast_view else 0.25
-	var close_focus: = 0.50 if broadcast_view else 0.47
-	var rest_side: = camera_rest_mix * lerpf(lerpf(0.16, 0.25, steep), close_side, camera_rest_close)
-	var stand_back: = lerpf(stance_back, close_back, close_pose)
-	var eye: = cue - forward * stand_back - right * rest_side + Vector3.UP * (stance_height + fine_pitch * 0.95)
-	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
-	if camera_cue_slope > 0.0:
-		eye.y += raised
-	# 高度封顶 0.86：越过架杆皇冠看清白球全貌，同时不会顶进上方灯罩。
-	eye.y = minf(eye.y, 0.86)
-	eye.y = lerpf(eye.y, close_height + fine_pitch * 0.95, close_pose)
-	# 普通击球看白球前方 0.77m；举杆时把焦点略放远到目标球一侧，让整条进球线完整留在画面里。
-	var focus: = lerpf(lerpf(0.77, 0.94, steep), close_focus, close_pose)
-	var focus_y: = lerpf(0.045, 0.030, close_pose)
-	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (focus_y + fine_pitch * 0.1))
+	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * 0.77 + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
 	camera.fov = lerpf(overview_fov, stance_fov, blend)
@@ -1877,29 +1848,6 @@ func _process(delta: float) -> void :
 		controls_label.text = "左右移动瞄准 · 按住左键向后拉杆，再向前推送出杆"
 	_update_preview(delta)
 	_draw_aim()
-	# 举架时相机不要瞬间抬升或复位；对抬杆仰角做平滑跟随，消除架杆出现/消失时的画面抖动。
-	var current_rest: = table_view.rest_kind()
-	if current_rest != camera_rest_kind:
-		camera_rest_kind = current_rest
-	var rest_target: = 1.0 if camera_rest_kind == 2 else (0.82 if camera_rest_kind == 1 else 0.0)
-	if not is_equal_approx(camera_rest_mix, rest_target):
-		camera_rest_mix = lerpf(camera_rest_mix, rest_target, 1.0 - exp( - delta * 6.5))
-		if absf(camera_rest_mix - rest_target) < 0.002:
-			camera_rest_mix = rest_target
-		_update_camera()
-	# 架杆（X 型/蜘蛛架）出现或收起时，机位只做小幅平滑侧让，不切换特写或大幅后拉。
-	if not is_equal_approx(camera_cue_slope, table_view.cue_slope):
-		camera_cue_slope = lerpf(camera_cue_slope, table_view.cue_slope, 1.0 - exp( - delta * 8.0))
-		if absf(camera_cue_slope - table_view.cue_slope) < 0.0005:
-			camera_cue_slope = table_view.cue_slope
-		_update_camera()
-	# 后斯诺障碍球贴近白球的程度：平滑驱动机位前探，避免两球相贴时蜘蛛架皇冠挡住白球。
-	var close_target: = table_view.rest_close()
-	if not is_equal_approx(camera_rest_close, close_target):
-		camera_rest_close = lerpf(camera_rest_close, close_target, 1.0 - exp( - delta * 8.0))
-		if absf(camera_rest_close - close_target) < 0.002:
-			camera_rest_close = close_target
-		_update_camera()
 
 func _object_layout() -> Vector2:
 	var center: = Vector2.ZERO
