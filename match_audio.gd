@@ -70,7 +70,7 @@ func _ready():
 		var limiter = AudioEffectHardLimiter.new()
 		limiter.ceiling_db = -4.0
 		AudioServer.add_bus_effect(bus, limiter)
-	ball_clips = _load_clips("ball", 4)
+	ball_clips = _load_clips("ball", 5)
 	# rail_0/1 are soft, rail_2/3 are firm; keep the velocity banks explicit.
 	rail_soft = _load_clips("rail", 2)
 	rail_firm = [load("res://media/impact/rail_2.wav") as AudioStreamWAV, load("res://media/impact/rail_3.wav") as AudioStreamWAV]
@@ -149,8 +149,8 @@ func play_impact(kind: int, at: Vector2, speed: float):
 		if drop_voice == null: return
 		drop_voice.position = Vector3(at.x, 0.03, at.y)
 		drop_voice.stream = _pick_clip(pocket_clips)
-		drop_voice.volume_db = lerpf(-12.0, -2.5, smoothstep(0.06, 2.4, speed))
-		drop_voice.pitch_scale = randf_range(0.97, 1.035)
+		drop_voice.volume_db = lerpf(-15.0, -4.5, smoothstep(0.06, 2.4, speed))
+		drop_voice.pitch_scale = randf_range(0.965, 1.03)
 		drop_voice.play()
 		return
 	if kind != 1:
@@ -164,7 +164,7 @@ func play_impact(kind: int, at: Vector2, speed: float):
 			db = lerpf(-16.0, -3.5, pow(clampf(speed / 4.8, 0.0, 1.0), 0.64))
 			pitch = randf_range(0.985, 1.015) + 0.018 * clampf(speed / 4.8, 0.0, 1.0)
 		elif kind == 0:
-			# Real phenolic snooker-ball clashes with four natural variants.
+			# Real phenolic snooker-ball clashes from a televised pro match: five natural variants.
 			clip = _pick_clip(ball_clips)
 			db = lerpf(-23.0, -5.0, smoothstep(0.02, 0.85, speed))
 			db += 2.0 * smoothstep(0.85, 3.5, speed)
@@ -190,7 +190,7 @@ func play_impact(kind: int, at: Vector2, speed: float):
 	if p == null: return
 	p.position = Vector3(at.x, 0.03, at.y)
 	p.stream = _pick_clip(rail_firm if t >= 0.5 else rail_soft)
-	p.volume_db = linear_to_db(gain) - 15.0
+	p.volume_db = linear_to_db(gain) - 14.0
 	p.pitch_scale = randf_range(0.955, 1.045)
 	p.play()
 

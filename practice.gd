@@ -1165,13 +1165,24 @@ func _update_camera() -> void :
 	var overview: = Transform3D(Basis.IDENTITY, overview_eye).looking_at(overview_target)
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
-	var stance_back: = 0.90 if broadcast_view else 0.69
-	var stance_height: = 0.44 if broadcast_view else 0.33
-	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	# 高架杆（后斯诺拱门架）：球杆和架杆长木杆都压在瞄准线上，如果机位仍在正后方，
+	# 举起的球杆会从眼睛高度穿过画面中心，把白球到目标的进球线整条挡住。
+	# 这里让机位随俯角抬高到球杆上方，并向左侧微移，让球杆从右下方入画、瞄准线保持通透。
+	var high_rest: = smoothstep(0.22, 0.62, camera_cue_slope)
+	var stance_back: = (0.90 if broadcast_view else 0.69) + 0.20 * high_rest
+	var stance_height: = (0.44 if broadcast_view else 0.33) + 0.05 * high_rest
+	var right: = forward.cross(Vector3.UP).normalized()
+	var steep_extra: = smoothstep(0.80, 1.55, camera_cue_slope)
+	var eye: = cue - forward * stance_back - right * (0.24 * high_rest + 0.11 * steep_extra) + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
 	if camera_cue_slope > 0.0:
 		eye.y += raised
-	var focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
+		# 镜头要高于相机所在截面的球杆杆身，避免杆身贴着镜头上沿贯穿画面；
+		# 极陡的架杆俯角时用侧移补足视野，机位封顶在球台上方约 1.2 米，避免飞到灯罩里。
+		var cue_clear: = minf(0.125 + camera_cue_slope * stance_back + 0.16, 1.18)
+		eye.y = lerpf(eye.y, maxf(eye.y, cue_clear), high_rest)
+	var base_focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
+	var focus: = lerpf(base_focus, 0.62, high_rest)
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
