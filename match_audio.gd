@@ -32,6 +32,7 @@ func reward(table, rules, prior: int, drops: Dictionary) -> bool:
 	return notable
 
 const CUE = 3
+const POCKET_DROP = 4
 var music_enabled: = true
 var music = AudioStreamPlayer.new()
 var calls = AudioStreamPlayer.new()
@@ -44,6 +45,7 @@ var corner_firm = []
 var side_soft = []
 var side_firm = []
 var cue_clips = []
+var pocket_clips = []
 var voices = []
 var cursor = 0
 var match_track: AudioStreamMP3
@@ -77,6 +79,7 @@ func _ready():
 	side_soft = [load("res://media/impact/side_0.wav") as AudioStreamWAV, load("res://media/impact/side_1.wav") as AudioStreamWAV]
 	side_firm = [load("res://media/impact/side_2.wav") as AudioStreamWAV, load("res://media/impact/side_3.wav") as AudioStreamWAV]
 	cue_clips = _load_clips("cue", 3)
+	pocket_clips = _load_clips("pocket", 3)
 	for i in 32:
 		var p = AudioStreamPlayer3D.new()
 		p.unit_size = 3.6
@@ -136,10 +139,20 @@ func _pick_clip(bank: Array) -> AudioStreamWAV:
 
 
 func play_impact(kind: int, at: Vector2, speed: float):
-	if kind < 0 or kind > 3: return
-	var t = smoothstep(0.02, [3.1, 3.6, 2.45, 5.6][kind], speed)
+	if kind < 0 or kind > POCKET_DROP: return
+	var t = smoothstep(0.02, [3.1, 3.6, 2.45, 5.6, 2.2][kind], speed)
 	var gain = lerpf(0.075, 1.0, pow(t, 0.37)) / sqrt(1.0 + activity * 0.38)
 	activity += gain
+	if kind == POCKET_DROP:
+		# 落袋：球撞进皮/网袋的闷响 + 袋内球道余振，不再借用库边硬碰声。
+		var drop_voice: = _free_voice(true)
+		if drop_voice == null: return
+		drop_voice.position = Vector3(at.x, 0.03, at.y)
+		drop_voice.stream = _pick_clip(pocket_clips)
+		drop_voice.volume_db = lerpf(-12.0, -2.5, smoothstep(0.06, 2.4, speed))
+		drop_voice.pitch_scale = randf_range(0.97, 1.035)
+		drop_voice.play()
+		return
 	if kind != 1:
 		var clip: AudioStreamWAV
 		var db: = 0.0

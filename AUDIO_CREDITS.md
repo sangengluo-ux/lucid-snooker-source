@@ -1,19 +1,21 @@
 # 露西德斯诺克 · 音频素材署名与许可
 
-本游戏的球台撞击、库边、击球和落袋音效经过裁剪、叠层、均衡、压缩与混响处理；裁判语音为本项目生成的合成人声。以下为所用开源录音的来源与许可。
+## 台面撞击与落袋录音
 
-## 录音素材
+以下录音取自开源台球物理项目 **Pooltool**（https://github.com/ekiefl/pooltool，Apache License 2.0，`pooltool/sounds/` 目录）。本项目对其做了截取、音高微调、均衡、叠层与短混响处理，不代表原作者对本游戏的背书。
 
-- **SnookerBallBounce01.wav / SnookerBallBounce02.wav / SnookerBallBounce03.wav** — Iain McCurdy, *Iain McCurdy Sound Library*，许可：**CC BY 2.0**（https://creativecommons.org/licenses/by/2.0/），来源：http://iainmccurdy.org/soundlibrary.html。用于球与球、球与库边/袋口的真实碰撞层。
-- **SPRTIndor_Billiard Cue Ball Strike 01_KVV AUDIO_FREE** — KVV_Audio, Freesound #830221，许可：**CC BY 4.0**（https://creativecommons.org/licenses/by/4.0/），来源：https://freesound.org/people/KVV_Audio/sounds/830221/。用于球杆击打白球的真实击球层。
-- **SPRTIndor-BILLIARDS_Dropping Ball In Pocket 01_KVV AUDIO_FREE** — KVV_Audio, Freesound #851090，许可：**CC BY 4.0**（https://creativecommons.org/licenses/by/4.0/），来源：https://freesound.org/people/KVV_Audio/sounds/851090/。用于角袋/中袋落袋的第一声与袋内滚动细节。
-- **pool-ball-bounce-off-rail.wav** — mccarthy@bedmas.com, Freesound #42364，许可：**CC0 1.0**，来源：https://freesound.org/people/mccarthy%40bedmas.com/sounds/42364/。用于库边低频回弹层。
-- **billiard ball clack** — Za-Games, Freesound #539854，许可：**CC0 1.0**，来源：https://freesound.org/people/Za-Games/sounds/539854/。用于球体撞击的高频瞬态细节。
+- `ball.ogg` → 球与球的碰撞音（`media/impact/ball_0~3.wav`）
+- `cue.ogg` → 球杆皮头击打白球音（`media/impact/cue_0~2.wav`）
+- `cushion.ogg` → 库边橡胶回弹及袋角碰撞音（`media/impact/rail_0~3.wav`、`corner_0~3.wav`、`side_0~3.wav`）
+- `pocket.ogg` → 球落入袋兜的闷响，叠加轻微袋内球道余振（`media/impact/pocket_0~2.wav`）
 
-## 原创/合成部分
+落袋声现在独立于库边碰撞声：`table_physics.gd` 用事件类型 4 上报落袋，`match_audio.gd` 播放 `pocket_0~2.wav`。
 
-- 袋底低频闷响、球兜余振、球房短混响，以及裁判口令（Foul / And a miss / Free ball / Quiet please）均为本项目生成、合成并混音，不含第三方录音。
+## 裁判语音
 
-## 许可说明
+计分（0–155）、局分、犯规与警告口令均使用微软 Edge 神经网络语音 **en-GB-OliverNeural**（英式男声）合成后裁剪、归一化，不含第三方真人录音：
+`media/1.wav … 155.wav`、`v0.wav … v11.wav`、`ref_foul4~7.wav`、`ref_miss.wav`、`ref_free.wav`、`ref_quiet.wav`。
 
-CC BY 2.0 / CC BY 4.0 素材允许商业使用与改编，但须保留上述作者署名、来源链接和许可信息。CC0 1.0 素材已进入公有领域。上述录音均经过二次编辑，不代表原作者对本游戏的背书。
+## 其他
+
+观众掌声与背景音乐沿用原有素材，不在本次替换范围内。

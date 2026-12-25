@@ -333,7 +333,7 @@ func _check_pocket(ball: Ball, dt: float) -> void :
 		var speed: = ball.velocity.length()
 		var direct: = maxf(0.0, ball.velocity.dot(axis))
 		var strength: = maxf(ball.lip_speed, speed * 0.55 + direct * 0.45)
-		_note_impact(ball.location, strength, 2)
+		_note_impact(ball.location, strength, 4)
 		ball.lip_speed = 0.0
 		ball.falling = 0.0
 		ball.velocity = Vector2.ZERO
