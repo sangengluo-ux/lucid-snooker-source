@@ -197,24 +197,28 @@ func _ready() -> void :
 	butt_node.rotation.x = PI / 2.0
 	butt_node.scale = Vector3(1.0, 0.32, 1.0)
 
-	# 高架杆零件较多，提前创建并隐藏，避免第一次出现时在击球帧里同步建网格。
-	_make_rest()
+	# 两种架杆零件较多，提前创建并隐藏，避免第一次出现时在击球帧里同步建网格。
+	_make_cross_rest()
+	_make_spider_rest()
 	spider.hide()
+	cross_rest.hide()
 	_prewarm_rest()
 
 func _prewarm_rest() -> void :
-	# 用两帧把架杆的着色器管线在加载阶段编译好，防止第一次举架时卡顿和画面撕裂。
-	if not spider:
-		return
-	spider.position = Vector3(0.0, -0.22, 0.0)
-	spider.scale = Vector3.ONE * 0.01
-	spider.show()
+	# 用两帧把两种架杆的着色器管线在加载阶段编译好，防止第一次举架时卡顿和画面撕裂。
+	for rest_node in [spider, cross_rest]:
+		if not rest_node:
+			continue
+		rest_node.position = Vector3(0.0, -0.22, 0.0)
+		rest_node.scale = Vector3.ONE * 0.01
+		rest_node.show()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if spider:
-		spider.hide()
-		spider.scale = Vector3.ONE
-		spider.position = Vector3.ZERO
+	for rest_node in [spider, cross_rest]:
+		if rest_node:
+			rest_node.hide()
+			rest_node.scale = Vector3.ONE
+			rest_node.position = Vector3.ZERO
 
 func set_tip_chalk(level: float) -> void :
 	if not tip_material:
@@ -382,6 +386,7 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 	aim_guides.visible = active and show_guides and aim_assist_enabled
 	cue_stick.visible = active and in_stance
 	if spider: spider.hide()
+	if cross_rest: cross_rest.hide()
 	cue_slope = 0.0
 	if not active:
 		return
@@ -392,7 +397,9 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 		_pose_stick(balls, - direction, offset, tip, gap)
 
 var spider: Node3D
+var cross_rest: Node3D
 var debug_rest: = false
+var debug_cross_rest: = false
 var tip_material: StandardMaterial3D
 var elevation: = 0.0
 var cue_slope: = 0.0
@@ -420,6 +427,8 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		pitch = atan2(need - lift, maxf(0.02, rail - 0.017))
 	pitch = maxf(pitch, deg_to_rad(elevation))
 	var blocked: = false
+	var blocker: Table.Ball = null
+	var blocker_along: = 0.0
 	for i in range(1, balls.size()):
 		var ball: = balls[i]
 		if ball.sunk or ball.falling >= 0: continue
@@ -431,11 +440,20 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		var clearance: = sqrt(radius * radius - side * side)
 		if along * sin(pitch) + y + lift >= clearance: continue
 		blocked = true
-
+		if blocker == null or along < blocker_along:
+			blocker = ball
+			blocker_along = along
 		y = maxf(y, - 0.003)
 		pitch = maxf(pitch, asin(clampf((clearance - y - lift) / along, 0.0, 0.83)))
+	# 长距离够不到球时用 X 型架杆延长：按拉杆距离自动选一个较小的俯角，
+	# 让 X 槽支承在杆尖后方的杆身上（而不是顶在杆尖/套筒上）。
+	var long_reach: = rail > REST_CROSS_REACH
+	if long_reach or debug_cross_rest:
+		var rest_reach: = maxf(0.19, R + gap + 0.075)
+		pitch = maxf(pitch, _cross_rest_pitch_for(rest_reach))
 	if blocked:
-		pitch = maxf(pitch, 0.205)
+		# 后斯诺时用拱门形蜘蛛架：让球杆真正落在拱门顶部的槽里，俯角随着障碍球远近自动变化。
+		pitch = _spider_support_pitch(blocker_along, y, lift)
 
 	if rail < 1.8:
 		lift = maxf(lift, (SHAFT_CLEARANCE + 0.007 * rail - R - y / cos(pitch) - maxf(0.0, rail - 0.017) * tan(pitch)) * (1.0 - smoothstep(1.74, 1.8, rail)))
@@ -446,89 +464,34 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + gap))
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
+	if cross_rest: cross_rest.hide()
 	if blocked or debug_rest:
-		_place_rest(balls, frame, origin, axis.z, gap + R * 0.96 + 0.030)
+		_place_spider_rest(balls, frame, axis, origin, blocker)
+	elif long_reach or debug_cross_rest:
+		_place_cross_rest(balls, axis, origin, pitch)
 
-const REST_GROOVE_Y: = 0.1120
-const REST_COMB_BOTTOM: = 0.1038
-const REST_COMB_HALF: = 0.0385
-const REST_COMB_THICK: = 0.0019
-const REST_COMB_RADIUS: = 0.0096
-const REST_COMB_BASE_Y: = 0.1216
-const REST_COMB_CENTERS: = [-0.0235, 0.0, 0.0235]
-const REST_REACH: = 0.150
-const REST_HUB_Y: = 0.062
-const REST_FOOT_X: = 0.0605
-const REST_FOOT_Z: = 0.0310
+const REST_TIP_RADIUS: = 0.0061
+const REST_ARM_RADIUS: = 0.0054
+const REST_ARM_HALF: = 0.0380
+const REST_HUB_RADIUS: = 0.0106
+const REST_V_DROP: = 0.0156
+const REST_STICK_LEN: = 1.46
+const REST_SOCKET_LEN: = 0.046
+const REST_ARM_ANGLES: = [PI * 0.25, PI * 0.75, - PI * 0.25, - PI * 0.75]
+const REST_CROSS_PITCH: = 0.175
+const REST_CROSS_REACH: = 1.30
+const REST_SPIDER_THICK: = 0.0044
+const REST_SPIDER_CROWN_THICK: = 0.0049
+const REST_SPIDER_ARCH_R: = 0.0390
+const REST_SPIDER_ARCH_CY: = 0.0500
+const REST_SPIDER_BAND_HALF: = 0.0055
+const REST_SPIDER_LEG_X: = 0.0410
+const REST_SPIDER_LEG_Y: = 0.0170
+const REST_SPIDER_CROWN_HALF: = 0.0046
+const REST_SPIDER_CROWN_SPAN: = 0.0470
+const REST_SPIDER_GROOVE_Y: = 0.1074
+const REST_SPIDER_POLE_DOWN: = 0.042
 
-func _rest_top(x: float) -> float:
-	# 赛事实拍中的长臂蜘蛛架桥头是一片很薄的黄铜梳板，三道上开口圆弧槽托住球杆。
-	var y: = REST_COMB_BASE_Y + 0.0034 * smoothstep(0.0360, REST_COMB_HALF, absf(x))
-	for c in REST_COMB_CENTERS:
-		var dx: float = x - float(c)
-		if absf(dx) < REST_COMB_RADIUS:
-			y = minf(y, REST_COMB_BASE_Y - REST_COMB_RADIUS + sqrt(maxf(0.0, REST_COMB_RADIUS * REST_COMB_RADIUS - dx * dx)))
-	return y
-
-func _rest_head_mesh() -> ArrayMesh:
-	# 薄黄铜梳板：沿宽度方向放样，三槽开口，四边细倒角，厚度只有约 4 毫米。
-	var rc: = 0.0009
-	var d: = REST_COMB_THICK
-	var st: = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nx: = 104
-	var rings: Array = []
-	for i in range(nx + 1):
-		var x: = - REST_COMB_HALF + 2.0 * REST_COMB_HALF * float(i) / float(nx)
-		var top: = _rest_top(x)
-		var pr: Array = []
-		var specs: = [
-			[Vector2(d - rc, REST_COMB_BOTTOM + rc), - PI * 0.5, 0.0], 
-			[Vector2(d - rc, top - rc), 0.0, PI * 0.5], 
-			[Vector2( - d + rc, top - rc), PI * 0.5, PI], 
-			[Vector2( - d + rc, REST_COMB_BOTTOM + rc), PI, PI * 1.5]
-		]
-		for ci in 4:
-			var spec = specs[ci]
-			for k in 5:
-				if ci > 0 and k == 0: continue
-				var a: float = lerpf(float(spec[1]), float(spec[2]), float(k) / 4.0)
-				var c: Vector2 = spec[0]
-				pr.append(Vector3(x, c.y + sin(a) * rc, c.x + cos(a) * rc))
-		rings.append(pr)
-	var count: int = (rings[0] as Array).size()
-	for i in nx:
-		var ra: Array = rings[i]
-		var rb: Array = rings[i + 1]
-		for j in count:
-			var j2: = (j + 1) % count
-			var a: Vector3 = ra[j]
-			var b: Vector3 = ra[j2]
-			var c: Vector3 = rb[j2]
-			var dd: Vector3 = rb[j]
-			st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
-			st.add_vertex(a); st.add_vertex(dd); st.add_vertex(c)
-	for xs in [-1.0, 1.0]:
-		var ring_end: Array = rings[0] if xs < 0.0 else rings[nx]
-		var center: = Vector3(float(xs) * REST_COMB_HALF, (REST_COMB_BOTTOM + REST_COMB_BASE_Y) * 0.5, 0.0)
-		for j in count:
-			var j2: = (j + 1) % count
-			var p0: Vector3 = ring_end[j]
-			var p1: Vector3 = ring_end[j2]
-			if xs < 0.0:
-				st.add_vertex(center); st.add_vertex(p0); st.add_vertex(p1)
-			else:
-				st.add_vertex(center); st.add_vertex(p1); st.add_vertex(p0)
-	st.generate_normals()
-	return st.commit()
-
-func _rest_bezier(p0: Vector3, c0: Vector3, c1: Vector3, p1: Vector3, steps: int) -> Array:
-	var pts: Array = []
-	for k in range(steps + 1):
-		var t: = float(k) / float(steps)
-		var u: = 1.0 - t
-		pts.append(p0 * (u * u * u) + c0 * (3.0 * u * u * t) + c1 * (3.0 * u * t * t) + p1 * (t * t * t))
-	return pts
 
 func _rest_sphere(parent: Node3D, at: Vector3, radius: float, mat: Material, squash_y: float = 1.0, segments: int = 20) -> MeshInstance3D:
 	var ball: = SphereMesh.new()
@@ -544,57 +507,6 @@ func _rest_sphere(parent: Node3D, at: Vector3, radius: float, mat: Material, squ
 	parent.add_child(node)
 	return node
 
-func _rest_tube(parent: Node3D, points: Array, radius_a: float, radius_b: float, mat: Material, sides: int = 12) -> MeshInstance3D:
-	# 连续弯管：沿一条平滑路径扫掠圆截面，避免多段圆柱拼接出难看的接缝和黑环。
-	var st: = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings: Array = []
-	var n: int = points.size()
-	var prev_n1: = Vector3.ZERO
-	for i in n:
-		var p: Vector3 = points[i]
-		var t: Vector3
-		if i == 0: t = ((points[1] as Vector3) - p).normalized()
-		elif i == n - 1: t = (p - (points[i - 1] as Vector3)).normalized()
-		else: t = ((points[i + 1] as Vector3) - (points[i - 1] as Vector3)).normalized()
-		var n1: Vector3
-		if i == 0:
-			var ref: = Vector3(0.0, 0.0, 1.0)
-			if absf(t.z) > 0.88:
-				ref = Vector3(1.0, 0.0, 0.0)
-			n1 = t.cross(ref).normalized()
-		else:
-			# 平行输运法线：避免弯管切向变化时参考轴突然翻转，导致管身出现扭结或缺口。
-			n1 = prev_n1 - t * prev_n1.dot(t)
-			if n1.length_squared() < 0.000001:
-				n1 = t.cross(Vector3(1.0, 0.0, 0.0))
-			n1 = n1.normalized()
-		prev_n1 = n1
-		var n2: = t.cross(n1).normalized()
-		var r: = lerpf(radius_a, radius_b, float(i) / float(maxi(1, n - 1)))
-		var pr: Array = []
-		for k in sides:
-			var a: = TAU * float(k) / float(sides)
-			pr.append(p + (n1 * cos(a) + n2 * sin(a)) * r)
-		rings.append(pr)
-	for i in range(n - 1):
-		var ra: Array = rings[i]
-		var rb: Array = rings[i + 1]
-		for k in sides:
-			var k2: = (k + 1) % sides
-			var a: Vector3 = ra[k]
-			var b: Vector3 = ra[k2]
-			var c: Vector3 = rb[k2]
-			var dd: Vector3 = rb[k]
-			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
-			st.add_vertex(a); st.add_vertex(c); st.add_vertex(dd)
-	st.generate_normals()
-	var node: = MeshInstance3D.new()
-	node.mesh = st.commit()
-	node.material_override = mat
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(node)
-	return node
 
 func _rest_rod(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, mat: Material, sides: int = 24) -> MeshInstance3D:
 	var rod: = CylinderMesh.new()
@@ -617,168 +529,331 @@ func _rest_rod(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, mat
 	parent.add_child(node)
 	return node
 
-func _rest_block(parent: Node3D, at: Vector3, size: Vector3, mat: Material, axis: Vector3 = Vector3.UP) -> MeshInstance3D:
-	var box: = BoxMesh.new()
-	box.size = size
-	var node: = MeshInstance3D.new()
-	node.mesh = box
-	node.material_override = mat
-	var basis: = Basis.IDENTITY
-	if axis.dot(Vector3.UP) < -0.999:
-		basis = Basis(Vector3.RIGHT, PI)
-	elif axis.dot(Vector3.UP) < 0.999:
-		basis = Basis(Quaternion(Vector3.UP, axis.normalized()))
-	node.transform = Transform3D(basis, at)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	return node
 
-func _make_rest() -> void :
-	spider = Node3D.new()
-	spider.name = "SpiderRest"
-	add_child(spider)
-	# 按职业赛事转播中的黄铜 Extended Spider Rest 重做：
-	# 细弯管四足、双珠节轴座、向前伸出的杏仁形双细臂、三槽薄梳板桥头，尾部插一根浅色腊木长杆。
-	var brass: = _mat(Color("#d9b268"), 0.21)
-	brass.metallic = 0.84
-	brass.metallic_specular = 0.58
+func _make_cross_rest() -> void :
+	cross_rest = Node3D.new()
+	cross_rest.name = "CrossRest"
+	add_child(cross_rest)
+	# X 型架杆：单纯用来延长，够不到白球时使用。
+	# 整体铸造的黄铜 X 桥头（四臂互成 90°，每条臂末端套黑色橡胶防滑帽），中心旋接一根 1.5 米浅色腊木长杆；
+	# 上 V 托住球杆、下 V 落在台布上。
+	var brass: = _mat(Color("#e2bb62"), 0.15)
+	brass.metallic = 0.94
+	brass.metallic_specular = 0.64
 	brass.rim_enabled = true
-	brass.rim = 0.07
-	brass.rim_tint = 0.60
+	brass.rim = 0.06
+	brass.rim_tint = 0.55
 	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var brass_edge: = _mat(Color("#b78c4a"), 0.29)
-	brass_edge.metallic = 0.86
-	brass_edge.metallic_specular = 0.54
-	var rubber: = _mat(Color("#0c0c0b"), 0.74)
-	rubber.metallic_specular = 0.35
+	var brass_edge: = _mat(Color("#c59a4a"), 0.22)
+	brass_edge.metallic = 0.92
+	brass_edge.metallic_specular = 0.58
+	var rubber: = _mat(Color("#12110f"), 0.78)
+	rubber.metallic_specular = 0.28
 
-	# 1) 三槽薄梳板桥头，位于长臂最前端。
-	var head: = MeshInstance3D.new()
-	head.mesh = _rest_head_mesh()
-	head.material_override = brass
-	head.position = Vector3(0.0, 0.0, - REST_REACH)
-	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	spider.add_child(head)
+	# 1) 四条共面的黄铜臂：X 平面垂直于木杆轴线，上两条形成托杆的 V 槽，下两条落地支撑。
+	for angle in REST_ARM_ANGLES:
+		var dir: = Vector2(cos(float(angle)), sin(float(angle)))
+		var p0: = Vector3(dir.x * 0.0035, dir.y * 0.0035, 0.0)
+		var brass_end: = Vector3(dir.x * (REST_ARM_HALF - 0.0120), dir.y * (REST_ARM_HALF - 0.0120), 0.0)
+		var cap_start: = Vector3(dir.x * (REST_ARM_HALF - 0.0145), dir.y * (REST_ARM_HALF - 0.0145), 0.0)
+		var tip: = Vector3(dir.x * REST_ARM_HALF, dir.y * REST_ARM_HALF, 0.0)
+		_rest_rod(cross_rest, p0, brass_end, REST_ARM_RADIUS * 1.16, REST_ARM_RADIUS * 0.96, brass, 28)
+		_rest_sphere(cross_rest, Vector3(dir.x * 0.0100, dir.y * 0.0100, 0.0), REST_ARM_RADIUS * 1.14, brass, 1.0, 20)
+		_rest_rod(cross_rest, cap_start, tip, REST_TIP_RADIUS * 0.98, REST_TIP_RADIUS, rubber, 26)
+		_rest_sphere(cross_rest, tip, REST_TIP_RADIUS, rubber, 1.0, 22)
 
-	# 2) 双细臂：从分叉点轻轻向外鼓出，再上扬接到梳板下角。
-	var arm_z: = - REST_REACH + REST_COMB_THICK + 0.0002
-	for sx in [-1.0, 1.0]:
-		var p0: = Vector3(float(sx) * 0.0045, 0.0760, -0.0320)
-		var c0: = Vector3(float(sx) * 0.0150, 0.0830, -0.0610)
-		var c1: = Vector3(float(sx) * 0.0460, 0.0960, -0.1080)
-		var p1: = Vector3(float(sx) * 0.0335, 0.1092, arm_z)
-		_rest_tube(spider, _rest_bezier(p0, c0, c1, p1, 28), 0.0029, 0.0025, brass, 14)
-		_rest_sphere(spider, Vector3(float(sx) * 0.0335, 0.1092, arm_z + 0.0012), 0.0031, brass, 1.0, 16)
-		_rest_sphere(spider, Vector3(float(sx) * 0.0335, 0.1092, arm_z - 0.0022), 0.0027, brass, 1.0, 14)
+	# 2) 中心铸座：沿宽度略鼓、沿木杆方向略扁的椭圆铜座。
+	var hub: = _rest_sphere(cross_rest, Vector3.ZERO, REST_HUB_RADIUS, brass, 1.0, 28)
+	hub.scale = Vector3(1.0, 1.0, 0.68)
 
-	# 3) 分叉点与上扬的短颈。
-	_rest_sphere(spider, Vector3(0.0, 0.0760, -0.0320), 0.0046, brass, 1.0, 20)
-	_rest_tube(spider, _rest_bezier(
-		Vector3(0.0, REST_HUB_Y - 0.0010, -0.0235),
-		Vector3(0.0, REST_HUB_Y + 0.0030, -0.0265),
-		Vector3(0.0, 0.0690, -0.0290),
-		Vector3(0.0, 0.0760, -0.0320), 10), 0.0034, 0.0031, brass, 14)
+	# 3) 桥头后侧的黄铜套筒：腊木杆从套筒尾部插入，套筒口有一圈细倒角箍线。
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0025), Vector3(0.0, 0.0, 0.0220), 0.0128, 0.0126, brass, 32)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0205), Vector3(0.0, 0.0, REST_SOCKET_LEN), 0.0129, 0.0118, brass, 32)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0180), Vector3(0.0, 0.0, 0.0215), 0.0133, 0.0133, brass_edge, 32)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, REST_SOCKET_LEN - 0.0045), Vector3(0.0, 0.0, REST_SOCKET_LEN + 0.0005), 0.0126, 0.0126, brass_edge, 32)
 
-	# 4) 轴座：尾部黄铜套筒接腊木长杆（电视镜头里从手边伸向架杆的那根浅色杆）。
-	_rest_rod(spider, Vector3(0.0, REST_HUB_Y, 0.0445), Vector3(0.0, REST_HUB_Y, -0.0015), 0.0084, 0.0080, brass, 28)
-	_rest_rod(spider, Vector3(0.0, REST_HUB_Y, 0.0465), Vector3(0.0, REST_HUB_Y, 0.0415), 0.0091, 0.0091, brass_edge, 28)
-	_rest_rod(spider, Vector3(0.0, REST_HUB_Y, 0.0210), Vector3(0.0, REST_HUB_Y, 0.0180), 0.0088, 0.0088, brass_edge, 28)
-	_rest_rod(spider, Vector3(0.0, REST_HUB_Y, 0.0020), Vector3(0.0, REST_HUB_Y, -0.0030), 0.0089, 0.0084, brass_edge, 28)
-	# 轴座前端的双珠节。
-	_rest_sphere(spider, Vector3(0.0, REST_HUB_Y, -0.0070), 0.0067, brass, 1.0, 24)
-	_rest_sphere(spider, Vector3(0.0, REST_HUB_Y, -0.0146), 0.0060, brass, 1.0, 24)
-	_rest_sphere(spider, Vector3(0.0, REST_HUB_Y, -0.0206), 0.0052, brass, 1.0, 22)
+	# 4) 浅色腊木长杆（Ramin Rest Stick）：转播镜头里从球员手边斜向伸到 X 桥头的那根粗木杆。
+	var pole_mat: = _rest_wood_mat()
+	var pole_start: = 0.0405
+	var pole_end: = pole_start + REST_STICK_LEN
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0118, 0.0150, pole_mat, 36)
+	# 杆尾的黑色橡胶防撞尾塞。
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, pole_end - 0.014), Vector3(0.0, 0.0, pole_end + 0.008), 0.0151, 0.0154, rubber, 28)
+	_rest_sphere(cross_rest, Vector3(0.0, 0.0, pole_end + 0.008), 0.0154, rubber, 1.0, 24)
 
-	# 5) 四条细黄铜腿：从轴座成对拱起外撇、平滑弯向桌面，末端黑橡胶脚套。
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var fx: float = float(sx) * REST_FOOT_X
-			var fz: float = float(sz) * REST_FOOT_Z
-			var start: = Vector3(float(sx) * 0.0040, REST_HUB_Y, float(sz) * 0.0040)
-			var leg_pts: Array = _rest_bezier(
-				start,
-				Vector3(float(sx) * 0.0300, REST_HUB_Y + 0.0360, float(sz) * 0.0100),
-				Vector3(float(sx) * 0.0640, REST_HUB_Y + 0.0080, float(sz) * 0.0360),
-				Vector3(fx, 0.0170, fz), 22)
-			_rest_tube(spider, leg_pts, 0.0026, 0.0022, brass, 14)
-			# 铜箍与黑色橡胶脚套（圆头，只比铜管略粗，不喧宾夺主）。
-			_rest_rod(spider, Vector3(fx, 0.0200, fz), Vector3(fx, 0.0150, fz), 0.0031, 0.0030, brass_edge, 18)
-			_rest_rod(spider, Vector3(fx, 0.0156, fz), Vector3(fx + float(sx) * 0.0006, 0.0046, fz + float(sz) * 0.0002), 0.0029, 0.0039, rubber, 20)
-			_rest_sphere(spider, Vector3(fx + float(sx) * 0.0006, 0.0044, fz + float(sz) * 0.0002), 0.0040, rubber, 0.86, 20)
+func _rest_wood_mat() -> ShaderMaterial:
+	var mat: = ShaderMaterial.new()
+	mat.shader = CUE_ASH
+	mat.set_shader_parameter("wood_light", Color(0.87, 0.78, 0.60))
+	mat.set_shader_parameter("wood_dark", Color(0.64, 0.51, 0.32))
+	mat.set_shader_parameter("streak_tint", Color(0.34, 0.24, 0.12))
+	mat.set_shader_parameter("streak_strength", 0.64)
+	mat.set_shader_parameter("fiber_frequency", 8.5)
+	mat.set_shader_parameter("roughness_low", 0.42)
+	mat.set_shader_parameter("roughness_high", 0.60)
+	mat.set_shader_parameter("sheen", 0.22)
+	mat.set_shader_parameter("splice_strength", 0.0)
+	mat.set_shader_parameter("grain_wobble", 0.95)
+	mat.set_shader_parameter("pore_strength", 0.28)
+	return mat
 
-	# 6) 腊木架杆长杆。转播特写里，桥头后方有一根浅色长杆与球杆平行伸向球员手边。
-	var pole_mat: = ShaderMaterial.new()
-	pole_mat.shader = CUE_ASH
-	pole_mat.set_shader_parameter("wood_light", Color(0.80, 0.69, 0.48))
-	pole_mat.set_shader_parameter("wood_dark", Color(0.52, 0.39, 0.22))
-	pole_mat.set_shader_parameter("streak_tint", Color(0.23, 0.15, 0.075))
-	pole_mat.set_shader_parameter("streak_strength", 0.88)
-	pole_mat.set_shader_parameter("fiber_frequency", 13.0)
-	pole_mat.set_shader_parameter("roughness_low", 0.46)
-	pole_mat.set_shader_parameter("roughness_high", 0.66)
-	pole_mat.set_shader_parameter("sheen", 0.22)
-	pole_mat.set_shader_parameter("splice_strength", 0.0)
-	pole_mat.set_shader_parameter("grain_wobble", 1.25)
-	pole_mat.set_shader_parameter("pore_strength", 0.42)
-	var pole: = CylinderMesh.new()
-	pole.top_radius = 0.0090
-	pole.bottom_radius = 0.0066
-	pole.height = 1.28
-	pole.radial_segments = 28
-	pole.rings = 18
-	var pole_node: = MeshInstance3D.new()
-	pole_node.mesh = pole
-	pole_node.material_override = pole_mat
-	pole_node.rotation.x = PI * 0.5
-	pole_node.position = Vector3(0.0, REST_HUB_Y, 0.0420 + 0.6400)
-	pole_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	spider.add_child(pole_node)
+func _rest_brass_mat() -> StandardMaterial3D:
+	var brass: = _mat(Color("#e2bb62"), 0.15)
+	brass.metallic = 0.94
+	brass.metallic_specular = 0.64
+	brass.rim_enabled = true
+	brass.rim = 0.06
+	brass.rim_tint = 0.55
+	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return brass
 
-func _rest_clear(balls: Array[Table.Ball], center: Vector2, frame: Basis, yaw: float, spread: float) -> bool:
-	var turn: = Basis(Vector3.UP, yaw)
-	var checks: Array = []
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			checks.append([Vector3(float(sx) * REST_FOOT_X * spread, 0.0, float(sz) * REST_FOOT_Z * spread), 0.030])
-			checks.append([Vector3(float(sx) * 0.042 * spread, 0.030, float(sz) * 0.022 * spread), 0.027])
-	checks.append([Vector3.ZERO, 0.024])
-	for sx in [-1.0, 1.0]:
-		checks.append([Vector3(float(sx) * 0.032 * spread, 0.0, - REST_REACH * spread), 0.030])
-	for item in checks:
-		var p: Vector3 = frame * (turn * (item[0] as Vector3))
-		var foot: = Vector2(center.x + p.x, center.y + p.z)
-		if absf(foot.x) > Table.HALF_LENGTH - 0.022 or absf(foot.y) > Table.HALF_WIDTH - 0.022:
+func _cross_rest_clear(balls: Array[Table.Ball], center: Vector3, basis: Basis) -> bool:
+	var reach_x: = (REST_ARM_HALF + REST_TIP_RADIUS + 0.006) * absf(basis.x.x)
+	var reach_z: = (REST_ARM_HALF + REST_TIP_RADIUS + 0.006) * absf(basis.x.z) + (REST_HUB_RADIUS + 0.006)
+	if absf(center.x) > Table.HALF_LENGTH - 0.016 - reach_x or absf(center.z) > Table.HALF_WIDTH - 0.016 - reach_z:
+		return false
+	for ball in balls:
+		if ball.sunk or ball.falling >= 0.0: continue
+		var ball_at: = Vector3(ball.location.x, R, ball.location.y)
+		if ball_at.distance_to(center) < R + REST_HUB_RADIUS + 0.005:
 			return false
-		for ball in balls:
-			if ball.sunk or ball.falling >= 0.0: continue
-			if ball.location.distance_squared_to(foot) < float(item[1]) * float(item[1]):
+		for angle in REST_ARM_ANGLES:
+			var dir: = Vector2(cos(float(angle)), sin(float(angle)))
+			var a_world: = center + basis * Vector3(dir.x * 0.006, dir.y * 0.006, 0.0)
+			var b_world: = center + basis * Vector3(dir.x * REST_ARM_HALF, dir.y * REST_ARM_HALF, 0.0)
+			var nearest: = Geometry3D.get_closest_point_to_segment(ball_at, a_world, b_world)
+			if ball_at.distance_to(nearest) < R + REST_TIP_RADIUS + 0.005:
 				return false
 	return true
 
-func _place_rest(balls: Array[Table.Ball], frame: Basis, origin: Vector3, shaft: Vector3, min_comb: float = 0.0) -> void :
-	if not spider: _make_rest()
-	for distance in [0.205, 0.240, 0.275, 0.315, 0.360, 0.420, 0.490, 0.570]:
-		# 桥头必须落在皮头后方，任何力度下球杆杆身都真的压在梳槽里。
-		if float(distance) < min_comb: continue
-		var comb_at: = origin + shaft * float(distance)
-		for yaw in [0.0, 0.24, -0.24, 0.46, -0.46]:
-			for spread in [1.0, 1.16, 0.86]:
-				# 偏转让位时围绕梳槽接触点旋转：桥头中心始终留在球杆线上，只是后面的轴座和长杆稍稍让开。
-				var turn: = Basis(Vector3.UP, float(yaw))
-				var back: = frame * (turn * Vector3(0.0, 0.0, REST_REACH * float(spread)))
-				var center: = Vector2(comb_at.x + back.x, comb_at.z + back.z)
-				if not _rest_clear(balls, center, frame, float(yaw), float(spread)):
-					continue
-				var sy: = clampf((comb_at.y - 0.0067) / REST_GROOVE_Y, 0.60, 1.35)
-				var basis: = frame * turn * Basis.from_scale(Vector3(float(spread), sy, float(spread)))
-				var anchor: = _on_table(Vector2(comb_at.x, comb_at.z), 0.0) - basis * Vector3(0.0, 0.0, - REST_REACH)
-				spider.transform = Transform3D(basis, anchor)
-				spider.show()
-				return
-	spider.hide()
+func _place_cross_rest(balls: Array[Table.Ball], axis: Basis, origin: Vector3, pitch: float) -> void :
+	if not cross_rest: _make_cross_rest()
+	# X 头与球杆一起俯仰：下两条臂落在台布上时，桥头中心离台布约 3.2 厘米；
+	# 球杆滑入上 V 槽后，杆身中心比桥头中心高约 15.6 毫米。
+	var c: = cos(pitch)
+	var s: = maxf(sin(pitch), 0.10)
+	var center_lift: = REST_TIP_RADIUS + REST_ARM_HALF * 0.70710678 * c + 0.0006
+	var v_drop: = REST_V_DROP * c
+	var wanted: = (center_lift + v_drop - origin.y) / s
+	# 真实架杆的 X 槽托在杆尖后方的杆身上：按当前俯角求出 X 脚刚好落在台布的支承点，
+	# 该点应始终在白球后方、杆尖（约 R + gap）再往后 6~8 厘米处。若被其他球或库边挡住，再沿球杆线微调几厘米。
+	for offset in [0.0, 0.014, -0.012, 0.030, -0.022]:
+		var dist: = clampf(wanted + float(offset), 0.060, 0.440)
+		var cue_at: = origin + axis.z * dist
+		var center: = cue_at - axis.y * REST_V_DROP
+		center.y = maxf(center.y, center_lift)
+		if not _cross_rest_clear(balls, center, axis):
+			continue
+		cross_rest.transform = Transform3D(axis, center)
+		cross_rest.show()
+		return
+	cross_rest.hide()
 
 
 
+
+const REST_SPIDER_ANCHOR_Y: = 0.0005
+
+func _spider_crown_y(x: float) -> float:
+	# 拱门架杆顶部的三槽皇冠轮廓：四个圆峰（左右羊角 + 中间两峰）夹着三个下凹的托杆槽。
+	var y: = 0.1022
+	y += 0.0034 * smoothstep(0.0390, 0.0470, absf(x))
+	y += 0.0062 * (exp( - pow((x + 0.0200) / 0.0078, 2.0)) + exp( - pow((x - 0.0200) / 0.0078, 2.0)))
+	y -= 0.0050 * (exp( - pow((x + 0.0345) / 0.0080, 2.0)) + exp( - pow(x / 0.0080, 2.0)) + exp( - pow((x - 0.0345) / 0.0080, 2.0)))
+	return y
+
+func _rest_bezier2d(p0: Vector2, c0: Vector2, c1: Vector2, p1: Vector2, t: float) -> Vector2:
+	var u: = 1.0 - t
+	return p0 * (u * u * u) + c0 * (3.0 * u * u * t) + c1 * (3.0 * u * t * t) + p1 * (t * t * t)
+
+func _rest_quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3) -> void :
+	st.set_normal(n)
+	st.add_vertex(p0)
+	st.add_vertex(p1)
+	st.add_vertex(p2)
+	st.set_normal(n)
+	st.add_vertex(p0)
+	st.add_vertex(p2)
+	st.add_vertex(p3)
+
+func _rest_plate_strip(parent: Node3D, bound_a: Array[Vector2], bound_b: Array[Vector2], thickness: float, mat: Material) -> MeshInstance3D:
+	# 把两条二维边界围成的带状平面挤出成有厚度的黄铜片（前后面 + 四周侧壁）。
+	var st: = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: = bound_a.size()
+	var h: = thickness * 0.5
+	for i in range(n - 1):
+		var a0: Vector2 = bound_a[i]
+		var a1: Vector2 = bound_a[i + 1]
+		var b0: Vector2 = bound_b[i]
+		var b1: Vector2 = bound_b[i + 1]
+		_rest_quad(st, Vector3(a0.x, a0.y, h), Vector3(a1.x, a1.y, h), Vector3(b1.x, b1.y, h), Vector3(b0.x, b0.y, h), Vector3(0.0, 0.0, 1.0))
+		_rest_quad(st, Vector3(a0.x, a0.y, - h), Vector3(b0.x, b0.y, - h), Vector3(b1.x, b1.y, - h), Vector3(a1.x, a1.y, - h), Vector3(0.0, 0.0, - 1.0))
+		var mid_a: = (a0 + a1) * 0.5
+		var mid_b: = (b0 + b1) * 0.5
+		var ta: = (a1 - a0).normalized()
+		var na: = Vector2(ta.y, - ta.x)
+		if na.dot(mid_a - mid_b) < 0.0:
+			na = - na
+		var n3a: = Vector3(na.x, na.y, 0.0)
+		_rest_quad(st, Vector3(a0.x, a0.y, h), Vector3(a0.x, a0.y, - h), Vector3(a1.x, a1.y, - h), Vector3(a1.x, a1.y, h), n3a)
+		var tb: = (b1 - b0).normalized()
+		var nb: = Vector2(tb.y, - tb.x)
+		if nb.dot(mid_b - mid_a) < 0.0:
+			nb = - nb
+		var n3b: = Vector3(nb.x, nb.y, 0.0)
+		_rest_quad(st, Vector3(b0.x, b0.y, h), Vector3(b1.x, b1.y, h), Vector3(b1.x, b1.y, - h), Vector3(b0.x, b0.y, - h), n3b)
+	# 两端封口
+	var t0: = ((bound_a[1] - bound_a[0]) + (bound_b[1] - bound_b[0])).normalized()
+	_rest_quad(st, Vector3(bound_a[0].x, bound_a[0].y, h), Vector3(bound_b[0].x, bound_b[0].y, h), Vector3(bound_b[0].x, bound_b[0].y, - h), Vector3(bound_a[0].x, bound_a[0].y, - h), Vector3( - t0.x, - t0.y, 0.0))
+	var t1: = ((bound_a[n - 1] - bound_a[n - 2]) + (bound_b[n - 1] - bound_b[n - 2])).normalized()
+	_rest_quad(st, Vector3(bound_a[n - 1].x, bound_a[n - 1].y, h), Vector3(bound_a[n - 1].x, bound_a[n - 1].y, - h), Vector3(bound_b[n - 1].x, bound_b[n - 1].y, - h), Vector3(bound_b[n - 1].x, bound_b[n - 1].y, h), Vector3(t1.x, t1.y, 0.0))
+	var node: = MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(node)
+	return node
+
+func _rest_center_strip(parent: Node3D, center: Array[Vector2], widths: Array, thickness: float, mat: Material) -> MeshInstance3D:
+	# 沿二维中心线按法线方向向两侧偏移，生成等宽/变宽带条的两条边界。
+	var a: Array[Vector2] = []
+	var b: Array[Vector2] = []
+	var n: = center.size()
+	for i in n:
+		var prev: Vector2 = center[maxi(i - 1, 0)]
+		var next: Vector2 = center[mini(i + 1, n - 1)]
+		var t: = (next - prev).normalized()
+		var nrm: = Vector2( - t.y, t.x)
+		var w: = float(widths[i]) if i < widths.size() else float(widths[0])
+		a.append(center[i] + nrm * w)
+		b.append(center[i] - nrm * w)
+	return _rest_plate_strip(parent, a, b, thickness, mat)
+
+func _make_spider_rest() -> void :
+	spider = Node3D.new()
+	spider.name = "SpiderRest"
+	add_child(spider)
+	# 拱门形蜘蛛架（Spider Rest）：白球后面被粉球等挡住（后斯诺）时，用它跨在障碍球两侧。
+	# 造型按职业赛事实拍：马蹄形黄铜拱门 + 三个托杆槽的皇冠顶 + 两个圆角三角形减重孔 + 两条带黑胶头的腿。
+	var brass: = _rest_brass_mat()
+	var brass_edge: = _mat(Color("#c59a4a"), 0.22)
+	brass_edge.metallic = 0.92
+	brass_edge.metallic_specular = 0.58
+	var rubber: = _mat(Color("#12110f"), 0.78)
+	rubber.metallic_specular = 0.28
+
+	# 1) 马蹄形拱门主体：左腿向上绕过半圆拱顶再落到右腿。
+	var arch: Array[Vector2] = []
+	arch.append(Vector2( - REST_SPIDER_LEG_X, REST_SPIDER_LEG_Y))
+	arch.append(Vector2( - REST_SPIDER_LEG_X + 0.0018, 0.0330))
+	for i in range(37):
+		var ang: = PI - PI * float(i) / 36.0
+		arch.append(Vector2(cos(ang) * REST_SPIDER_ARCH_R, REST_SPIDER_ARCH_CY + sin(ang) * REST_SPIDER_ARCH_R))
+	arch.append(Vector2(REST_SPIDER_LEG_X - 0.0018, 0.0330))
+	arch.append(Vector2(REST_SPIDER_LEG_X, REST_SPIDER_LEG_Y))
+	_rest_center_strip(spider, arch, [REST_SPIDER_BAND_HALF], REST_SPIDER_THICK, brass)
+
+	# 2) 皇冠顶带：三处下凹托杆槽，四个圆峰，两端收窄成圆润的羊角。
+	var crown: Array[Vector2] = []
+	var crown_w: Array = []
+	for i in range(73):
+		var x: = - REST_SPIDER_CROWN_SPAN + 2.0 * REST_SPIDER_CROWN_SPAN * float(i) / 72.0
+		crown.append(Vector2(x, _spider_crown_y(x)))
+		var taper: = 1.0 - 0.16 * smoothstep(REST_SPIDER_CROWN_SPAN - 0.012, REST_SPIDER_CROWN_SPAN, absf(x))
+		crown_w.append(REST_SPIDER_CROWN_HALF * taper)
+	_rest_center_strip(spider, crown, crown_w, REST_SPIDER_CROWN_THICK, brass)
+	for sx in [-1.0, 1.0]:
+		# 外角只是略微收圆的小圆角，不是装饰圆球；半径略小于顶带半宽，埋进顶带里自然过渡。
+		var hx: = float(sx) * (REST_SPIDER_CROWN_SPAN - 0.0008)
+		var hr: = REST_SPIDER_CROWN_HALF * 0.66
+		var horn: = _rest_sphere(spider, Vector3(hx, _spider_crown_y(hx) - 0.0005, 0.0), hr, brass, 1.0, 18)
+		horn.scale = Vector3(1.12, 1.12, REST_SPIDER_CROWN_THICK / (hr * 2.06))
+
+	# 3) 左右肩部连接条：把皇冠两端和拱门外肩连起来，自然围出左右两个三角形镂空孔。
+	for sx in [-1.0, 1.0]:
+		var shoulder: Array[Vector2] = []
+		for i in range(17):
+			shoulder.append(_rest_bezier2d(
+				Vector2(float(sx) * 0.0390, 0.1000), Vector2(float(sx) * 0.0458, 0.0960),
+				Vector2(float(sx) * 0.0464, 0.0810), Vector2(float(sx) * 0.0420, 0.0680), float(i) / 16.0))
+		_rest_center_strip(spider, shoulder, [0.0040], REST_SPIDER_CROWN_THICK - 0.0002, brass)
+
+	# 4) 拱内中央的小圆凸座（实拍中挂杆中心那颗半圆黄铜凸起）。
+	var boss: = _rest_sphere(spider, Vector3(0.0, 0.0768, - 0.0006), 0.0068, brass, 1.0, 24)
+	boss.scale = Vector3(1.0, 1.0, 0.46)
+
+	# 5) 两条腿底部的黄铜箍与黑色橡胶脚套。
+	for sx in [-1.0, 1.0]:
+		var fx: = float(sx) * REST_SPIDER_LEG_X
+		_rest_rod(spider, Vector3(fx, 0.0325, 0.0), Vector3(fx, 0.0160, 0.0), 0.0064, 0.0059, brass_edge, 24)
+		_rest_rod(spider, Vector3(fx, 0.0180, 0.0), Vector3(fx, 0.0058, 0.0), 0.0060, 0.0063, rubber, 24)
+		_rest_sphere(spider, Vector3(fx, 0.0058, 0.0), 0.0063, rubber, 1.0, 24)
+
+	# 6) 后侧黄铜套筒与 1.5 米浅色腊木长杆。
+	# 蜘蛛架本身靠两条腿竖直站在台布上，不会跟着球杆俯仰；长杆用一个独立的枢轴
+	# 从后侧套筒斜向下伸到球员手边（杆尾接近台面），这样球杆才是真正压在皇冠顶槽里。
+	var hub_y: = 0.0785
+	var pole_pivot: = Node3D.new()
+	pole_pivot.name = "SpiderPole"
+	pole_pivot.position = Vector3(0.0, hub_y, 0.0)
+	pole_pivot.rotation.x = REST_SPIDER_POLE_DOWN
+	spider.add_child(pole_pivot)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0020), Vector3(0.0, 0.0, 0.0170), 0.0094, 0.0090, brass, 32)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0155), Vector3(0.0, 0.0, 0.0380), 0.0092, 0.0086, brass, 32)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0140), Vector3(0.0, 0.0, 0.0175), 0.0099, 0.0099, brass_edge, 32)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0345), Vector3(0.0, 0.0, 0.0385), 0.0093, 0.0091, brass_edge, 32)
+	var pole_start: = 0.0340
+	var pole_end: = pole_start + REST_STICK_LEN
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0087, 0.0131, _rest_wood_mat(), 36)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_end - 0.014), Vector3(0.0, 0.0, pole_end + 0.008), 0.0132, 0.0135, rubber, 28)
+	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, pole_end + 0.008), 0.0135, rubber, 1.0, 24)
+
+func _cross_rest_pitch_for(reach: float) -> float:
+	# 求 X 架杆的小俯角：让 X 的上下 V 中心槽在离白球水平距离 reach 处刚好托住球杆。
+	var lo: = 0.02
+	var hi: = 0.24
+	for i in 26:
+		var mid: = (lo + hi) * 0.5
+		var support: = REST_TIP_RADIUS + REST_ARM_HALF * 0.70710678 * cos(mid) + 0.0006 + REST_V_DROP * cos(mid)
+		var gap: = R + reach * tan(mid) - support
+		if gap < 0.0:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * 0.5
+
+func _spider_support_pitch(along: float, y: float, lift: float) -> float:
+	# 求球杆俯角：蜘蛛架竖直站在台布上，让球杆在障碍球位置刚好落进顶部的槽。
+	# 障碍球越靠近白球，球杆就必须架得越陡；远了就接近平杆。
+	if along <= 0.022:
+		return 1.05
+	var lo: = 0.02
+	var hi: = 1.05
+	for i in 32:
+		var mid: = (lo + hi) * 0.5
+		var gap: = R + lift + y * cos(mid) + along * tan(mid) - (REST_SPIDER_ANCHOR_Y + REST_SPIDER_GROOVE_Y)
+		if gap < 0.0:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * 0.5
+
+func _place_spider_rest(balls: Array[Table.Ball], frame: Basis, axis: Basis, origin: Vector3, blocker: Table.Ball) -> void :
+	if not spider: _make_spider_rest()
+	var anchor: Vector3
+	if blocker != null:
+		# 拱门正对障碍球：两条腿分列障碍球左右两侧，把球让进马蹄形拱洞里。
+		anchor = Vector3(blocker.location.x, REST_SPIDER_ANCHOR_Y, blocker.location.y)
+		anchor.x = clampf(anchor.x, - Table.HALF_LENGTH + 0.085, Table.HALF_LENGTH - 0.085)
+		anchor.z = clampf(anchor.z, - Table.HALF_WIDTH + 0.060, Table.HALF_WIDTH - 0.060)
+	else:
+		var s: = maxf(axis.z.y, 0.12)
+		var d: = clampf((REST_SPIDER_ANCHOR_Y + REST_SPIDER_GROOVE_Y - origin.y) / s, 0.07, 0.22)
+		var at: = origin + axis.z * d
+		anchor = Vector3(at.x, REST_SPIDER_ANCHOR_Y, at.z)
+	spider.transform = Transform3D(frame, anchor)
+	spider.show()
 
 func show_moving_path(path: PackedVector2Array) -> void :
 	marker.hide()
