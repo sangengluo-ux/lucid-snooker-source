@@ -638,7 +638,8 @@ func finish_shot(table: Table, duel: bool = false, interactive: bool = false) ->
 		if phase != Phase.CLEARANCE:
 			phase = Phase.RED if reds_left > 0 else Phase.COLOUR
 		if interactive:
-			foul_choice = true
+			# 单人练习/无对手模式没有“接手或让对手重打”的选择环节；
+			# 白球落袋时必须直接留给 UI 进入 D 区摆球，不能停在犯规选择状态。
 			if table.balls[0].sunk:
 				return "白球落袋，罚 %d 分，下一杆从 D 区摆球。" % highest
 			return "犯规，罚 %d 分。下一杆打%s。" % [highest, target_label()]

@@ -145,8 +145,11 @@ void fragment(){
 		if(abs(pos.z)>.94 && sign(pos.z)*fn.z>.5 && max(abs(lettering.x-.5),abs(lettering.y-.5))<.5){
 			float fill=texture(inscription,lettering).r;
 			float relief=texture(inscription,lettering+vec2(.0015,.018)).r-texture(inscription,lettering-vec2(.0015,.018)).r;
-			c=mix(c,vec3(.98,.73,.32),fill)+vec3(.19,.15,.1)*relief;
-			EMISSION=mix(EMISSION,vec3(.53,.386,.156),fill);
+			// 铭文做成哑光铜金色并压在泛光阈值以下：原来的近白高光叠加在近处会被 ACES/glow 放大成发白闪烁的亮斑，遮住出杆视线。
+			c=mix(c,vec3(.72,.55,.27),fill)+vec3(.060,.045,.020)*relief;
+			EMISSION=mix(EMISSION,vec3(.17,.120,.050),fill);
+			rough=mix(rough,.58,fill);
+			spec=mix(spec,.14,fill);
 		}
 	}else if(kind==4){
 		// Triplanar grain follows the rolled crown and the vertical skirt without stretching.
