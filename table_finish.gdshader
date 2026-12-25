@@ -44,24 +44,24 @@ void fragment(){
 		}
 		// 台呢：更深的森林绿底 + 可读的短绒方向纹理 + 贴图法线，
 		// 在不改动任何灯光能量的前提下接近 PCOL 的台呢质感。
-		float nap_visible=detail(uv*vec2(360.,560.))*.065+detail(uv*vec2(760.,240.))*.04+noise2(uv*vec2(150.,180.))*.05+noise2(uv*vec2(310.,270.))*.04+noise2(uv*vec2(520.,60.))*.022+noise2(uv*vec2(38.,64.))*.016;
+		float nap_visible=detail(uv*vec2(360.,560.))*.085+detail(uv*vec2(760.,240.))*.05+noise2(uv*vec2(150.,180.))*.05+noise2(uv*vec2(310.,270.))*.04+noise2(uv*vec2(520.,60.))*.022+noise2(uv*vec2(38.,64.))*.016;
 		nap+=nap_visible;
-		c=vec3(.008,.135,.034)*(1.+nap*1.12);
+		// 转播灯光下的台呢：偏祖母绿的深色底，近灯区更亮、远库边自然压暗，避免整块荧光绿。
+		c=vec3(.085,.168,.115)*(1.+nap*1.34);
 		vec2 felt_uv=q*2.7;
 		if(kind==1){
-			// 台呢以库边绿布为基准使用同一底色与绿色补光，只保留柔和绒面纹理明暗。
-			c*=.97+.03*smoothstep(-.004,.048,edge);
 			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
-			c*=.985+.035*light_pool;
-			c*=1.+.018*detail(q*vec2(6.,68.));
-			c*=.98+.02*smoothstep(.043,.092,d);
+			c*=.935+.105*light_pool;
+			c*=.965+.035*smoothstep(-.004,.048,edge);
+			c*=1.+.024*detail(q*vec2(6.,68.));
+			c*=.955+.045*smoothstep(.043,.092,d);
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
 			float felt_luma=dot(felt_tex,vec3(.299,.587,.114));
-			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.10);
-			c*=.99+.35*smoothstep(.08,.36,felt_luma);
+			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.18);
+			c*=.99+.46*smoothstep(.08,.36,felt_luma);
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
-			c*=mix(1.,felt_ao_value,.06);
-			EMISSION=c*(.10+.04*light_pool)*vec3(.78,1.,.78);
+			c*=mix(1.,felt_ao_value,.12);
+			EMISSION=c*(.138+.102*light_pool)*vec3(.96,1.,.96);
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
 			vec2 mark=vec2(-sign(pos.x)*pos.z/.112,(abs(pos.x)-1.812)/(.112*422./1320.))+.5;
@@ -75,17 +75,18 @@ void fragment(){
 			}
 			// 库边内侧只补少量绿色反弹光，保留受光渐变；贴台面处留一条窄接触暗带，避免大块死黑。
 			float contact_band=smoothstep(0.0, rail_top*0.14, pos.y);
-			c*=mix(0.46, 1.0, contact_band);
-			EMISSION=c*(0.16+0.16*smoothstep(0.0, rail_top, pos.y))*vec3(.78,1.,.78);
+			c*=mix(0.42, 1.0, contact_band);
+			c*=.92+.08*smoothstep(0.0, rail_top, pos.y);
+			EMISSION=c*(0.12+0.10*smoothstep(0.0, rail_top, pos.y))*vec3(.96,1.,.96);
 		}
 		float grazing=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
-		c+=vec3(.006,.012,.007)*grazing;
+		c+=vec3(.005,.012,.009)*grazing;
 		rough=.94;spec=.062;
 		if(kind==1){
 			float felt_rough_tex=texture(felt_roughness,felt_uv).r;
-			rough=mix(.84,.97,felt_rough_tex);
+			rough=mix(.82,.97,felt_rough_tex);
 			NORMAL_MAP=texture(felt_normal,felt_uv).rgb;
-			NORMAL_MAP_DEPTH=.42;
+			NORMAL_MAP_DEPTH=.64;
 		}
 	}else if(kind==2){
 		vec3 fn=normalize(face);
@@ -195,17 +196,17 @@ void fragment(){
 		float broad=pow(max(0.,1.-abs(ray.y-.39)),6.);
 		float strip=pow(max(0.,1.-abs(ray.y-.63)),36.);
 		float rim=pow(1.-abs(dot(normalize(NORMAL),VIEW)),3.);
-		vec3 gold=vec3(.85,.589,.277);
+		vec3 gold=vec3(.73,.51,.25);
 		c=gold;
-		rough=.28;
-		spec=.51;
-		METALLIC=.65;
+		rough=.33;
+		spec=.46;
+		METALLIC=.58;
 		float window=pow(abs(dot(ray.xz,vec2(.8944,.4472))),6.);
 		float edge_light=pow(abs(dot(ray.xz,vec2(-.600,.800))),26.);
-		float backing=.098;
+		float backing=.072;
 		float pool=kind==3?smoothstep(-.821,-.793,pos.y)*(1.-.53*smoothstep(-.34,-.15,pos.y)):1.;
-		float sheen=.11*smoothstep(-.05,.012,pos.y);
-		EMISSION=pool*(gold*(backing+.33*broad+.17*rim+.27*window+sheen)+vec3(.86,.78,.53)*(.74*strip+.44*edge_light)+vec3(.098,.12,.156)*exp(-abs(ray.y+.23)*9.));
+		float sheen=.083*smoothstep(-.05,.012,pos.y);
+		EMISSION=pool*(gold*(backing+.25*broad+.12*rim+.2*window+sheen)+vec3(.72,.65,.44)*(.56*strip+.32*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
 	}else if(kind==7){
 		c=vec3(.84,.855,.764);
 	}else if(kind==10 || kind==11){

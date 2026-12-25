@@ -196,28 +196,49 @@ func set_tip_chalk(level: float) -> void :
 
 func _light_room() -> void :
 	var world: = WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color("#100b08")
-	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color("#76513a")
-	world.environment.ambient_light_energy = 0.32
-	world.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	world.environment.tonemap_exposure = 1.08
-	world.environment.adjustment_enabled = true
-	world.environment.adjustment_brightness = 1.0
-	world.environment.adjustment_contrast = 1.07
-	world.environment.adjustment_saturation = 0.98
-	world.environment.glow_enabled = true
-	world.environment.glow_intensity = 0.14
-	world.environment.glow_strength = 0.72
-	world.environment.glow_bloom = 0.035
-	world.environment.glow_hdr_threshold = 1.18
-	world.environment.ssr_enabled = true
-	world.environment.ssr_max_steps = 64
-	world.environment.ssr_fade_in = 0.12
-	world.environment.ssr_fade_out = 2.0
-	world.environment.ssr_depth_tolerance = 0.2
+	var env: = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#0c0d12")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#6e7488")
+	env.ambient_light_energy = 0.25
+	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.08
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.02
+	env.glow_enabled = true
+	env.glow_intensity = 0.24
+	env.glow_strength = 0.82
+	env.glow_bloom = 0.055
+	env.glow_hdr_threshold = 1.06
+	env.glow_hdr_scale = 1.2
+	env.ssr_enabled = true
+	env.ssr_max_steps = 64
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.2
+	# 屏幕空间环境光遮蔽：给球、库边、袋口和台座补上电视镜头里必要的接触层次。
+	env.ssao_enabled = true
+	env.ssao_radius = 0.24
+	env.ssao_intensity = 1.65
+	env.ssao_power = 1.45
+	env.ssao_detail = 0.55
+	env.ssao_horizon = 0.06
+	env.ssao_light_affect = 0.08
+	env.ssao_ao_channel_affect = 0.35
+	# 场馆内极淡的冷色薄雾，只为远景观众席/射灯增加空气感，不遮挡球台与瞄准线。
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color("#93a6cf")
+	env.volumetric_fog_emission = Color("#0a0f1e")
+	env.volumetric_fog_anisotropy = 0.28
+	env.volumetric_fog_length = 30.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_ambient_inject = 0.35
+	world.environment = env
 	add_child(world)
 	var key: = DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-65, -32, 0)

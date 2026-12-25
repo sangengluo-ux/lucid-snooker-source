@@ -138,6 +138,9 @@ var ai_stroke: = 0.0
 var cinematic: = true
 var quick_shot: = false
 var camera_mode_button: Button
+var broadcast_button: Button
+var broadcast_view: = true
+var camera_attributes: CameraAttributesPractical
 var shot_view: = false
 var shot_view_blend: = 1.0
 var shot_view_from: = Transform3D.IDENTITY
@@ -344,10 +347,17 @@ func _ready() -> void :
 	add_child(camera)
 	camera.near = 0.025
 	camera.current = true
+	camera_attributes = CameraAttributesPractical.new()
+	camera_attributes.dof_blur_far_enabled = true
+	camera_attributes.dof_blur_far_distance = 7.4
+	camera_attributes.dof_blur_far_transition = 5.2
+	camera_attributes.dof_blur_amount = 0.05
+	camera.attributes = camera_attributes
 	get_viewport().size_changed.connect(_update_camera)
 	get_window().focus_exited.connect(_focus_lost)
 	_build_hud()
 	_load_cue_path_setting()
+	_load_broadcast_setting()
 	chalk_rig = ChalkScene.new()
 	add_child(chalk_rig)
 	chalk_rig.finished.connect(_chalk_done)
@@ -1134,22 +1144,40 @@ func _update_camera() -> void :
 			camera.global_transform = camera.global_transform.interpolate_with(follow, smoothstep(0.0, 1.0, return_to_cue))
 		camera.set_cull_mask_value(2, false)
 		return
-	var overview_eye: = Vector3(-3.62, 2.72 + orbit_pitch, 2.86).rotated(Vector3.UP, observation_yaw)
-	overview_eye *= observation_distance * maxf(1.0, 1.46 / maxf(aspect, 0.01))
-	overview_eye.y = maxf(0.33 - 0.25 * 0.95, overview_eye.y)
-	overview_eye += orbit_target
-	var overview_target: = orbit_target
+	var overview_eye: Vector3
+	var overview_target: Vector3 = orbit_target
+	var overview_fov: float = 50.0
+	if broadcast_view:
+		# 电视转播主机位：退到球台端线后方、贴近看台高度，用长焦压缩纵深，
+		# 让近端库边、整张球台和远处观众席进入同一画面，同时保留原有的旋转/缩放自由视角。
+		var focus: = Vector3(0.12, 0.02, 0.0).rotated(Vector3.UP, observation_yaw)
+		overview_target = focus + orbit_target
+		var offset: = Vector3(-5.17, 1.28 + orbit_pitch * 0.92, 0.30).rotated(Vector3.UP, observation_yaw)
+		overview_eye = overview_target + offset * observation_distance
+		overview_eye.y = maxf(overview_eye.y, 0.28)
+		overview_fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(30.5 * 0.5)) * maxf(1.0, 1.6 / maxf(aspect, 0.01))))
+	else:
+		overview_eye = Vector3(-3.62, 2.72 + orbit_pitch, 2.86).rotated(Vector3.UP, observation_yaw)
+		overview_eye *= observation_distance * maxf(1.0, 1.46 / maxf(aspect, 0.01))
+		overview_eye.y = maxf(0.33 - 0.25 * 0.95, overview_eye.y)
+		overview_eye += orbit_target
 	var overview: = Transform3D(Basis.IDENTITY, overview_eye).looking_at(overview_target)
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
-	var eye: = cue - forward * 0.69 + Vector3.UP * (0.33 + fine_pitch * 0.95)
+	var stance_back: = 0.90 if broadcast_view else 0.69
+	var stance_height: = 0.44 if broadcast_view else 0.33
+	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
 	if camera_cue_slope > 0.0:
 		eye.y += raised
 	var focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
-	camera.fov = lerpf(50.0, 57.0, blend)
+	var stance_fov: = 45.0 if broadcast_view else 57.0
+	camera.fov = lerpf(overview_fov, stance_fov, blend)
+	if camera_attributes:
+		camera_attributes.dof_blur_far_distance = lerpf(7.4, 4.85, blend)
+		camera_attributes.dof_blur_amount = 0.05
 	var desired: = overview.interpolate_with(stance, blend)
 	if stance_camera_blend < 1.0:
 		camera.fov = lerpf(stance_fov_from, camera.fov, smoothstep(0.0, 1.0, stance_camera_blend))
@@ -2659,6 +2687,7 @@ func _build_settings_panel(screen: Control) -> void :
 	music_button = _settings_button(grid, "音乐 开", _toggle_music)
 	aim_guide_button = _settings_button(grid, _aim_guide_button_text(), _toggle_aim_guide)
 	cue_path_button = _settings_button(grid, _cue_path_button_text(), _toggle_cue_path)
+	broadcast_button = _settings_button(grid, _broadcast_button_text(), _toggle_broadcast)
 	_settings_button(grid, "键位说明", _open_rules_from_settings)
 	_settings_button(grid, "返回主菜单", func() -> void : _run_settings_action(_open_menu))
 
@@ -2777,6 +2806,20 @@ func _load_cue_path_setting() -> void :
 			table_view.hide_prediction()
 		if not show_aim_guide:
 			table_view.hide_aim_guides()
+
+func _broadcast_button_text() -> String:
+	return "转播画面 开" if broadcast_view else "转播画面 关"
+
+func _load_broadcast_setting() -> void :
+	broadcast_view = bool(library.data.get_value("view", "broadcast", true))
+	if broadcast_button:
+		broadcast_button.text = _broadcast_button_text()
+
+func _toggle_broadcast() -> void :
+	broadcast_view = not broadcast_view
+	broadcast_button.text = _broadcast_button_text()
+	library.store_value("view", "broadcast", broadcast_view)
+	_update_camera()
 
 func _use_layout(title: String, points: Array[Vector2], values: Array[int]) -> void :
 	custom_points.assign(points)

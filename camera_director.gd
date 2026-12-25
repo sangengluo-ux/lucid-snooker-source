@@ -92,6 +92,8 @@ func configure(owner_game, camera: Camera3D) -> void :
 			if box.end.y > 0.08:
 				boxes.append(box)
 	camera.make_current()
+	broadcast.attributes = camera.attributes
+	dissolve_camera.attributes = camera.attributes
 	set_process_priority(20)
 
 func JudgeShotType(cue_run: float, object_run: float, cut: float, probability: float, visible_balls: bool, hidden_pocket: bool) -> Shot:
