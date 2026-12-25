@@ -1,25 +1,19 @@
-LUCID cue, ball and pocket samples edited from the four user-provided Captures recordings. Original source rights remain with their owners.
-Legacy sample credits follow.
-Recorded audio credits
+LUCID Snooker — Audio Credits
 
-Billiard balls single hit-dry.wav — juskiddink, 2010
-https://freesound.org/s/108615/
-Used for ball-to-ball impact.
+Table impacts, rail/pocket sounds (v5.1.9, all CC0 1.0 public domain):
+- snooker.wav — huubjeroen (Freesound 218168), https://freesound.org/people/huubjeroen/sounds/218168/ — 11 ball-to-ball clips ball_0..10.wav
+- Potting snooker balls.mp3 — Caitlin_100 (Freesound 365525), https://freesound.org/people/Caitlin_100/sounds/365525/ — cue_0.wav, cue_1.wav
+- pool-ball-strike.wav — mccarthy@bedmas.com (Freesound 42365), https://freesound.org/people/mccarthy%40bedmas.com/sounds/42365/ — cue_2.wav
+- pool-ball-bounce-off-rail.wav — mccarthy@bedmas.com (Freesound 42364), https://freesound.org/people/mccarthy%40bedmas.com/sounds/42364/ — rail_0..3.wav, corner_0..3.wav, side_0..3.wav
+- B_1 pool ball falling.wav — Yarmonics (Freesound 441857), https://freesound.org/people/Yarmonics/sounds/441857/ — pocket_0.wav
+- Pool Ball Sinking — ChloePieterse (Freesound 763601), https://freesound.org/people/ChloePieterse/sounds/763601/ — pocket_1.wav, pocket_2.wav
 
-SPRTIndor-BILLIARDS_Billiard Ball Cue Hit 01_KVV AUDIO_FREE — KVV Audio, 2026
-https://freesound.org/people/KVV_Audio/sounds/851086/
-Used for cue contact.
+Referee calls: Microsoft Edge en-GB-OliverNeural (synthetic male voice), cropped and normalised.
+Crowd applause and music: original project assets, unchanged.
 
-SPRTIndor-BILLIARDS_Dropping Ball In Full Pocket 01_KVV AUDIO_FREE — KVV Audio, 2026
-https://freesound.org/people/KVV_Audio/sounds/851089/
-Used for pocket contact.
-
-All three recordings are licensed CC BY 4.0:
-https://creativecommons.org/licenses/by/4.0/
-Changes: public preview decoded, excerpted to one isolated transient, converted to mono, level-adjusted and faded.
-Lobby Time — Kevin MacLeod (Incompetech), CC BY 4.0
-https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054
-The game loops the recording and plays it at reduced volume.
-Crowd: Applause i, PD Sounds, public domain. https://commons.wikimedia.org/wiki/File:Applause_i.ogg (trim, envelopes and stereo layering).
-English calls: Piper en_GB-alba-medium, synthetic, EQ and room response. https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium
-Opening: user supplied HENLMix Adversity overcome 01:10-02:14, replaces Lobby Time.
+See AUDIO_CREDITS.md for full details and editing notes.
+Legacy sample credits (no longer used for table impacts):
+- juskiddink (Freesound 108615), KVV Audio (Freesound 851086, 851089), CC BY 4.0
+- Lobby Time — Kevin MacLeod (Incompetech), CC BY 4.0
+- Crowd: Applause i, PD Sounds, public domain
+- English calls: Piper en_GB-alba-medium (synthetic)

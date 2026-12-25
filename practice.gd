@@ -96,6 +96,8 @@ var tip: = Vector2.ZERO
 var aim: = Vector2.RIGHT
 var camera_cue: = Vector2.ZERO
 var camera_cue_slope: = 0.0
+var camera_rest_mix: = 0.0
+var camera_rest_kind: = 0
 var observation_yaw: = 0.0
 var observation_distance: = 1.0
 var observation_distance_target: = 1.0
@@ -355,6 +357,7 @@ func _ready() -> void :
 	camera.attributes = camera_attributes
 	get_viewport().size_changed.connect(_update_camera)
 	get_window().focus_exited.connect(_focus_lost)
+	get_window().focus_entered.connect(_focus_returned)
 	_build_hud()
 	_load_cue_path_setting()
 	_load_broadcast_setting()
@@ -1166,21 +1169,21 @@ func _update_camera() -> void :
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
 	var right: = forward.cross(Vector3.UP).normalized()
-	# 高架杆（后斯诺/举杆）时球杆和架杆木杆都竖在瞄准线正上方：俯角越大，机位越略向左让开，
-	# 让球杆从画面右侧入画，而不是贴着镜头贯穿画面中央把白球到目标球的进球线挡住；
-	# 俯角小时仍保持普通击球的正后机位。高度封顶避免机位钻进上方灯罩。
-	var high_rest: = smoothstep(0.45, 1.05, camera_cue_slope)
+	# 真实架杆逻辑：无论蜘蛛架还是 X 型架杆，木杆都从桥头向后伸向持杆球员，不再伸向目标球横在进球线上。
+	# 球员用架杆时头部本来就在球杆线左侧，因此机位只按架杆出现平滑向左让开 15~24cm，
+	# 视线仍沿正常击球方向看目标球，不做大幅侧移、后拉或特写。球杆仰角大时才略抬高越过蜘蛛架皇冠。
+	var steep: = smoothstep(0.45, 1.05, camera_cue_slope)
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
-	var eye: = cue - forward * stance_back - right * (0.24 * high_rest) + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	var rest_side: = camera_rest_mix * lerpf(0.16, 0.25, steep)
+	var eye: = cue - forward * stance_back - right * rest_side + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
 	if camera_cue_slope > 0.0:
 		eye.y += raised
-	# 高度封顶 0.84：越过架杆皇冠看清白球全貌，同时不会顶进上方灯罩。
-	eye.y = minf(eye.y, 0.84)
-	var base_focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
-	# 高架杆时把视线放回目标球一侧，不盯着白球脚下，保证进球线完整留在画面里。
-	var focus: = lerpf(base_focus, 0.42, high_rest)
+	# 高度封顶 0.86：越过架杆皇冠看清白球全貌，同时不会顶进上方灯罩。
+	eye.y = minf(eye.y, 0.86)
+	# 普通击球看白球前方 0.77m；举杆时把焦点略放远到目标球一侧，让整条进球线完整留在画面里。
+	var focus: = lerpf(0.77, 0.94, steep)
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
@@ -1678,7 +1681,29 @@ func _cancel_charge() -> void :
 
 func _focus_lost() -> void :
 	_cancel_charge()
+	# 电脑回合或球还在滚动时切出窗口，只取消玩家输入，不能把 AI 的入位镜头/瞄准状态清掉，
+	# 否则恢复窗口后 AI 可能停在半途的机位与状态里。
+	if _computer_turn() or shot_in_progress or director.state != Director.State.DEFAULT:
+		return
 	_set_stance(false)
+
+func _focus_returned() -> void :
+	_sync_pointer()
+	if not _is_ai_turn() or shot_in_progress or _finished() or rules.foul_choice or in_hand:
+		return
+	if menu.visible or settings_open or ending or waiting_offer or pending_offer:
+		return
+	# 窗口最小化期间主循环可能被系统节流，AI 的线程/镜头状态在恢复后可能停在旧阶段。
+	# 回到窗口时只要 AI 还没真正出杆，就干净地重开这一回合的决策与镜头，保证一定有动作。
+	_join_analysis()
+	if director.state != Director.State.DEFAULT or director.previewing:
+		director.cancel()
+	ai_stage = 0
+	ai_elapsed = 0.0
+	shot_wait = 0.0
+	ai_stroke = 0.0
+	stance_camera_blend = 0.0
+	status_label.text = "%s 正在重新思考这一杆…" % rules.opponent_name
 
 
 
@@ -1840,6 +1865,16 @@ func _process(delta: float) -> void :
 	_update_preview(delta)
 	_draw_aim()
 	# 举架时相机不要瞬间抬升或复位；对抬杆仰角做平滑跟随，消除架杆出现/消失时的画面抖动。
+	var current_rest: = table_view.rest_kind()
+	if current_rest != camera_rest_kind:
+		camera_rest_kind = current_rest
+	var rest_target: = 1.0 if camera_rest_kind == 2 else (0.82 if camera_rest_kind == 1 else 0.0)
+	if not is_equal_approx(camera_rest_mix, rest_target):
+		camera_rest_mix = lerpf(camera_rest_mix, rest_target, 1.0 - exp( - delta * 6.5))
+		if absf(camera_rest_mix - rest_target) < 0.002:
+			camera_rest_mix = rest_target
+		_update_camera()
+	# 架杆（X 型/蜘蛛架）出现或收起时，机位只做小幅平滑侧让，不切换特写或大幅后拉。
 	if not is_equal_approx(camera_cue_slope, table_view.cue_slope):
 		camera_cue_slope = lerpf(camera_cue_slope, table_view.cue_slope, 1.0 - exp( - delta * 8.0))
 		if absf(camera_cue_slope - table_view.cue_slope) < 0.0005:

@@ -255,49 +255,21 @@ const PORTAL_V: = [1.0, 0.741, 0.345, 0.0]
 const HEIGHTS: = [0.0, 0.038, 2.04, RUN]
 const PORTAL_DEPTH: = [0.0, 1.37, 1.37, RUN]
 var _aud_mats: Array[ShaderMaterial] = []
-var _aud_players: Array[VideoStreamPlayer] = []
 var _aud_excite: = 0.0
+const AUD_ROWS: = 9
+const AUD_ROW_H: = [43.0, 44.0, 52.0, 53.0, 57.0, 60.0, 66.0, 69.0, 82.0]
+const AUD_ROW_W: = 1360.0
 
-func _make_crowd_view(path: String, fallback: String) -> Texture2D:
-	# 在 SubViewport 里播放真实比赛转播观众视频，把实时画面作为看台纹理。
-	if DisplayServer.get_name() == "headless":
-		return load(VENUE + fallback) as Texture2D
-	var stream: = load(path) as VideoStream
-	if stream == null:
-		push_error("Missing crowd stream: " + path)
-		return load(VENUE + fallback) as Texture2D
-	var vp: = SubViewport.new()
-	vp.name = "CrowdViewport"
-	vp.size = Vector2i(1280, 720)
-	vp.disable_3d = true
-	vp.transparent_bg = false
-	vp.gui_disable_input = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(vp)
-	var player: = VideoStreamPlayer.new()
-	player.name = "CrowdStream"
-	player.stream = stream
-	player.expand = true
-	player.loop = true
-	player.autoplay = true
-	player.volume_db = -80.0
-	player.speed_scale = 0.90
-	player.position = Vector2.ZERO
-	player.size = Vector2(1280.0, 720.0)
-	vp.add_child(player)
-	player.play()
-	_aud_players.append(player)
-	return vp.get_texture()
-
-func _make_crowd_mat(tex: Texture2D, roof: Texture2D, x0: float, x1: float, mirror: bool, dim: float) -> ShaderMaterial:
+func _make_crowd_mat(tex: Texture2D, mirror: bool, seed: float, dim: float) -> ShaderMaterial:
 	var mat: = ShaderMaterial.new()
-	mat.shader = preload("res://audience_video.gdshader")
+	mat.shader = preload("res://audience_live.gdshader")
 	mat.set_shader_parameter("aud_tex", tex)
-	mat.set_shader_parameter("roof_tex", roof)
-	mat.set_shader_parameter("uv_rect", Vector2(x0, x1))
-	mat.set_shader_parameter("mirror_x", mirror)
+	mat.set_shader_parameter("row_count", AUD_ROWS)
+	mat.set_shader_parameter("mirror_x", 1.0 if mirror else 0.0)
+	mat.set_shader_parameter("seed", seed)
 	mat.set_shader_parameter("dim", dim)
 	mat.set_shader_parameter("excite", 0.0)
+	mat.set_shader_parameter("look", 0.0)
 	_aud_mats.append(mat)
 	return mat
 
@@ -305,30 +277,22 @@ func set_crowd_excite(value: float) -> void :
 	_aud_excite = clampf(value, 0.0, 1.6)
 	for mat in _aud_mats:
 		mat.set_shader_parameter("excite", _aud_excite)
-	var speed: = 0.90 + 0.40 * minf(_aud_excite, 1.0)
-	for player in _aud_players:
-		if is_instance_valid(player):
-			player.speed_scale = speed
+
+func set_crowd_look(value: float) -> void :
+	for mat in _aud_mats:
+		mat.set_shader_parameter("look", clampf(value, -1.0, 1.0))
 
 func _build_audience() -> void :
-	# 八面看台：用正规比赛转播实拍观众视频（Theora 循环）铺在斜面上，
-	# 观众有真实的鼓掌、转头、起伏，不再是照片贴图或卡通 3D 小人。
+	# 八面看台：6 面为 9 排真实克鲁斯堡现场观众，分别贴在 9 级真实阶梯上，
+	# 每个人独立呼吸、转头看球、鼓掌；入口两面保留蓝色通道。不再是整面视频墙或静态海报。
 	_aud_mats.clear()
-	_aud_players.clear()
-	var crowd: = _make_crowd_view("res://media/audience/crowd_arena.ogv", "10-short.jpg")
-	var roof: = load(VENUE + "11-long.jpg") as Texture2D
-	var bank: = _print("10-short.jpg", Color.WHITE)
+	var audience: = load("res://media/audience/audience_rows.png") as Texture2D
+	if audience == null:
+		push_error("Missing audience row atlas")
+		return
+	var backing: = _material("#0d0a13", 0.97)
+	var fascia: = _material("#070910", 0.88)
 	var tunnel: = _print("12-tunnel.jpg", Color.WHITE)
-	var finishes: Array = [
-		_make_crowd_mat(crowd, roof, 0.02, 0.98, false, 0.46),
-		tunnel,
-		_make_crowd_mat(crowd, roof, 0.04, 0.98, false, 0.46),
-		bank,
-		_make_crowd_mat(crowd, roof, 0.02, 0.98, true, 0.46),
-		bank,
-		_make_crowd_mat(crowd, roof, 0.04, 0.98, true, 0.46),
-		tunnel,
-	]
 	var inner: = _ring(0.0)
 	var outer: = _ring(RUN)
 	var columns: = 48
@@ -348,7 +312,7 @@ func _build_audience() -> void :
 				var depth: = lerpf(PORTAL_DEPTH[section], PORTAL_DEPTH[section + 1], fraction)
 				var outline: = _ring(depth)
 				var a: = outline[i] if i in [0, 1, 2, 7] else left
-				var b: = outline[j] if j in [0, 1, 2, 7] else right
+				var b: = outline[j] if i in [0, 1, 2, 7] else right
 				a.y = FLOOR_Y + h
 				b.y = FLOOR_Y + h
 				var v: = lerpf(PORTAL_V[section], PORTAL_V[section + 1], fraction)
@@ -369,7 +333,46 @@ func _build_audience() -> void :
 						for idx in [k - 1, k, prev, k - 1, prev, prev - 1]:
 							surface.add_index(idx)
 				row += 1
-		_panel("Stand%d" % i, surface.commit(), finishes[i])
+		_panel("Stand%d" % i, surface.commit(), tunnel if entrance else backing)
+		if entrance:
+			continue
+		var mirror: = i in [0, 3, 4, 6]
+		var mat: = _make_crowd_mat(audience, mirror, float(i) * 1.73 + 0.37, 0.94)
+		var rows: = SurfaceTool.new()
+		rows.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in AUD_ROWS:
+			# k=0 最远一排（看台外沿高处），k=8 最近一排（靠球台）。
+			var t: = 1.0 - (float(k) + 0.5) / float(AUD_ROWS)
+			var left: = inner[i].lerp(outer[i], t)
+			var right: = inner[j].lerp(outer[j], t)
+			var base_y: = FLOOR_Y + RUN * t + 0.012
+			var width: = Vector2(right.x - left.x, right.z - left.z).length()
+			var height: = minf(width * (AUD_ROW_H[k] / AUD_ROW_W) * 1.55, 0.86)
+			var l0: = Vector3(left.x, base_y, left.z)
+			var r0: = Vector3(right.x, base_y, right.z)
+			var l1: = Vector3(left.x, base_y + height, left.z)
+			var r1: = Vector3(right.x, base_y + height, right.z)
+			var row_uv: = (float(k) + 0.5) / float(AUD_ROWS)
+			for p in [[l0, Vector2(0, 0)], [r0, Vector2(1, 0)], [r1, Vector2(1, 1)], [l0, Vector2(0, 0)], [r1, Vector2(1, 1)], [l1, Vector2(0, 1)]]:
+				rows.set_uv(p[1])
+				rows.set_uv2(Vector2(row_uv, 0.0))
+				rows.add_vertex(p[0])
+		_panel("Audience%d" % i, rows.commit(), mat)
+		# 最前排下方的深色围挡/扶手，遮住看台与地面接缝并形成前后景层次。
+		var fa: = inner[i]
+		var fb: = inner[j]
+		fa.y = FLOOR_Y - 0.02
+		fb.y = FLOOR_Y - 0.02
+		var ft: = 0.24
+		var edge: = SurfaceTool.new()
+		edge.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var p_a: = Vector3(fa.x, fa.y, fa.z)
+		var p_b: = Vector3(fb.x, fb.y, fb.z)
+		var p_c: = Vector3(fb.x, fb.y + ft, fb.z)
+		var p_d: = Vector3(fa.x, fa.y + ft, fa.z)
+		for q in [p_a, p_b, p_c, p_a, p_c, p_d]:
+			edge.add_vertex(q)
+		_panel("Balcony%d" % i, edge.commit(), fascia)
 
 func _add_multimesh(parent: Node3D, label: String, mesh: ArrayMesh, transforms: Array[Transform3D], colors: Array[Color], mat: Material) -> void :
 	if transforms.is_empty():

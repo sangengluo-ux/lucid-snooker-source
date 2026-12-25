@@ -70,7 +70,7 @@ func _ready():
 		var limiter = AudioEffectHardLimiter.new()
 		limiter.ceiling_db = -4.0
 		AudioServer.add_bus_effect(bus, limiter)
-	ball_clips = _load_clips("ball", 5)
+	ball_clips = _load_clips("ball", 11)
 	# rail_0/1 are soft, rail_2/3 are firm; keep the velocity banks explicit.
 	rail_soft = _load_clips("rail", 2)
 	rail_firm = [load("res://media/impact/rail_2.wav") as AudioStreamWAV, load("res://media/impact/rail_3.wav") as AudioStreamWAV]
@@ -137,6 +137,16 @@ func _free_voice(priority: bool) -> AudioStreamPlayer3D:
 func _pick_clip(bank: Array) -> AudioStreamWAV:
 	return bank[randi() % bank.size()] as AudioStreamWAV
 
+var last_ball_clip: int = -1
+
+func _pick_ball_clip() -> AudioStreamWAV:
+	if ball_clips.is_empty(): return null
+	var index: int = randi() % ball_clips.size()
+	if ball_clips.size() > 1 and index == last_ball_clip:
+		index = (index + randi_range(1, ball_clips.size() - 1)) % ball_clips.size()
+	last_ball_clip = index
+	return ball_clips[index] as AudioStreamWAV
+
 
 func play_impact(kind: int, at: Vector2, speed: float):
 	if kind < 0 or kind > POCKET_DROP: return
@@ -149,8 +159,8 @@ func play_impact(kind: int, at: Vector2, speed: float):
 		if drop_voice == null: return
 		drop_voice.position = Vector3(at.x, 0.03, at.y)
 		drop_voice.stream = _pick_clip(pocket_clips)
-		drop_voice.volume_db = lerpf(-15.0, -4.5, smoothstep(0.06, 2.4, speed))
-		drop_voice.pitch_scale = randf_range(0.965, 1.03)
+		drop_voice.volume_db = lerpf(-12.0, -3.5, smoothstep(0.05, 2.2, speed))
+		drop_voice.pitch_scale = randf_range(0.955, 1.025)
 		drop_voice.play()
 		return
 	if kind != 1:
@@ -158,25 +168,25 @@ func play_impact(kind: int, at: Vector2, speed: float):
 		var db: = 0.0
 		var pitch: = 1.0
 		if kind == CUE:
-			# Soft, standard and firm cue strikes, with slight natural pitch variation.
-			var strike: = 0 if speed < 1.1 else (1 if speed < 2.8 else 2)
+			# 真实斯诺克球杆皮头击球：软/中/发力三档，保留木质短促的“笃”声。
+			var speed_t: = clampf(speed / 4.8, 0.0, 1.0)
+			var strike: = 0 if speed_t < 0.35 else (1 if speed_t < 0.72 else 2)
 			clip = cue_clips[strike]
-			db = lerpf(-16.0, -3.5, pow(clampf(speed / 4.8, 0.0, 1.0), 0.64))
-			pitch = randf_range(0.985, 1.015) + 0.018 * clampf(speed / 4.8, 0.0, 1.0)
+			db = lerpf(-15.0, -4.0, pow(speed_t, 0.6))
+			pitch = randf_range(0.975, 1.025) + 0.02 * speed_t
 		elif kind == 0:
-			# Real phenolic snooker-ball clashes from a televised pro match: five natural variants.
-			clip = _pick_clip(ball_clips)
-			db = lerpf(-23.0, -5.0, smoothstep(0.02, 0.85, speed))
-			db += 2.0 * smoothstep(0.85, 3.5, speed)
-			pitch = randf_range(0.965, 1.035) + 0.018 * smoothstep(0.85, 3.5, speed)
+			# 电视台斯诺克比赛实机录下的 11 个不同碰撞瞬间：自然长短、音高与尾音各不相同。
+			clip = _pick_ball_clip()
+			db = lerpf(-21.0, -5.0, pow(clampf(speed / 4.8, 0.0, 1.0), 0.75))
+			pitch = randf_range(0.95, 1.05) + 0.025 * clampf(speed / 4.8, 0.0, 1.0)
 		else:
 			var ring: = speed >= 1.48
 			if absf(at.x) < 0.2:
 				clip = _pick_clip(side_firm if ring else side_soft)
 			else:
 				clip = _pick_clip(corner_firm if ring else corner_soft)
-			db = lerpf(-8.0, -2.0, smoothstep(1.48, 3.4, speed)) if ring else lerpf(-19.0, -11.0, smoothstep(0.0, 1.48, speed))
-			pitch = randf_range(0.975, 1.025) + (0.012 if ring else 0.0)
+			db = lerpf(-15.0, -6.5, smoothstep(1.48, 3.4, speed)) if ring else lerpf(-22.0, -13.0, smoothstep(0.0, 1.48, speed))
+			pitch = randf_range(0.97, 1.03) + (0.012 if ring else 0.0)
 		var voice: = _free_voice(kind == CUE or kind == 2)
 		if voice == null: return
 		voice.position = Vector3(at.x, 0.03, at.y)
@@ -190,7 +200,7 @@ func play_impact(kind: int, at: Vector2, speed: float):
 	if p == null: return
 	p.position = Vector3(at.x, 0.03, at.y)
 	p.stream = _pick_clip(rail_firm if t >= 0.5 else rail_soft)
-	p.volume_db = linear_to_db(gain) - 14.0
+	p.volume_db = linear_to_db(gain) - 8.5
 	p.pitch_scale = randf_range(0.955, 1.045)
 	p.play()
 

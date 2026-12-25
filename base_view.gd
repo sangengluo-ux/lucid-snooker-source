@@ -577,19 +577,20 @@ func _make_cross_rest() -> void :
 	hub.scale = Vector3(1.0, 1.0, 0.74)
 
 	# 3) 桥头后侧的黄铜套筒：细铜接口，对应 16~19 mm 的腊木架杆。
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0025), Vector3(0.0, 0.0, 0.0190), 0.0088, 0.0087, brass, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0180), Vector3(0.0, 0.0, REST_SOCKET_LEN), 0.0089, 0.0080, brass, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, 0.0160), Vector3(0.0, 0.0, 0.0186), 0.0092, 0.0092, brass_edge, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, REST_SOCKET_LEN - 0.0042), Vector3(0.0, 0.0, REST_SOCKET_LEN + 0.0004), 0.0085, 0.0085, brass_edge, 28)
+	# 真实架杆：桥头在球杆前方托住球杆，长杆从桥头向后（-z）伸向持杆的球员，不会横在进球线上。
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0025), Vector3(0.0, 0.0, - 0.0190), 0.0088, 0.0087, brass, 28)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0180), Vector3(0.0, 0.0, - REST_SOCKET_LEN), 0.0089, 0.0080, brass, 28)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0160), Vector3(0.0, 0.0, - 0.0186), 0.0092, 0.0092, brass_edge, 28)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - REST_SOCKET_LEN + 0.0042), Vector3(0.0, 0.0, - REST_SOCKET_LEN - 0.0004), 0.0085, 0.0085, brass_edge, 28)
 
 	# 4) 浅色腊木长杆（Ramin Rest Stick）：实拍架杆杆头约 16 mm、杆尾约 19 mm，不再是 30 mm 的粗木棍。
 	var pole_mat: = _rest_wood_mat()
 	var pole_start: = 0.0335
 	var pole_end: = pole_start + REST_STICK_LEN
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0078, 0.0094, pole_mat, 36)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - pole_start), Vector3(0.0, 0.0, - pole_end), 0.0078, 0.0094, pole_mat, 36)
 	# 杆尾的黑色橡胶防撞尾塞。
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, pole_end - 0.012), Vector3(0.0, 0.0, pole_end + 0.007), 0.0096, 0.0098, rubber, 28)
-	_rest_sphere(cross_rest, Vector3(0.0, 0.0, pole_end + 0.007), 0.0098, rubber, 1.0, 24)
+	_rest_rod(cross_rest, Vector3(0.0, 0.0, - pole_end + 0.012), Vector3(0.0, 0.0, - pole_end - 0.007), 0.0096, 0.0098, rubber, 28)
+	_rest_sphere(cross_rest, Vector3(0.0, 0.0, - pole_end - 0.007), 0.0098, rubber, 1.0, 24)
 
 func _rest_wood_mat() -> ShaderMaterial:
 	var mat: = ShaderMaterial.new()
@@ -824,15 +825,16 @@ func _make_spider_rest() -> void :
 	var pole_pivot: = Node3D.new()
 	pole_pivot.name = "SpiderPole"
 	pole_pivot.position = Vector3(0.0, hub_y, 0.0)
-	pole_pivot.rotation.x = REST_SPIDER_POLE_DOWN
+	# 朝球员方向（-z）略微下倾，长杆从蜘蛛头向后伸向持杆手，不再伸向目标球挡住进球线。
+	pole_pivot.rotation.x = - REST_SPIDER_POLE_DOWN
 	spider.add_child(pole_pivot)
 	var pole_start: = 0.0220
 	var pole_end: = pole_start + REST_STICK_LEN
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0080, 0.0094, _rest_wood_mat(), 36)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - pole_start), Vector3(0.0, 0.0, - pole_end), 0.0080, 0.0094, _rest_wood_mat(), 36)
 	# 杆根整圈插入套筒：木杆起点在套筒内部 4 毫米，外露处只留一圈自然的黄铜箍口，没有悬空或断面。
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0248), Vector3(0.0, 0.0, 0.0276), 0.0089, 0.0089, brass_edge, 32)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_end - 0.012), Vector3(0.0, 0.0, pole_end + 0.007), 0.0094, 0.0096, rubber, 28)
-	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, pole_end + 0.007), 0.0096, rubber, 1.0, 24)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - 0.0248), Vector3(0.0, 0.0, - 0.0276), 0.0089, 0.0089, brass_edge, 32)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - pole_end + 0.012), Vector3(0.0, 0.0, - pole_end - 0.007), 0.0094, 0.0096, rubber, 28)
+	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, - pole_end - 0.007), 0.0096, rubber, 1.0, 24)
 
 func _cross_rest_pitch_for(reach: float) -> float:
 	# 求 X 架杆的小俯角：让 X 的上下 V 中心槽在离白球水平距离 reach 处刚好托住球杆。
@@ -863,6 +865,14 @@ func _spider_support_pitch(along: float, y: float, lift: float) -> float:
 		else:
 			hi = mid
 	return (lo + hi) * 0.5
+
+func rest_kind() -> int:
+	# 0 无架杆，1 X 型延长架杆，2 拱门蜘蛛架（后斯诺高架杆）。
+	if spider != null and spider.visible:
+		return 2
+	if cross_rest != null and cross_rest.visible:
+		return 1
+	return 0
 
 func _place_spider_rest(balls: Array[Table.Ball], frame: Basis, axis: Basis, origin: Vector3, blocker: Table.Ball, base: Vector2 = Vector2.ZERO, back: Vector2 = Vector2(0.0, 1.0), blocker_along: float = 0.0, groove_x: float = 0.0) -> void :
 	if not spider: _make_spider_rest()
