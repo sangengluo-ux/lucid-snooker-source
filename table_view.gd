@@ -61,8 +61,9 @@ func _update_crowd(delta: float) -> void :
 	if crowd_excite <= 0.0:
 		return
 	crowd_excite = maxf(0.0, crowd_excite - delta * 0.38)
-	for mat in crowd_mats:
-		mat.set_shader_parameter("excite", crowd_excite)
+	var venue = get_tree().get_first_node_in_group("lucid_venue")
+	if venue and venue.has_method("set_crowd_excite"):
+		venue.set_crowd_excite(crowd_excite)
 
 func show_pot_guide(contact: AimGeometry.Contact, limit: = INF, power: float = 0.6, shot_speed: float = 4.05) -> void :
 	var direction: = contact.object_direction.normalized()
@@ -170,49 +171,9 @@ func _finish_room():
 	_stands()
 
 func _stands():
-	var stands = []
-	var arrays = []
-	for i in 8:
-		var node = find_child("Stand" + str(i), true, false)
-		stands.append(node)
-		arrays.append(node.mesh.surface_get_arrays(0))
-	var seats = load("res://arena_audience.png") if ResourceLoader.exists("res://arena_audience.png") else stands[2].material_override.albedo_texture
-	var corner = stands[3].material_override.albedo_texture
-	var tunnel = stands[1].material_override.albedo_texture
 	crowd_mats.clear()
-	for i in 8:
-		var n = (i + 1) % 8
-		for row in 61:
-			var left = row * 49 + 48
-			var right = row * 49
-			var join = (arrays[i][0][left] + arrays[n][0][right]) * 0.5
-			arrays[i][0][left] = join
-			arrays[n][0][right] = join
-	for i in 8:
-		var a = arrays[i]
-		var second: = PackedVector2Array()
-		for row in 61:
-			var start: = row * 49
-			var width: float = a[0][start].distance_to(a[0][start + 48])
-			for x in 49:
-				var k = start + x
-				a[Mesh.ARRAY_TEX_UV][k] = Vector2(x / 48.0, (a[0][k].y + 0.818) / 4.25)
-				second.append(Vector2(width, 0.0))
-		a[Mesh.ARRAY_TEX_UV2] = second
-		var mesh: = ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		stands[i].mesh = mesh
-		var mat: = ShaderMaterial.new()
-		mat.shader = preload("res://stands.gdshader")
-		mat.set_shader_parameter("section", i)
-		mat.set_shader_parameter("seats", seats)
-		mat.set_shader_parameter("corner", corner)
-		mat.set_shader_parameter("tunnel", tunnel)
-		mat.set_shader_parameter("excite", 0.0)
-		stands[i].material_override = mat
-		crowd_mats.append(mat)
-	if not crowd_ready:
-		crowd_ready = true
+	crowd_ready = true
+	if not is_in_group("lucid_crowd"):
 		add_to_group("lucid_crowd")
 
 
