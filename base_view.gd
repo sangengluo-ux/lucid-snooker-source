@@ -790,33 +790,47 @@ func _make_spider_rest() -> void :
 				Vector2(float(sx) * 0.0524, 0.0840), Vector2(float(sx) * 0.0472, 0.0690), float(i) / 16.0))
 		_rest_center_strip(spider, shoulder, [0.0040], REST_SPIDER_CROWN_THICK - 0.0002, brass)
 
-	# 4) 拱内中央的小圆凸座（实拍中挂杆中心那颗半圆黄铜凸起）。
-	var boss: = _rest_sphere(spider, Vector3(0.0, 0.0768, - 0.0006), 0.0068, brass, 1.0, 24)
-	boss.scale = Vector3(1.0, 1.0, 0.46)
+	# 4) 中央实心连接腹板：把皇冠中央与拱门顶连成整块黄铜板，左右保留三角形减重孔。
+	#    真实蜘蛛架的杆套就铸造在这块实心板后面，而不是悬空贴在拱洞里。
+	var web_center: Array[Vector2] = []
+	var web_width: Array = []
+	for i in range(17):
+		var wy: = lerpf(0.0620, 0.1038, float(i) / 16.0)
+		web_center.append(Vector2(0.0, wy))
+		var w: = 0.0132
+		w += 0.0052 * smoothstep(0.0620, 0.0725, wy)
+		w -= 0.0018 * smoothstep(0.0900, 0.1038, wy)
+		web_width.append(w)
+	_rest_center_strip(spider, web_center, web_width, REST_SPIDER_CROWN_THICK - 0.0002, brass)
 
-	# 5) 两条腿底部的黄铜箍与黑色橡胶脚套。
+	# 5) 铸造在实心腹板上的圆形凸台 + 加粗法兰，杆套从这里向后伸出，和板身完全咬合成一体。
+	var hub_y: = 0.0776
+	var boss: = _rest_sphere(spider, Vector3(0.0, hub_y, 0.0), 0.0124, brass, 1.0, 28)
+	boss.scale = Vector3(1.0, 1.0, 0.62)
+	_rest_rod(spider, Vector3(0.0, hub_y, 0.0040), Vector3(0.0, hub_y, 0.0110), 0.0118, 0.0108, brass_edge, 32)
+	_rest_rod(spider, Vector3(0.0, hub_y, 0.0098), Vector3(0.0, hub_y, 0.0228), 0.0102, 0.0090, brass, 32)
+	_rest_rod(spider, Vector3(0.0, hub_y, 0.0212), Vector3(0.0, hub_y, 0.0252), 0.0093, 0.0091, brass_edge, 32)
+
+	# 6) 两条腿底部的黄铜箍与黑色橡胶脚套。
 	for sx in [-1.0, 1.0]:
 		var fx: = float(sx) * REST_SPIDER_LEG_X
 		_rest_rod(spider, Vector3(fx, 0.0325, 0.0), Vector3(fx, 0.0160, 0.0), 0.0064, 0.0059, brass_edge, 24)
 		_rest_rod(spider, Vector3(fx, 0.0180, 0.0), Vector3(fx, 0.0058, 0.0), 0.0060, 0.0063, rubber, 24)
 		_rest_sphere(spider, Vector3(fx, 0.0058, 0.0), 0.0063, rubber, 1.0, 24)
 
-	# 6) 后侧黄铜套筒与 1.5 米浅色腊木长杆（杆径按职业赛事实拍约 16~18 mm）。
-	# 蜘蛛架本身靠两条腿竖直站在台布上，不会跟着球杆俯仰；长杆用一个独立的枢轴
-	# 从后侧套筒略微下倾伸到球员手边，整根杆始终高于台面上的球，不会从球身里穿过去。
-	var hub_y: = 0.0790
+	# 7) 1.5 米浅色腊木长杆（杆径按职业赛事实拍约 16~18 mm）。
+	# 蜘蛛架本身靠两条腿竖直站在台布上，不会跟着球杆俯仰；长杆从铸造套筒里直接伸出，
+	# 用一个独立的枢轴略微下倾到球员手边，整根杆始终高于台面上的球，不会从球身里穿过去。
 	var pole_pivot: = Node3D.new()
 	pole_pivot.name = "SpiderPole"
 	pole_pivot.position = Vector3(0.0, hub_y, 0.0)
 	pole_pivot.rotation.x = REST_SPIDER_POLE_DOWN
 	spider.add_child(pole_pivot)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0020), Vector3(0.0, 0.0, 0.0165), 0.0086, 0.0082, brass, 32)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0150), Vector3(0.0, 0.0, 0.0360), 0.0084, 0.0078, brass, 32)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0135), Vector3(0.0, 0.0, 0.0165), 0.0090, 0.0090, brass_edge, 32)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0325), Vector3(0.0, 0.0, 0.0362), 0.0085, 0.0083, brass_edge, 32)
-	var pole_start: = 0.0320
+	var pole_start: = 0.0220
 	var pole_end: = pole_start + REST_STICK_LEN
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0078, 0.0092, _rest_wood_mat(), 36)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0080, 0.0094, _rest_wood_mat(), 36)
+	# 杆根整圈插入套筒：木杆起点在套筒内部 4 毫米，外露处只留一圈自然的黄铜箍口，没有悬空或断面。
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0248), Vector3(0.0, 0.0, 0.0276), 0.0089, 0.0089, brass_edge, 32)
 	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_end - 0.012), Vector3(0.0, 0.0, pole_end + 0.007), 0.0094, 0.0096, rubber, 28)
 	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, pole_end + 0.007), 0.0096, rubber, 1.0, 24)
 
