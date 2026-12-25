@@ -1,12 +1,10 @@
 LUCID Snooker — Audio Credits
 
-Table impacts, rail/pocket sounds (v5.1.9, all CC0 1.0 public domain):
-- snooker.wav — huubjeroen (Freesound 218168), https://freesound.org/people/huubjeroen/sounds/218168/ — 11 ball-to-ball clips ball_0..10.wav
-- Potting snooker balls.mp3 — Caitlin_100 (Freesound 365525), https://freesound.org/people/Caitlin_100/sounds/365525/ — cue_0.wav, cue_1.wav
-- pool-ball-strike.wav — mccarthy@bedmas.com (Freesound 42365), https://freesound.org/people/mccarthy%40bedmas.com/sounds/42365/ — cue_2.wav
-- pool-ball-bounce-off-rail.wav — mccarthy@bedmas.com (Freesound 42364), https://freesound.org/people/mccarthy%40bedmas.com/sounds/42364/ — rail_0..3.wav, corner_0..3.wav, side_0..3.wav
-- B_1 pool ball falling.wav — Yarmonics (Freesound 441857), https://freesound.org/people/Yarmonics/sounds/441857/ — pocket_0.wav
-- Pool Ball Sinking — ChloePieterse (Freesound 763601), https://freesound.org/people/ChloePieterse/sounds/763601/ — pocket_1.wav, pocket_2.wav
+Table impacts, rail, cue and pocket sounds (v5.2.0):
+- snooker.wav — huubjeroen (Freesound 218168), https://freesound.org/people/huubjeroen/sounds/218168/ — 11 ball-to-ball clips ball_0..10.wav (CC0 1.0)
+- S02-22 Billiards cue stick hits ball.wav — craigsmith (Freesound 675330), https://freesound.org/people/craigsmith/sounds/675330/ — cue_0..2.wav (CC0 1.0)
+- SPRTIndor-BILLIARDS_Dropping Ball In Pocket 01_KVV AUDIO_FREE — KVV_Audio (Freesound 851090), https://freesound.org/people/KVV_Audio/sounds/851090/ — pocket_0..2.wav (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ ; edited: cropped, 55 Hz high-pass, 7.2 kHz low-pass, +2.5 dB low shelf at 180 Hz, faded, normalised)
+- pool-ball-bounce-off-rail.wav — mccarthy@bedmas.com (Freesound 42364), https://freesound.org/people/mccarthy%40bedmas.com/sounds/42364/ — rail_0..3.wav, corner_0..3.wav, side_0..3.wav (CC0 1.0)
 
 Referee calls: Microsoft Edge en-GB-OliverNeural (synthetic male voice), cropped and normalised.
 Crowd applause and music: original project assets, unchanged.

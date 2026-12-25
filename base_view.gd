@@ -404,6 +404,7 @@ var tip_material: StandardMaterial3D
 var elevation: = 0.0
 var cue_slope: = 0.0
 var rest_parts: Array[MeshInstance3D] = []
+var rest_blocker_along: = 0.0
 
 func _rail_distance(p: Vector2, back: Vector2) -> float:
 	var d: = INF
@@ -420,52 +421,104 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	var y: = R * tip.y
 	var lift: = 0.0
 	var pitch: = 0.0
-
+	# 普通击球（无架杆）时，白球贴近库边才需要抬高杆尾让球杆越过库边。
 	if rail < 1.8:
 		var need: = maxf(0.0, SHAFT_CLEARANCE + 0.007 * rail - R - y) * (1.0 - smoothstep(1.74, 1.8, rail))
 		lift = need * (1.0 - smoothstep(0.065, 0.21, rail))
 		pitch = atan2(need - lift, maxf(0.02, rail - 0.017))
 	pitch = maxf(pitch, deg_to_rad(elevation))
+	var base_lift: = lift
+	var base_pitch: = pitch
+	# 后斯诺判定：只看白球到持杆手（镜头）之间这一小段，白球后方明显更远的球并不挡架桥手。
 	var blocked: = false
 	var blocker: Table.Ball = null
 	var blocker_along: = 0.0
+	var blocker_lx: = 0.0
 	for i in range(1, balls.size()):
 		var ball: = balls[i]
-		if ball.sunk or ball.falling >= 0: continue
+		if ball.sunk or ball.falling >= 0.0: continue
 		var v: = ball.location - base
 		var along: = v.dot(back)
+		if along < 0.012 or along > REST_SPIDER_RANGE: continue
 		var side: = absf(v.dot(across))
-		var radius: = R + 0.008 + 0.007 * maxf(along, 0.0)
-		if along < 0.012 or along > 1.8 or side >= radius: continue
+		var radius: = R + 0.007 + 0.005 * along
+		if side >= radius: continue
 		var clearance: = sqrt(radius * radius - side * side)
-		if along * sin(pitch) + y + lift >= clearance: continue
+		var cue_h: = R + lift + y / maxf(0.25, cos(pitch)) + along * tan(pitch)
+		# 球心在 R 高度：球杆中心线与球心的垂直距离是 |cue_h - R|，不是 cue_h 本身。
+		if absf(cue_h - R) >= clearance: continue
 		blocked = true
 		if blocker == null or along < blocker_along:
 			blocker = ball
 			blocker_along = along
-		y = maxf(y, - 0.003)
-		pitch = maxf(pitch, asin(clampf((clearance - y - lift) / along, 0.0, 0.83)))
-	# 长距离够不到球时用 X 型架杆延长：按拉杆距离自动选一个较小的俯角，
-	# 让 X 槽支承在杆尖后方的杆身上（而不是顶在杆尖/套筒上）。
-	var long_reach: = rail > REST_CROSS_REACH
-	if long_reach or debug_cross_rest:
-		var rest_reach: = maxf(0.19, R + gap + 0.075)
-		pitch = maxf(pitch, _cross_rest_pitch_for(rest_reach))
-	var spider_groove: = 0.0
-	if blocked:
-		# 后斯诺时用拱门形蜘蛛架：让球杆真正落在拱门顶部的槽里，俯角随着障碍球远近自动变化。
-		pitch = _spider_support_pitch(blocker_along, y, lift)
-		# 三个托杆槽（中槽 + 左右槽）各自对准球杆线，障碍球始终留在拱洞净空内；
-		# 球杆因此稳稳落在某一个槽底，不会随着瞄准在槽峰之间来回滑动或穿进铜片。
-		if blocker != null:
-			var lx_axis: = Vector2(back.y, - back.x)
-			var ball_lx: = (blocker.location - base).dot(lx_axis)
-			if absf(ball_lx) > REST_SPIDER_GROOVE_X * 0.5:
-				spider_groove = signf(ball_lx) * REST_SPIDER_GROOVE_X
-
-	if rail < 1.8:
-		lift = maxf(lift, (SHAFT_CLEARANCE + 0.007 * rail - R - y / cos(pitch) - maxf(0.0, rail - 0.017) * tan(pitch)) * (1.0 - smoothstep(1.74, 1.8, rail)))
+			blocker_lx = v.dot(Vector2(back.y, - back.x))
 	var frame: = Basis(Vector3.UP, atan2(back.x, back.y))
+	var chosen_rest: = 0
+	var spider_anchor: = Vector3.ZERO
+	var cross_center: = Vector3.ZERO
+	rest_blocker_along = 0.0
+	if (blocked or debug_rest) and blocker != null:
+		# 后斯诺：拱门蜘蛛架跨在障碍球上。三个槽里选一个对准球杆线，同时让障碍球留在拱洞中央。
+		var preferred: = 0.0
+		if absf(blocker_lx) > REST_SPIDER_GROOVE_X * 0.5:
+			preferred = signf(blocker_lx) * REST_SPIDER_GROOVE_X
+		var groove_candidates: Array[float] = [preferred]
+		for gx in [- REST_SPIDER_GROOVE_X, 0.0, REST_SPIDER_GROOVE_X]:
+			if not groove_candidates.has(gx):
+				groove_candidates.append(gx)
+		var support_pitch: = _spider_support_pitch(blocker_along, y, 0.0)
+		var lx_axis: = Vector2(back.y, - back.x)
+		var line_at: = base + back * blocker_along
+		for gx in groove_candidates:
+			var at_rest: = line_at + lx_axis * gx
+			var candidate: = Vector3(at_rest.x, REST_SPIDER_ANCHOR_Y, at_rest.y)
+			if not _spider_clear(balls, candidate, frame, blocker):
+				continue
+			spider_anchor = candidate
+			pitch = support_pitch
+			lift = 0.0
+			chosen_rest = 2
+			rest_blocker_along = blocker_along
+			break
+		if chosen_rest == 0:
+			# 障碍球正好卡在两条凹槽之间（横向 12~17mm）：把拱门直接对中障碍球，球杆落在皇冠凸棱上，
+			# 按凸棱实际高度重算仰角；实在摆不下（贴库/被别的球挤住）才只抬杆不显示蜘蛛架。
+			var crown_x: = minf(absf(blocker_lx), REST_SPIDER_CROWN_SPAN - 0.004)
+			var ridge_target: = _spider_crown_y(crown_x) + REST_SPIDER_CROWN_HALF + 0.0059
+			var ridge_pitch: = _spider_support_pitch_at(blocker_along, y, 0.0, ridge_target)
+			var ridge_at: = line_at + lx_axis * blocker_lx
+			var ridge_candidate: = Vector3(ridge_at.x, REST_SPIDER_ANCHOR_Y, ridge_at.y)
+			if _spider_clear(balls, ridge_candidate, frame, blocker):
+				spider_anchor = ridge_candidate
+				pitch = ridge_pitch
+				lift = 0.0
+				chosen_rest = 2
+				rest_blocker_along = blocker_along
+			else:
+				# 极端贴库/被其他球挤住时摆不下蜘蛛架：仍把球杆抬到越过障碍球的高度，避免穿进球体。
+				pitch = support_pitch
+				lift = 0.0
+	elif (rail > REST_CROSS_REACH or debug_cross_rest) and not blocked:
+		# X 型架杆只用于延长：白球离近端库边超过正常架桥手可达距离时才出现；
+		# 桥头竖直立在台布上，长杆从套筒向球员方向（+Z）上斜伸出，不再伸向目标球或白球。
+		var nominal: = clampf(maxf(0.30, gap + 0.17), 0.29, 0.44)
+		var reaches: Array[float] = [nominal]
+		for step in [0.035, - 0.035, 0.07, - 0.07]:
+			var candidate_reach: = clampf(nominal + float(step), 0.24, 0.54)
+			if not reaches.has(candidate_reach):
+				reaches.append(candidate_reach)
+		for reach in reaches:
+			var candidate_center: = Vector3(base.x + back.x * reach, REST_CROSS_CENTER_Y, base.y + back.y * reach)
+			if not _cross_rest_clear(balls, candidate_center, frame):
+				continue
+			cross_center = candidate_center
+			pitch = _cross_rest_pitch_for(reach, y)
+			lift = 0.0
+			chosen_rest = 1
+			break
+	if chosen_rest == 0 and not blocked:
+		lift = base_lift
+		pitch = base_pitch
 	var axis: = frame * Basis(Vector3.RIGHT, - pitch)
 	var origin: = _on_table(base, R + lift) + axis.y * y
 	var surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
@@ -473,21 +526,27 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
-	if blocked or debug_rest:
-		_place_spider_rest(balls, frame, axis, origin, blocker, base, back, blocker_along, spider_groove)
-	elif long_reach or debug_cross_rest:
-		_place_cross_rest(balls, axis, origin, pitch)
+	if chosen_rest == 2:
+		if not spider: _make_spider_rest()
+		spider.transform = Transform3D(frame, spider_anchor)
+		spider.show()
+	elif chosen_rest == 1:
+		if not cross_rest: _make_cross_rest()
+		cross_rest.transform = Transform3D(frame, cross_center)
+		cross_rest.show()
 
 const REST_TIP_RADIUS: = 0.0052
 const REST_ARM_RADIUS: = 0.0044
 const REST_ARM_HALF: = 0.0380
 const REST_HUB_RADIUS: = 0.0072
-const REST_V_DROP: = 0.0146
+const REST_V_DROP: = 0.0200
+const REST_CROSS_CENTER_Y: = 0.0327
 const REST_STICK_LEN: = 1.46
 const REST_SOCKET_LEN: = 0.042
 const REST_ARM_ANGLES: = [PI * 0.25, PI * 0.75, - PI * 0.25, - PI * 0.75]
-const REST_CROSS_PITCH: = 0.175
-const REST_CROSS_REACH: = 1.30
+const REST_CROSS_SPAN_UP: = 0.100
+const REST_CROSS_REACH: = 1.56
+const REST_SPIDER_RANGE: = 0.66
 const REST_SPIDER_THICK: = 0.0044
 const REST_SPIDER_CROWN_THICK: = 0.0049
 const REST_SPIDER_ARCH_R: = 0.0445
@@ -499,7 +558,7 @@ const REST_SPIDER_CROWN_HALF: = 0.0046
 const REST_SPIDER_CROWN_SPAN: = 0.0470
 const REST_SPIDER_GROOVE_X: = 0.0295
 const REST_SPIDER_GROOVE_Y: = 0.1076
-const REST_SPIDER_POLE_DOWN: = 0.010
+const REST_SPIDER_POLE_DOWN: = 0.004
 
 
 func _rest_sphere(parent: Node3D, at: Vector3, radius: float, mat: Material, squash_y: float = 1.0, segments: int = 20) -> MeshInstance3D:
@@ -576,21 +635,25 @@ func _make_cross_rest() -> void :
 	var hub: = _rest_sphere(cross_rest, Vector3.ZERO, REST_HUB_RADIUS, brass, 1.0, 28)
 	hub.scale = Vector3(1.0, 1.0, 0.74)
 
-	# 3) 桥头后侧的黄铜套筒：细铜接口，对应 16~19 mm 的腊木架杆。
-	# 真实架杆：桥头在球杆前方托住球杆，长杆从桥头向后（-z）伸向持杆的球员，不会横在进球线上。
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0025), Vector3(0.0, 0.0, - 0.0190), 0.0088, 0.0087, brass, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0180), Vector3(0.0, 0.0, - REST_SOCKET_LEN), 0.0089, 0.0080, brass, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - 0.0160), Vector3(0.0, 0.0, - 0.0186), 0.0092, 0.0092, brass_edge, 28)
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - REST_SOCKET_LEN + 0.0042), Vector3(0.0, 0.0, - REST_SOCKET_LEN - 0.0004), 0.0085, 0.0085, brass_edge, 28)
-
-	# 4) 浅色腊木长杆（Ramin Rest Stick）：实拍架杆杆头约 16 mm、杆尾约 19 mm，不再是 30 mm 的粗木棍。
+	# 3) 桥头后侧的黄铜套筒 + 浅色腊木长杆（Ramin Rest Stick）。
+	# 球杆从 X 头后方（本节点 +Z = 朝球员方向）穿过上 V 槽；长杆从套筒向球员方向伸出并略微上斜，
+	# 由球员手握住杆尾，既不伸向白球/目标球，也不会在近处扫到台面上的球。
+	# 架杆头始终保持竖直，不跟随球杆俯仰。
+	var pole_pivot: = Node3D.new()
+	pole_pivot.name = "CrossPole"
+	pole_pivot.rotation.x = - REST_CROSS_SPAN_UP
+	cross_rest.add_child(pole_pivot)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0025), Vector3(0.0, 0.0, 0.0190), 0.0088, 0.0087, brass, 28)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0180), Vector3(0.0, 0.0, REST_SOCKET_LEN), 0.0089, 0.0080, brass, 28)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0160), Vector3(0.0, 0.0, 0.0186), 0.0092, 0.0092, brass_edge, 28)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, REST_SOCKET_LEN - 0.0042), Vector3(0.0, 0.0, REST_SOCKET_LEN + 0.0004), 0.0085, 0.0085, brass_edge, 28)
 	var pole_mat: = _rest_wood_mat()
 	var pole_start: = 0.0335
 	var pole_end: = pole_start + REST_STICK_LEN
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - pole_start), Vector3(0.0, 0.0, - pole_end), 0.0078, 0.0094, pole_mat, 36)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0078, 0.0094, pole_mat, 36)
 	# 杆尾的黑色橡胶防撞尾塞。
-	_rest_rod(cross_rest, Vector3(0.0, 0.0, - pole_end + 0.012), Vector3(0.0, 0.0, - pole_end - 0.007), 0.0096, 0.0098, rubber, 28)
-	_rest_sphere(cross_rest, Vector3(0.0, 0.0, - pole_end - 0.007), 0.0098, rubber, 1.0, 24)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_end - 0.012), Vector3(0.0, 0.0, pole_end + 0.007), 0.0096, 0.0098, rubber, 28)
+	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, pole_end + 0.007), 0.0098, rubber, 1.0, 24)
 
 func _rest_wood_mat() -> ShaderMaterial:
 	var mat: = ShaderMaterial.new()
@@ -619,46 +682,71 @@ func _rest_brass_mat() -> StandardMaterial3D:
 	return brass
 
 func _cross_rest_clear(balls: Array[Table.Ball], center: Vector3, basis: Basis) -> bool:
-	var reach_x: = (REST_ARM_HALF + REST_TIP_RADIUS + 0.006) * absf(basis.x.x)
-	var reach_z: = (REST_ARM_HALF + REST_TIP_RADIUS + 0.006) * absf(basis.x.z) + (REST_HUB_RADIUS + 0.006)
+	# 桥头竖直立在台布上：水平方向只沿本地 X 展开，本地 Z 是薄薄的桥头厚度。
+	var arm_reach: = REST_ARM_HALF + REST_TIP_RADIUS + 0.008
+	var hub_reach: = REST_HUB_RADIUS + 0.008
+	var reach_x: = arm_reach * absf(basis.x.x) + hub_reach * absf(basis.z.x)
+	var reach_z: = arm_reach * absf(basis.x.z) + hub_reach * absf(basis.z.z)
 	if absf(center.x) > Table.HALF_LENGTH - 0.016 - reach_x or absf(center.z) > Table.HALF_WIDTH - 0.016 - reach_z:
 		return false
 	for ball in balls:
 		if ball.sunk or ball.falling >= 0.0: continue
 		var ball_at: = Vector3(ball.location.x, R, ball.location.y)
-		if ball_at.distance_to(center) < R + REST_HUB_RADIUS + 0.005:
+		var rel: = ball_at - center
+		if absf(rel.dot(basis.z)) > R + REST_ARM_RADIUS + 0.020:
+			continue
+		if ball_at.distance_to(center) < R + REST_HUB_RADIUS + 0.008:
 			return false
 		for angle in REST_ARM_ANGLES:
 			var dir: = Vector2(cos(float(angle)), sin(float(angle)))
 			var a_world: = center + basis * Vector3(dir.x * 0.006, dir.y * 0.006, 0.0)
 			var b_world: = center + basis * Vector3(dir.x * REST_ARM_HALF, dir.y * REST_ARM_HALF, 0.0)
 			var nearest: = Geometry3D.get_closest_point_to_segment(ball_at, a_world, b_world)
-			if ball_at.distance_to(nearest) < R + REST_TIP_RADIUS + 0.005:
+			if ball_at.distance_to(nearest) < R + REST_TIP_RADIUS + 0.008:
 				return false
 	return true
 
-func _place_cross_rest(balls: Array[Table.Ball], axis: Basis, origin: Vector3, pitch: float) -> void :
-	if not cross_rest: _make_cross_rest()
-	# X 头与球杆一起俯仰：下两条臂落在台布上时，桥头中心离台布约 3.2 厘米；
-	# 球杆滑入上 V 槽后，杆身中心比桥头中心高约 15.6 毫米。
-	var c: = cos(pitch)
-	var s: = maxf(sin(pitch), 0.10)
-	var center_lift: = REST_TIP_RADIUS + REST_ARM_HALF * 0.70710678 * c + 0.0006
-	var v_drop: = REST_V_DROP * c
-	var wanted: = (center_lift + v_drop - origin.y) / s
-	# 真实架杆的 X 槽托在杆尖后方的杆身上：按当前俯角求出 X 脚刚好落在台布的支承点，
-	# 该点应始终在白球后方、杆尖（约 R + gap）再往后 6~8 厘米处。若被其他球或库边挡住，再沿球杆线微调几厘米。
-	for offset in [0.0, 0.014, -0.012, 0.030, -0.022]:
-		var dist: = clampf(wanted + float(offset), 0.060, 0.440)
-		var cue_at: = origin + axis.z * dist
-		var center: = cue_at - axis.y * REST_V_DROP
-		center.y = maxf(center.y, center_lift)
-		if not _cross_rest_clear(balls, center, axis):
+func _cross_rest_pitch_for(reach: float, y: float = 0.0) -> float:
+	# 求 X 架杆俯角：桥头竖直，上 V 槽底（桥头中心 + REST_V_DROP）正好托住球杆。
+	var target: = REST_CROSS_CENTER_Y + REST_V_DROP
+	var lo: = 0.0
+	var hi: = 0.60
+	for i in 32:
+		var mid: = (lo + hi) * 0.5
+		var h: = R + y / cos(mid) + reach * tan(mid)
+		if h < target:
+			lo = mid
+		else:
+			hi = mid
+	return (lo + hi) * 0.5
+
+func _spider_clear(balls: Array[Table.Ball], anchor: Vector3, frame: Basis, blocker: Table.Ball) -> bool:
+	# 拱门脚、皇冠和长杆都必须留在台面内，两条腿不能压到其他球；障碍球应留在拱洞中央。
+	var half_x: = 0.054
+	var half_z: = 0.012
+	var reach_x: = half_x * absf(frame.x.x) + half_z * absf(frame.z.x)
+	var reach_z: = half_x * absf(frame.x.z) + half_z * absf(frame.z.z)
+	if absf(anchor.x) > Table.HALF_LENGTH - 0.016 - 0.004 - reach_x or absf(anchor.z) > Table.HALF_WIDTH - 0.016 - 0.004 - reach_z:
+		return false
+	var lx_axis: = Vector2(frame.x.x, frame.x.z)
+	var fz_axis: = Vector2(frame.z.x, frame.z.z)
+	for ball in balls:
+		if ball.sunk or ball.falling >= 0.0: continue
+		var rel: = ball.location - Vector2(anchor.x, anchor.z)
+		var lx: = rel.dot(lx_axis)
+		var lz: = rel.dot(fz_axis)
+		if ball == blocker:
+			if absf(lx) > REST_SPIDER_ARCH_R - REST_SPIDER_BAND_HALF - R - 0.0005:
+				return false
 			continue
-		cross_rest.transform = Transform3D(axis, center)
-		cross_rest.show()
-		return
-	cross_rest.hide()
+		for sx in [- REST_SPIDER_LEG_X, REST_SPIDER_LEG_X]:
+			if Vector2(lx - float(sx), lz).length() < R + 0.0063 + 0.005:
+				return false
+		# 拱门下部圆脚（y=0.017~0.05）也要避开球体。
+		for sx in [- 0.044, 0.044]:
+			if Vector2(lx - float(sx), lz).length() < R + REST_SPIDER_BAND_HALF + 0.004:
+				return false
+	return true
 
 
 
@@ -820,51 +908,45 @@ func _make_spider_rest() -> void :
 		_rest_sphere(spider, Vector3(fx, 0.0058, 0.0), 0.0063, rubber, 1.0, 24)
 
 	# 7) 1.5 米浅色腊木长杆（杆径按职业赛事实拍约 16~18 mm）。
-	# 蜘蛛架本身靠两条腿竖直站在台布上，不会跟着球杆俯仰；长杆从铸造套筒里直接伸出，
-	# 用一个独立的枢轴略微下倾到球员手边，整根杆始终高于台面上的球，不会从球身里穿过去。
+	# 蜘蛛架本身靠两条腿竖直站在台布上，不会跟着球杆俯仰；长杆从铸造套筒向球员方向（+Z）伸出，
+	# 几乎水平（只下倾约 0.004 rad），整根杆始终高于台面上的球，不会穿进球身，也不会伸向目标球。
 	var pole_pivot: = Node3D.new()
 	pole_pivot.name = "SpiderPole"
 	pole_pivot.position = Vector3(0.0, hub_y, 0.0)
-	# 朝球员方向（-z）略微下倾，长杆从蜘蛛头向后伸向持杆手，不再伸向目标球挡住进球线。
-	pole_pivot.rotation.x = - REST_SPIDER_POLE_DOWN
+	pole_pivot.rotation.x = REST_SPIDER_POLE_DOWN
 	spider.add_child(pole_pivot)
 	var pole_start: = 0.0220
 	var pole_end: = pole_start + REST_STICK_LEN
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - pole_start), Vector3(0.0, 0.0, - pole_end), 0.0080, 0.0094, _rest_wood_mat(), 36)
-	# 杆根整圈插入套筒：木杆起点在套筒内部 4 毫米，外露处只留一圈自然的黄铜箍口，没有悬空或断面。
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - 0.0248), Vector3(0.0, 0.0, - 0.0276), 0.0089, 0.0089, brass_edge, 32)
-	_rest_rod(pole_pivot, Vector3(0.0, 0.0, - pole_end + 0.012), Vector3(0.0, 0.0, - pole_end - 0.007), 0.0094, 0.0096, rubber, 28)
-	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, - pole_end - 0.007), 0.0096, rubber, 1.0, 24)
-
-func _cross_rest_pitch_for(reach: float) -> float:
-	# 求 X 架杆的小俯角：让 X 的上下 V 中心槽在离白球水平距离 reach 处刚好托住球杆。
-	var lo: = 0.02
-	var hi: = 0.24
-	for i in 26:
-		var mid: = (lo + hi) * 0.5
-		var support: = REST_TIP_RADIUS + REST_ARM_HALF * 0.70710678 * cos(mid) + 0.0006 + REST_V_DROP * cos(mid)
-		var gap: = R + reach * tan(mid) - support
-		if gap < 0.0:
-			lo = mid
-		else:
-			hi = mid
-	return (lo + hi) * 0.5
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_start), Vector3(0.0, 0.0, pole_end), 0.0080, 0.0094, _rest_wood_mat(), 36)
+	# 杆根整圈插入套筒：木杆起点在套筒内部，外露处只留一圈自然的黄铜箍口，没有悬空或断面。
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, 0.0248), Vector3(0.0, 0.0, 0.0276), 0.0089, 0.0089, brass_edge, 32)
+	_rest_rod(pole_pivot, Vector3(0.0, 0.0, pole_end - 0.012), Vector3(0.0, 0.0, pole_end + 0.007), 0.0094, 0.0096, rubber, 28)
+	_rest_sphere(pole_pivot, Vector3(0.0, 0.0, pole_end + 0.007), 0.0096, rubber, 1.0, 24)
 
 func _spider_support_pitch(along: float, y: float, lift: float) -> float:
 	# 求球杆俯角：蜘蛛架竖直站在台布上，让球杆在障碍球位置刚好落进顶部的槽。
 	# 障碍球越靠近白球，球杆就必须架得越陡；远了就接近平杆。
+	return _spider_support_pitch_at(along, y, lift, REST_SPIDER_ANCHOR_Y + REST_SPIDER_GROOVE_Y)
+
+func _spider_support_pitch_at(along: float, y: float, lift: float, target: float) -> float:
 	if along <= 0.022:
-		return 1.05
-	var lo: = 0.02
-	var hi: = 1.05
-	for i in 32:
+		return 1.12
+	var lo: = 0.0
+	var hi: = 1.15
+	for i in 36:
 		var mid: = (lo + hi) * 0.5
-		var gap: = R + lift + y * cos(mid) + along * tan(mid) - (REST_SPIDER_ANCHOR_Y + REST_SPIDER_GROOVE_Y)
-		if gap < 0.0:
+		var h: = R + lift + y / cos(mid) + along * tan(mid)
+		if h < target:
 			lo = mid
 		else:
 			hi = mid
 	return (lo + hi) * 0.5
+
+func rest_close() -> float:
+	# 0~1：障碍球离白球越近越接近 1（两球相贴时=1），相机据此平滑前探，避开蜘蛛架皇冠对白球的遮挡。
+	if rest_kind() != 2:
+		return 0.0
+	return 1.0 - smoothstep(0.08, 0.16, rest_blocker_along)
 
 func rest_kind() -> int:
 	# 0 无架杆，1 X 型延长架杆，2 拱门蜘蛛架（后斯诺高架杆）。
@@ -873,26 +955,6 @@ func rest_kind() -> int:
 	if cross_rest != null and cross_rest.visible:
 		return 1
 	return 0
-
-func _place_spider_rest(balls: Array[Table.Ball], frame: Basis, axis: Basis, origin: Vector3, blocker: Table.Ball, base: Vector2 = Vector2.ZERO, back: Vector2 = Vector2(0.0, 1.0), blocker_along: float = 0.0, groove_x: float = 0.0) -> void :
-	if not spider: _make_spider_rest()
-	var anchor: Vector3
-	if blocker != null:
-		# 真实架杆逻辑：先选定障碍球对应的托杆槽（中槽或左/右槽），把该槽的槽心对准球杆轴线，
-		# 再把整只蜘蛛架沿横向移到这个位置。这样球杆始终稳稳压在同一个槽底，障碍球仍留在拱洞净空里。
-		var lx_axis: = Vector2(back.y, - back.x)
-		var line_at: = base + back * blocker_along
-		var at_rest: = line_at + lx_axis * groove_x
-		anchor = Vector3(at_rest.x, REST_SPIDER_ANCHOR_Y, at_rest.y)
-		anchor.x = clampf(anchor.x, - Table.HALF_LENGTH + 0.072, Table.HALF_LENGTH - 0.072)
-		anchor.z = clampf(anchor.z, - Table.HALF_WIDTH + 0.062, Table.HALF_WIDTH - 0.062)
-	else:
-		var s: = maxf(axis.z.y, 0.12)
-		var d: = clampf((REST_SPIDER_ANCHOR_Y + REST_SPIDER_GROOVE_Y - origin.y) / s, 0.07, 0.22)
-		var at: = origin + axis.z * d
-		anchor = Vector3(at.x, REST_SPIDER_ANCHOR_Y, at.z)
-	spider.transform = Transform3D(frame, anchor)
-	spider.show()
 
 func show_moving_path(path: PackedVector2Array) -> void :
 	marker.hide()

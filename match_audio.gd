@@ -154,13 +154,14 @@ func play_impact(kind: int, at: Vector2, speed: float):
 	var gain = lerpf(0.075, 1.0, pow(t, 0.37)) / sqrt(1.0 + activity * 0.38)
 	activity += gain
 	if kind == POCKET_DROP:
-		# 落袋：球撞进皮/网袋的闷响 + 袋内球道余振，不再借用库边硬碰声。
+		# 落袋：球落入袋口瞬间的一声短促闷响（真实台球录音，已低通成斯诺克皮袋口质感），
+		# 不再使用旧版在塑料球槽里连续弹跳的录音。
 		var drop_voice: = _free_voice(true)
 		if drop_voice == null: return
 		drop_voice.position = Vector3(at.x, 0.03, at.y)
 		drop_voice.stream = _pick_clip(pocket_clips)
-		drop_voice.volume_db = lerpf(-12.0, -3.5, smoothstep(0.05, 2.2, speed))
-		drop_voice.pitch_scale = randf_range(0.955, 1.025)
+		drop_voice.volume_db = lerpf(-7.0, 0.0, smoothstep(0.05, 2.0, speed))
+		drop_voice.pitch_scale = randf_range(0.96, 1.02)
 		drop_voice.play()
 		return
 	if kind != 1:
@@ -168,12 +169,12 @@ func play_impact(kind: int, at: Vector2, speed: float):
 		var db: = 0.0
 		var pitch: = 1.0
 		if kind == CUE:
-			# 真实斯诺克球杆皮头击球：软/中/发力三档，保留木质短促的“笃”声。
+			# 真实台球厅录音的皮头击球：软/中/发力三档，去掉旧版闷响与二次杂音，保留清脆短促的“笃”声。
 			var speed_t: = clampf(speed / 4.8, 0.0, 1.0)
 			var strike: = 0 if speed_t < 0.35 else (1 if speed_t < 0.72 else 2)
 			clip = cue_clips[strike]
-			db = lerpf(-15.0, -4.0, pow(speed_t, 0.6))
-			pitch = randf_range(0.975, 1.025) + 0.02 * speed_t
+			db = lerpf(-14.5, -4.0, pow(speed_t, 0.6))
+			pitch = randf_range(0.98, 1.02) + 0.015 * speed_t
 		elif kind == 0:
 			# 电视台斯诺克比赛实机录下的 11 个不同碰撞瞬间：自然长短、音高与尾音各不相同。
 			clip = _pick_ball_clip()

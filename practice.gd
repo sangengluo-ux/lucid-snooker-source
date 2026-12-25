@@ -97,6 +97,7 @@ var aim: = Vector2.RIGHT
 var camera_cue: = Vector2.ZERO
 var camera_cue_slope: = 0.0
 var camera_rest_mix: = 0.0
+var camera_rest_close: = 0.0
 var camera_rest_kind: = 0
 var observation_yaw: = 0.0
 var observation_distance: = 1.0
@@ -943,6 +944,7 @@ func _reset() -> void :
 	displayed_second = -1
 	_elevate(0.0)
 	camera_cue_slope = 0.0
+	camera_rest_close = 0.0
 	tip_control.set_tip(Vector2.ZERO)
 	shot_in_progress = false
 	shots = 0
@@ -1175,16 +1177,27 @@ func _update_camera() -> void :
 	var steep: = smoothstep(0.45, 1.05, camera_cue_slope)
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
-	var rest_side: = camera_rest_mix * lerpf(0.16, 0.25, steep)
-	var eye: = cue - forward * stance_back - right * rest_side + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	# 两球相贴等极限后斯诺：蜘蛛架皇冠紧贴白球后方，普通机位即使抬高也会被皇冠挡住白球。
+	# 参考球员/转播在这种球上的取景：顺着击球线稍微前探并抬高，从皇冠侧上方俯看白球与整条进球线，
+	# 仍保持击球姿态，只在障碍球贴到白球附近时平滑过渡，平时完全使用普通击球机位。
+	var close_pose: = camera_rest_mix * camera_rest_close
+	var close_back: = 0.44 if broadcast_view else 0.40
+	var close_height: = 0.64 if broadcast_view else 0.60
+	var close_side: = 0.31 if broadcast_view else 0.25
+	var close_focus: = 0.50 if broadcast_view else 0.47
+	var rest_side: = camera_rest_mix * lerpf(lerpf(0.16, 0.25, steep), close_side, camera_rest_close)
+	var stand_back: = lerpf(stance_back, close_back, close_pose)
+	var eye: = cue - forward * stand_back - right * rest_side + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
 	if camera_cue_slope > 0.0:
 		eye.y += raised
 	# 高度封顶 0.86：越过架杆皇冠看清白球全貌，同时不会顶进上方灯罩。
 	eye.y = minf(eye.y, 0.86)
+	eye.y = lerpf(eye.y, close_height + fine_pitch * 0.95, close_pose)
 	# 普通击球看白球前方 0.77m；举杆时把焦点略放远到目标球一侧，让整条进球线完整留在画面里。
-	var focus: = lerpf(0.77, 0.94, steep)
-	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (0.045 + fine_pitch * 0.1))
+	var focus: = lerpf(lerpf(0.77, 0.94, steep), close_focus, close_pose)
+	var focus_y: = lerpf(0.045, 0.030, close_pose)
+	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (focus_y + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
 	camera.fov = lerpf(overview_fov, stance_fov, blend)
@@ -1879,6 +1892,13 @@ func _process(delta: float) -> void :
 		camera_cue_slope = lerpf(camera_cue_slope, table_view.cue_slope, 1.0 - exp( - delta * 8.0))
 		if absf(camera_cue_slope - table_view.cue_slope) < 0.0005:
 			camera_cue_slope = table_view.cue_slope
+		_update_camera()
+	# 后斯诺障碍球贴近白球的程度：平滑驱动机位前探，避免两球相贴时蜘蛛架皇冠挡住白球。
+	var close_target: = table_view.rest_close()
+	if not is_equal_approx(camera_rest_close, close_target):
+		camera_rest_close = lerpf(camera_rest_close, close_target, 1.0 - exp( - delta * 8.0))
+		if absf(camera_rest_close - close_target) < 0.002:
+			camera_rest_close = close_target
 		_update_camera()
 
 func _object_layout() -> Vector2:
