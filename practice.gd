@@ -1165,15 +1165,22 @@ func _update_camera() -> void :
 	var overview: = Transform3D(Basis.IDENTITY, overview_eye).looking_at(overview_target)
 	var cue: = Vector3(camera_cue.x, 0.0, camera_cue.y)
 	var forward: = Vector3(aim.x, 0.0, aim.y)
-	# 高架杆与普通击球保持同一入位机位：同样的后方距离、高度与焦点，只按通用规则随仰角抬高视线。
-	# 不再为高架杆单独右移机位、后拉或改变焦点，避免视角和正常击球割裂。
+	var right: = forward.cross(Vector3.UP).normalized()
+	# 高架杆（后斯诺/举杆）时球杆和架杆木杆都竖在瞄准线正上方：俯角越大，机位越略向左让开，
+	# 让球杆从画面右侧入画，而不是贴着镜头贯穿画面中央把白球到目标球的进球线挡住；
+	# 俯角小时仍保持普通击球的正后机位。高度封顶避免机位钻进上方灯罩。
+	var high_rest: = smoothstep(0.45, 1.05, camera_cue_slope)
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
-	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	var eye: = cue - forward * stance_back - right * (0.24 * high_rest) + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var raised: = maxf(0.0, 0.145 + 0.69 * camera_cue_slope - eye.y)
 	if camera_cue_slope > 0.0:
 		eye.y += raised
-	var focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
+	# 高度封顶 0.84：越过架杆皇冠看清白球全貌，同时不会顶进上方灯罩。
+	eye.y = minf(eye.y, 0.84)
+	var base_focus: = lerpf(0.77, 0.15, smoothstep(0.23, 0.8, camera_cue_slope))
+	# 高架杆时把视线放回目标球一侧，不盯着白球脚下，保证进球线完整留在画面里。
+	var focus: = lerpf(base_focus, 0.42, high_rest)
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * focus + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
