@@ -2,8 +2,12 @@ extends Node
 
 const REPO := "sangengluo-ux/lucid-snooker-updates"
 const MANIFEST_URL := "https://github.com/%s/releases/latest/download/version.json" % REPO
-const CHECK_TIMEOUT := 18.0
+const API_RELEASE_URL := "https://api.github.com/repos/%s/releases/latest" % REPO
+const CHECK_TIMEOUT := 6.0
+const API_TIMEOUT := 12.0
 const DOWNLOAD_TIMEOUT := 600.0
+const API_JSON_HEADERS := ["Accept: application/vnd.github+json", "User-Agent: LucidSnooker-Update"]
+const API_ASSET_HEADERS := ["Accept: application/octet-stream", "User-Agent: LucidSnooker-Update"]
 
 var current_version: String = "5.0.0"
 var manifest_url: String = MANIFEST_URL
@@ -12,6 +16,8 @@ var latest_version: String = ""
 var latest_manifest: Dictionary = {}
 var update_available: bool = false
 var error_text: String = ""
+var _manifest_via_api: bool = false
+var _api_asset_urls: Dictionary = {}
 
 var _active_request: HTTPRequest = null
 var _file_index: int = 0
@@ -365,23 +371,92 @@ func _on_manifest_response(result: int, response_code: int, _headers: PackedStri
 	_active_request = null
 	req.queue_free()
 	if result != HTTPRequest.RESULT_SUCCESS:
-		_on_check_failed("连接更新服务器失败（%d）" % result)
+		await _check_api_fallback("连接更新服务器失败（%d）" % result)
 		return
 	if response_code < 200 or response_code >= 300:
-		_on_check_failed("更新服务器返回错误（HTTP %d）" % response_code)
+		await _check_api_fallback("更新服务器返回错误（HTTP %d）" % response_code)
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if typeof(parsed) != TYPE_DICTIONARY:
-		_on_check_failed("更新清单格式不正确")
+		await _check_api_fallback("更新清单格式不正确")
 		return
-	var data: Dictionary = parsed as Dictionary
+	_manifest_via_api = false
+	_apply_manifest(parsed as Dictionary)
+
+func _get_bytes(url: String, headers: PackedStringArray, timeout: float) -> Dictionary:
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = timeout
+	req.max_redirects = 10
+	add_child(req)
+	var err: int = req.request(url, headers)
+	if err != OK:
+		req.queue_free()
+		return {"ok": false, "code": 0, "body": PackedByteArray()}
+	var res: Array = await req.request_completed
+	req.queue_free()
+	var result: int = int(res[0])
+	var code: int = int(res[1])
+	var body: PackedByteArray = res[3]
+	return {"ok": result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300, "code": code, "body": body}
+
+func _fetch_api_release() -> Dictionary:
+	_api_asset_urls.clear()
+	var res: Dictionary = await _get_bytes(API_RELEASE_URL, PackedStringArray(API_JSON_HEADERS), API_TIMEOUT)
+	if not bool(res.get("ok", false)):
+		_log("api_release_failed code=%d" % int(res.get("code", 0)))
+		return {}
+	var parsed: Variant = JSON.parse_string((res.get("body", PackedByteArray()) as PackedByteArray).get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_log("api_release_invalid_json")
+		return {}
+	var release: Dictionary = parsed as Dictionary
+	for item in (release.get("assets", []) as Array):
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var asset: Dictionary = item as Dictionary
+		var asset_name: String = str(asset.get("name", "")).strip_edges()
+		var asset_url: String = str(asset.get("url", "")).strip_edges()
+		if asset_name != "" and asset_url != "":
+			_api_asset_urls[asset_name] = asset_url
+	return release
+
+func _load_api_manifest() -> Dictionary:
+	var release: Dictionary = await _fetch_api_release()
+	if release.is_empty():
+		return {}
+	var manifest_asset_url: String = str(_api_asset_urls.get("version.json", ""))
+	if manifest_asset_url == "":
+		_log("api_manifest_asset_missing")
+		return {}
+	var res: Dictionary = await _get_bytes(manifest_asset_url, PackedStringArray(API_ASSET_HEADERS), API_TIMEOUT)
+	if not bool(res.get("ok", false)):
+		_log("api_manifest_failed code=%d" % int(res.get("code", 0)))
+		return {}
+	var parsed: Variant = JSON.parse_string((res.get("body", PackedByteArray()) as PackedByteArray).get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_log("api_manifest_invalid_json")
+		return {}
+	_log("api_manifest_ok")
+	return parsed as Dictionary
+
+func _check_api_fallback(direct_error: String) -> void:
+	# 部分网络/热点会把 github.com 解析到不可达的地址；api.github.com 仍可用时自动改走 API 取清单。
+	_log("direct_check_failed " + direct_error)
+	var data: Dictionary = await _load_api_manifest()
+	if data.is_empty():
+		_on_check_failed(direct_error)
+		return
+	_manifest_via_api = true
+	_apply_manifest(data)
+
+func _apply_manifest(data: Dictionary) -> void:
 	var remote_version: String = str(data.get("version", "")).strip_edges()
 	if remote_version == "":
 		_on_check_failed("更新清单缺少版本号")
 		return
 	latest_manifest = data
 	latest_version = remote_version
-	_log("manifest latest=%s current=%s files=%d" % [latest_version, current_version, (data.get("files", []) as Array).size()])
+	_log("manifest latest=%s current=%s files=%d via=%s" % [latest_version, current_version, (data.get("files", []) as Array).size(), "api" if _manifest_via_api else "direct"])
 	if not _is_newer(remote_version, current_version):
 		update_available = false
 		status = "up_to_date"
@@ -483,14 +558,36 @@ func begin_update() -> void:
 			_fail_download("更新清单包含无效文件名。")
 			return
 		var asset_name: String = str(entry.get("asset", file_name)).strip_edges()
-		var url: String = str(entry.get("url", "")).strip_edges()
-		if url == "":
-			url = base_url + asset_name.uri_encode()
+		var entry_url: String = str(entry.get("url", "")).strip_edges()
+		var use_api: bool = false
+		var download_url: String = entry_url
+		if download_url == "" or _manifest_via_api:
+			download_url = str(_api_asset_urls.get(asset_name, ""))
+			use_api = download_url != ""
+		if download_url == "":
+			download_url = base_url + asset_name.uri_encode()
+		if _manifest_via_api and not use_api and entry_url == "":
+			var release_probe: Dictionary = await _fetch_api_release()
+			if not release_probe.is_empty():
+				download_url = str(_api_asset_urls.get(asset_name, ""))
+				use_api = download_url != ""
+		if download_url == "":
+			_fail_download("下载 %s 失败，更新清单缺少下载地址。" % file_name)
+			return
 		var dest: String = staging_dir.path_join(file_name)
 		var expected_size: int = int(entry.get("size", -1))
 		_current_expected = expected_size
-		_log("file_download %d/%d %s" % [idx + 1, files.size(), file_name])
-		var err: int = await _download_file(url, dest)
+		_log("file_download %d/%d %s via=%s" % [idx + 1, files.size(), file_name, "api" if use_api else "direct"])
+		var err: int = await _download_file(download_url, dest, PackedStringArray(API_ASSET_HEADERS) if use_api else PackedStringArray())
+		if err != OK and not use_api and entry_url == "":
+			_log("direct_download_failed %s" % file_name)
+			var release_retry: Dictionary = await _fetch_api_release()
+			var api_url: String = str(_api_asset_urls.get(asset_name, ""))
+			if not release_retry.is_empty() and api_url != "":
+				use_api = true
+				download_url = api_url
+				_log("retry_download_via_api %s" % file_name)
+				err = await _download_file(download_url, dest, PackedStringArray(API_ASSET_HEADERS))
 		if err != OK:
 			_fail_download("下载 %s 失败，请检查网络后重试。" % file_name)
 			return
@@ -513,14 +610,14 @@ func begin_update() -> void:
 	_log("download_complete files=%d bytes=%d" % [files.size(), _file_done_bytes])
 	_launch_apply_script(staging_dir)
 
-func _download_file(url: String, dest: String) -> int:
+func _download_file(url: String, dest: String, headers: PackedStringArray) -> int:
 	var req: HTTPRequest = HTTPRequest.new()
 	req.timeout = DOWNLOAD_TIMEOUT
 	req.max_redirects = 10
 	req.download_file = dest
 	add_child(req)
 	_active_request = req
-	var err: int = req.request(url)
+	var err: int = req.request(url, headers)
 	if err != OK:
 		_active_request = null
 		req.queue_free()
