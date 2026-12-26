@@ -36,8 +36,10 @@ var aim_assist_enabled: = true
 var cue_stick: Node3D
 # 当前击球机位参数，由 practice.gd 每帧同步，用来判断球杆在画面里是否会压到白球后方的障碍球。
 var stance_back: = 0.90
-# 白球后方（镜头与白球之间）存在障碍球时为 true；practice.gd 据此切到目标球正上方的俯视机位。
+# 白球后方（镜头与白球之间）存在障碍球时为 true；practice.gd 据此保持居中后视并抬高视点。
 var has_cue_blocker: = false
+# 当前球杆中心线在镜头平面处的高度（台面以上），供后斯诺时抬高视点避开球杆。
+var cue_eye_height: = 0.0
 var ball_nodes: Array[Node3D] = []
 var ball_materials: Array[ShaderMaterial] = []
 var shadow_material: = ShaderMaterial.new()
@@ -395,6 +397,7 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 	if cross_rest: cross_rest.hide()
 	cue_slope = 0.0
 	has_cue_blocker = false
+	cue_eye_height = 0.0
 	if not active:
 		return
 	var cue: = balls[0].location
@@ -529,8 +532,8 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		pitch = base_pitch
 	if not HIGH_REST_ENABLED:
 		# 高架杆取消后不再画蜘蛛架。白球后方（镜头与白球之间）有障碍球时，
-		# practice.gd 会切到斜后侧机位；球杆按障碍球位置抬高越过球体并保持完整可见，
-		# 既不再隐藏/裁切球杆，也避免球杆穿过障碍球。
+		# 球杆绕白球心抬高越过球体并保持完整可见；practice.gd 保持击球线正后方机位，
+		# 按 cue_eye_height 抬高视点，像真实球员抬起视线一样从杆身上方越过障碍看清白球与目标。
 		_scan_cue_blocker(balls, base, back, across)
 		rest_blocker_along = 0.0
 		var clear_pitch: = _cue_blocker_pitch(balls, base, back, across)
@@ -564,6 +567,7 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		tip_gap = clampf(minf(tip_gap, tip_limit - surface - 0.002), 0.0, tip_gap)
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + tip_gap))
 	cue_slope = tan(pitch)
+	cue_eye_height = R + lift + y / maxf(0.25, cos(pitch)) + stance_back * tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
 	if chosen_rest == 2:
