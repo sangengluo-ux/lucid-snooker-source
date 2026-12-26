@@ -13,7 +13,6 @@ const CUE_ASH: = preload("res://cue_ash.gdshader")
 const CUE_WRAP: = preload("res://cue_wrap.gdshader")
 const CUE_SOLID: = preload("res://cue_solid.gdshader")
 const BALL_RESIN: = preload("res://ball_resin.gdshader")
-const BALL_OVERLAY: = preload("res://ball_resin_overlay.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
@@ -35,7 +34,16 @@ var guides: Node3D
 var aim_guides: Node3D
 var aim_assist_enabled: = true
 var cue_stick: Node3D
-var ball_overlays: Array[MeshInstance3D] = []
+# 当前击球机位参数，由 practice.gd 每帧同步，用来判断球杆在画面里是否会压到白球后方的障碍球。
+var stance_back: = 0.90
+# 后斯诺（障碍球在白球与镜头之间）时镜头轻微侧移的量（米），由 practice.gd 平滑跟随。
+# 不抬杆、不裁切、不叠层遮挡，只像真人侧头看线一样让球杆和障碍球在画面里错开。
+var blocker_peek: = 0.0
+var has_cue_blocker: = false
+const BLOCKER_PEEK_BROADCAST_NEAR: = 0.24
+const BLOCKER_PEEK_BROADCAST_FAR: = 0.16
+const BLOCKER_PEEK_NORMAL_NEAR: = 0.22
+const BLOCKER_PEEK_NORMAL_FAR: = 0.14
 var ball_nodes: Array[Node3D] = []
 var ball_materials: Array[ShaderMaterial] = []
 var shadow_material: = ShaderMaterial.new()
@@ -389,10 +397,11 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 	guides.visible = active
 	aim_guides.visible = active and show_guides and aim_assist_enabled
 	cue_stick.visible = active and in_stance
-	_hide_ball_overlays()
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
 	cue_slope = 0.0
+	blocker_peek = 0.0
+	has_cue_blocker = false
 	if not active:
 		return
 	var cue: = balls[0].location
@@ -444,7 +453,7 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		if ball.sunk or ball.falling >= 0.0: continue
 		var v: = ball.location - base
 		var along: = v.dot(back)
-		if along < 0.012 or along > REST_SPIDER_RANGE: continue
+		if along < 0.012 or along > maxf(REST_SPIDER_RANGE, stance_back - 0.025): continue
 		var side: = absf(v.dot(across))
 		var radius: = R + 0.007 + 0.005 * along
 		if side >= radius: continue
@@ -525,17 +534,39 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		lift = base_lift
 		pitch = base_pitch
 	if not HIGH_REST_ENABLED:
-		# 高架杆取消后不再画蜘蛛架，但白球后方有其他球时仍要把球杆自然抬过障碍球，
-		# 避免杆身从球体里穿过去；只增加球杆仰角，不改变默认击球机位。
+		# 高架杆取消后不再画蜘蛛架。白球后方有其他球时，不把杆尾抬到镜头前，
+		# 而是小幅抬高整根球杆（杆头刚好碰到白球顶部），再配合镜头轻微侧移，
+		# 让整根球杆完整地从障碍球上方经过，不裁切、不叠层、也不挡住瞄准线。
 		if chosen_rest == 0:
 			lift = base_lift
-			pitch = maxf(base_pitch, _cue_blocker_pitch(balls, base, back, across, y, lift, base_pitch))
+			var blocker_pitch: = _cue_blocker_pitch(balls, base, back, across, y, lift, base_pitch)
+			pitch = maxf(base_pitch, blocker_pitch)
+			if has_cue_blocker:
+				var clear_surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
+				lift = maxf(lift, R + BLOCKER_LIFT_RADIUS - clear_surface * sin(pitch))
 		rest_blocker_along = 0.0
 	var axis: = frame * Basis(Vector3.RIGHT, - pitch)
 	var origin: = _on_table(base, R + lift) + axis.y * y
 	var surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
-	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + gap))
-	_update_ball_overlays(balls, base, back, across)
+	# 白球后方有球紧贴时，拉杆后撤不能退到障碍球后面去：把杆头收在障碍球前。
+	var tip_limit: = INF
+	var tip_radius: = 0.0040
+	for i in range(1, balls.size()):
+		var ball: = balls[i]
+		if ball.sunk or ball.falling >= 0.0: continue
+		var v: = ball.location - base
+		var along: = v.dot(back)
+		if along < 0.028 or along > 1.10: continue
+		var side: = absf(v.dot(across))
+		var reach: = R + tip_radius
+		if side >= reach: continue
+		var near_surface: = along - sqrt(reach * reach - side * side)
+		if near_surface < tip_limit:
+			tip_limit = near_surface
+	var tip_gap: = gap
+	if tip_limit < INF:
+		tip_gap = clampf(minf(tip_gap, tip_limit - surface - 0.002), 0.0, tip_gap)
+	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + tip_gap))
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
@@ -549,30 +580,40 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		cross_rest.show()
 
 const CUE_BLOCKER_RANGE: = 1.60
-const CUE_BLOCKER_MAX_PITCH: = 1.25
+# 球杆最多只做轻微自然抬高（约 10°），保持在视平线以下，
+# 避免杆尾升到镜头前放大挡住视野；画面遮挡由后斯诺镜头轻微侧移错开。
+const CUE_BLOCKER_MAX_PITCH: = 0.175
+const BLOCKER_LIFT_RADIUS: = 0.0052
 
 func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2, y: float, lift: float, start_pitch: float) -> float:
-	# 扫描整根球杆长度（从白球后方到杆尾）上的障碍球：按球杆与球体的实际间距求最小仰角，
-	# 确保杆身从障碍球上方越过而不是穿模。只改球杆姿态，不影响默认镜头。
+	# 扫描白球后方到镜头之间的球：
+	# 只在物理间隙不够时做有限度的抬杆；画面上的遮挡交给镜头轻微侧移错开，
+	# 保持整根球杆完整可见，也不让近镜头的杆尾放大挡住瞄准线。
 	var need_pitch: = start_pitch
+	var visible_limit: = clampf(stance_back - 0.02, 0.30, CUE_BLOCKER_RANGE)
+	var has_blocker: = false
+	var nearest_along: = INF
 	for i in range(1, balls.size()):
 		var ball: = balls[i]
 		if ball.sunk or ball.falling >= 0.0: continue
 		var v: = ball.location - base
 		var along: = v.dot(back)
-		if along < 0.028 or along > CUE_BLOCKER_RANGE: continue
+		if along < 0.028 or along > visible_limit: continue
 		var side: = absf(v.dot(across))
 		var taper: = clampf(along / 1.5, 0.0, 1.0)
 		var radius: = R + 0.0080 + 0.0048 * taper
 		if side >= radius: continue
+		has_blocker = true
+		nearest_along = minf(nearest_along, along)
 		var clearance: = sqrt(radius * radius - side * side)
 		var cur_h: = lift + y / maxf(0.25, cos(need_pitch)) + along * tan(need_pitch)
 		if cur_h >= clearance: continue
 		var lo: = need_pitch
 		var hi: = CUE_BLOCKER_MAX_PITCH
 		if lift + y / maxf(0.25, cos(hi)) + along * tan(hi) < clearance:
+			need_pitch = maxf(need_pitch, hi)
 			continue
-		for step in 28:
+		for step in 24:
 			var mid: = (lo + hi) * 0.5
 			var h: = lift + y / maxf(0.25, cos(mid)) + along * tan(mid)
 			if h < clearance:
@@ -580,6 +621,13 @@ func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, 
 			else:
 				hi = mid
 		need_pitch = hi
+	if has_blocker:
+		has_cue_blocker = true
+		var peek_t: = smoothstep(0.07, 0.22, nearest_along)
+		if stance_back > 0.79:
+			blocker_peek = lerpf(BLOCKER_PEEK_BROADCAST_NEAR, BLOCKER_PEEK_BROADCAST_FAR, peek_t)
+		else:
+			blocker_peek = lerpf(BLOCKER_PEEK_NORMAL_NEAR, BLOCKER_PEEK_NORMAL_FAR, peek_t)
 	return need_pitch
 
 const REST_TIP_RADIUS: = 0.0052
@@ -1202,61 +1250,6 @@ func _cue_mat(color: Color, roughness: float, metallic: float = 0.0, specular: f
 	material.set_shader_parameter("metallic", metallic)
 	material.set_shader_parameter("specular", specular)
 	return material
-
-func _ensure_ball_overlays(count: int) -> void :
-	while ball_overlays.size() < count:
-		var overlay: = MeshInstance3D.new()
-		var sphere: = SphereMesh.new()
-		sphere.radius = R
-		sphere.height = R * 2.0
-		sphere.radial_segments = 64
-		sphere.rings = 40
-		overlay.mesh = sphere
-		overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		overlay.visible = false
-		add_child(overlay)
-		ball_overlays.append(overlay)
-
-func _overlay_material_for(ball_value: int) -> ShaderMaterial:
-	var material: = ShaderMaterial.new()
-	material.shader = BALL_OVERLAY
-	var source: ShaderMaterial = ball_materials[ball_value]
-	for key in ["base_color", "resin_roughness", "coat_amount", "coat_roughness", "softbox_gain", "albedo_gain", "fill_glow", "softbox_tint", "ceiling_y"]:
-		material.set_shader_parameter(key, source.get_shader_parameter(key))
-	return material
-
-func _hide_ball_overlays() -> void :
-	for overlay in ball_overlays:
-		if overlay:
-			overlay.visible = false
-
-func _update_ball_overlays(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void :
-	# 低机位下白球后方的障碍球会与球杆在画面上重叠。球杆仍然完整保留并抬高越过球顶，
-	# 这里只给可能和球杆重叠的障碍球叠一层关闭深度测试的同材质球体，
-	# 让障碍球自然盖住球杆重叠区域，不裁切球杆，也不让球杆穿过球。
-	_ensure_ball_overlays(balls.size())
-	for i in range(1, balls.size()):
-		var overlay: = ball_overlays[i]
-		var ball: = balls[i]
-		var visible_overlay: = false
-		var along: = 0.0
-		if not ball.sunk and ball.falling < 0.0:
-			var v: = ball.location - base
-			along = v.dot(back)
-			var taper: = clampf(along / 1.5, 0.0, 1.0)
-			visible_overlay = along > 0.02 and along < CUE_BLOCKER_RANGE and absf(v.dot(across)) < R + 0.008 + 0.0048 * taper
-		overlay.visible = visible_overlay
-		if not visible_overlay:
-			continue
-		var material: = overlay.material_override as ShaderMaterial
-		if material == null or int(overlay.get_meta("ball_value", -1)) != ball.value:
-			material = _overlay_material_for(ball.value)
-			overlay.material_override = material
-			overlay.set_meta("ball_value", ball.value)
-		# 透明队列按 render_priority 排序：离镜头更近的障碍球最后绘制，压住更远的球和球杆。
-		material.render_priority = 70 + int(round(clampf(along / CUE_BLOCKER_RANGE, 0.0, 1.0) * 50.0))
-		overlay.position = _on_table(ball.location, R)
-		overlay.scale = Vector3.ONE
 
 func _cue_section(center: float, length: float, back: float, front: float, material: Material) -> void :
 	var component: = CylinderMesh.new()

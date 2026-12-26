@@ -133,6 +133,8 @@ var stance_camera_from: = Transform3D.IDENTITY
 var stance_fov_from: = 50.0
 var stance_camera_blend: = 1.0
 var stance_blend_duration: = STANCE_ENTER_TIME
+# 后斯诺时镜头轻微侧移量（米），平滑跟随 table_view.blocker_peek，避免遮挡瞄准线。
+var stance_peek: = 0.0
 var ai_stroke: = 0.0
 var cinematic: = true
 var quick_shot: = false
@@ -1168,7 +1170,8 @@ func _update_camera() -> void :
 	# 不做侧移、前探、抬高或焦点切换。低架杆出现时镜头仍保持在默认瞄准线的同一垂直平面内。
 	var stance_back: = 0.90 if broadcast_view else 0.69
 	var stance_height: = 0.44 if broadcast_view else 0.33
-	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
+	var peek_side: = Vector3( - forward.z, 0.0, forward.x)
+	var eye: = cue - forward * stance_back + peek_side * stance_peek + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * 0.77 + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	var stance_fov: = 45.0 if broadcast_view else 57.0
@@ -2292,7 +2295,11 @@ func _draw_aim() -> void :
 			scoreboard.queue_redraw()
 	if show and not _computer_turn():
 		_update_live_guide(_guide_power())
+	# 同步当前击球机位参数；球杆只做小幅抬升，后斯诺时镜头小幅侧移错开遮挡。
+	table_view.stance_back = 0.90 if broadcast_view else 0.69
 	var previous_slope: = table_view.cue_slope
+	var previous_peek: = table_view.blocker_peek
+	var previous_stance_peek: = stance_peek
 	var shown_cue_power: = clampf(selected_power, 0.0, 1.0) if stroke_mode == 1 and not charging else charge
 	var shown_tip: Vector2 = tip
 	var shown_in_stance: bool = in_stance
@@ -2309,7 +2316,16 @@ func _draw_aim() -> void :
 		shown_cue_power = remote_cue_power
 	table_view.show_aim(show, model.balls, aim, shown_cue_power, shown_in_stance, shown_tip, shown_guides, shown_stroke)
 
-	if not is_equal_approx(previous_slope, table_view.cue_slope) and (in_stance or remote_show) and not shot_view:
+	var peek_target: float = table_view.blocker_peek if shown_in_stance else 0.0
+	if stance_camera_blend < 1.0:
+		stance_peek = peek_target
+	else:
+		var peek_delta: float = get_process_delta_time()
+		stance_peek = lerpf(stance_peek, peek_target, 1.0 - exp( - peek_delta * 10.0))
+		if absf(stance_peek - peek_target) < 0.0004:
+			stance_peek = peek_target
+	var peek_changed: bool = not is_equal_approx(previous_peek, table_view.blocker_peek) or not is_equal_approx(previous_stance_peek, stance_peek)
+	if (not is_equal_approx(previous_slope, table_view.cue_slope) or peek_changed) and (in_stance or remote_show) and not shot_view:
 		_update_camera()
 
 func _begin_placement() -> void :
