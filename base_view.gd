@@ -36,14 +36,8 @@ var aim_assist_enabled: = true
 var cue_stick: Node3D
 # 当前击球机位参数，由 practice.gd 每帧同步，用来判断球杆在画面里是否会压到白球后方的障碍球。
 var stance_back: = 0.90
-# 后斯诺（障碍球在白球与镜头之间）时镜头轻微侧移的量（米），由 practice.gd 平滑跟随。
-# 不抬杆、不裁切、不叠层遮挡，只像真人侧头看线一样让球杆和障碍球在画面里错开。
-var blocker_peek: = 0.0
+# 白球后方（镜头与白球之间）存在障碍球时为 true；practice.gd 据此切到目标球正上方的俯视机位。
 var has_cue_blocker: = false
-const BLOCKER_PEEK_BROADCAST_NEAR: = 0.24
-const BLOCKER_PEEK_BROADCAST_FAR: = 0.16
-const BLOCKER_PEEK_NORMAL_NEAR: = 0.22
-const BLOCKER_PEEK_NORMAL_FAR: = 0.14
 var ball_nodes: Array[Node3D] = []
 var ball_materials: Array[ShaderMaterial] = []
 var shadow_material: = ShaderMaterial.new()
@@ -400,7 +394,6 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
 	cue_slope = 0.0
-	blocker_peek = 0.0
 	has_cue_blocker = false
 	if not active:
 		return
@@ -534,16 +527,11 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		lift = base_lift
 		pitch = base_pitch
 	if not HIGH_REST_ENABLED:
-		# 高架杆取消后不再画蜘蛛架。白球后方有其他球时，不把杆尾抬到镜头前，
-		# 而是小幅抬高整根球杆（杆头刚好碰到白球顶部），再配合镜头轻微侧移，
-		# 让整根球杆完整地从障碍球上方经过，不裁切、不叠层、也不挡住瞄准线。
-		if chosen_rest == 0:
-			lift = base_lift
-			var blocker_pitch: = _cue_blocker_pitch(balls, base, back, across, y, lift, base_pitch)
-			pitch = maxf(base_pitch, blocker_pitch)
-			if has_cue_blocker:
-				var clear_surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
-				lift = maxf(lift, R + BLOCKER_LIFT_RADIUS - clear_surface * sin(pitch))
+		# 高架杆取消后不再画蜘蛛架。白球后方（镜头与白球之间）有障碍球时，
+		# practice.gd 会切到目标球正上方的俯视机位；该机位下白球、障碍球与球杆共线，
+		# 球杆无论抬高多少都会在俯视投影里压过障碍球轮廓，所以后斯诺俯视期间隐藏球杆，
+		# 只保留白球、目标球、瞄准线与力度条，彻底避免杆压球/穿模；无阻挡时球杆照常显示。
+		_scan_cue_blocker(balls, base, back, across)
 		rest_blocker_along = 0.0
 	var axis: = frame * Basis(Vector3.RIGHT, - pitch)
 	var origin: = _on_table(base, R + lift) + axis.y * y
@@ -567,6 +555,8 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	if tip_limit < INF:
 		tip_gap = clampf(minf(tip_gap, tip_limit - surface - 0.002), 0.0, tip_gap)
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + tip_gap))
+	if not HIGH_REST_ENABLED and has_cue_blocker:
+		cue_stick.hide()
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
@@ -580,19 +570,10 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		cross_rest.show()
 
 const CUE_BLOCKER_RANGE: = 1.60
-# 球杆最多只做轻微自然抬高（约 10°），保持在视平线以下，
-# 避免杆尾升到镜头前放大挡住视野；画面遮挡由后斯诺镜头轻微侧移错开。
-const CUE_BLOCKER_MAX_PITCH: = 0.175
-const BLOCKER_LIFT_RADIUS: = 0.0052
 
-func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2, y: float, lift: float, start_pitch: float) -> float:
-	# 扫描白球后方到镜头之间的球：
-	# 只在物理间隙不够时做有限度的抬杆；画面上的遮挡交给镜头轻微侧移错开，
-	# 保持整根球杆完整可见，也不让近镜头的杆尾放大挡住瞄准线。
-	var need_pitch: = start_pitch
+func _scan_cue_blocker(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void:
+	# 扫描白球后方到镜头之间的球：只要有球挡在球杆后撤线上，就标记后斯诺俯视模式。
 	var visible_limit: = clampf(stance_back - 0.02, 0.30, CUE_BLOCKER_RANGE)
-	var has_blocker: = false
-	var nearest_along: = INF
 	for i in range(1, balls.size()):
 		var ball: = balls[i]
 		if ball.sunk or ball.falling >= 0.0: continue
@@ -603,32 +584,8 @@ func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, 
 		var taper: = clampf(along / 1.5, 0.0, 1.0)
 		var radius: = R + 0.0080 + 0.0048 * taper
 		if side >= radius: continue
-		has_blocker = true
-		nearest_along = minf(nearest_along, along)
-		var clearance: = sqrt(radius * radius - side * side)
-		var cur_h: = lift + y / maxf(0.25, cos(need_pitch)) + along * tan(need_pitch)
-		if cur_h >= clearance: continue
-		var lo: = need_pitch
-		var hi: = CUE_BLOCKER_MAX_PITCH
-		if lift + y / maxf(0.25, cos(hi)) + along * tan(hi) < clearance:
-			need_pitch = maxf(need_pitch, hi)
-			continue
-		for step in 24:
-			var mid: = (lo + hi) * 0.5
-			var h: = lift + y / maxf(0.25, cos(mid)) + along * tan(mid)
-			if h < clearance:
-				lo = mid
-			else:
-				hi = mid
-		need_pitch = hi
-	if has_blocker:
 		has_cue_blocker = true
-		var peek_t: = smoothstep(0.07, 0.22, nearest_along)
-		if stance_back > 0.79:
-			blocker_peek = lerpf(BLOCKER_PEEK_BROADCAST_NEAR, BLOCKER_PEEK_BROADCAST_FAR, peek_t)
-		else:
-			blocker_peek = lerpf(BLOCKER_PEEK_NORMAL_NEAR, BLOCKER_PEEK_NORMAL_FAR, peek_t)
-	return need_pitch
+		return
 
 const REST_TIP_RADIUS: = 0.0052
 const REST_ARM_RADIUS: = 0.0044
