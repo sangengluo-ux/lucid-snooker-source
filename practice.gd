@@ -133,11 +133,12 @@ var stance_camera_from: = Transform3D.IDENTITY
 var stance_fov_from: = 50.0
 var stance_camera_blend: = 1.0
 var stance_blend_duration: = STANCE_ENTER_TIME
-# 后斯诺（白球后方有障碍球）时切到目标球正上方俯视机位的平滑量 0..1，
-# 以及俯视机位对准的目标球台面坐标（平滑跟随，避免目标切换时镜头瞬移）。
+# 后斯诺（白球后方有障碍球）时切到斜后侧机位的平滑量 0..1，
+# 以及机位对准的目标球台面坐标（平滑跟随，避免目标切换时镜头瞬移）。
 var blocker_mix: = 0.0
-var overhead_center: = Vector2.ZERO
-var overhead_center_valid: = false
+var blocker_focus: = Vector2.ZERO
+var blocker_focus_valid: = false
+var blocker_side: = 1.0
 var ai_stroke: = 0.0
 var cinematic: = true
 var quick_shot: = false
@@ -1176,16 +1177,18 @@ func _update_camera() -> void :
 	var eye: = cue - forward * stance_back + Vector3.UP * (stance_height + fine_pitch * 0.95)
 	var stance: = Transform3D(Basis.IDENTITY, eye).looking_at(cue + forward * 0.77 + Vector3.UP * (0.045 + fine_pitch * 0.1))
 	var stance_fov: = 45.0 if broadcast_view else 57.0
-	if blocker_mix > 0.0005 and overhead_center_valid:
-		# 后斯诺：机位升到目标球正上方，屏幕上方朝瞄准方向，白球→目标球→袋口整条线无遮挡；
-		# 高度保持在台灯罩（底约 1.35m）以下，回看量让目标球落在画面上半部、白球落在底部。
-		var overhead_eye: = Vector3(overhead_center.x, 1.20, overhead_center.y)
-		var overhead_look: = Vector3(overhead_center.x, 0.026, overhead_center.y) - forward * 0.16
-		var overhead_dir: = overhead_look - overhead_eye
-		var overhead_pose: = Transform3D(_look_basis(overhead_dir, forward), overhead_eye)
-		var overhead_blend: = smoothstep(0.0, 1.0, blocker_mix)
-		stance = stance.interpolate_with(overhead_pose, overhead_blend)
-		stance_fov = lerpf(stance_fov, 60.0, overhead_blend)
+	if blocker_mix > 0.0005 and blocker_focus_valid:
+		# 后斯诺：斜后侧机位（非俯视），白球、障碍球、球杆与进球线在画面中分开；
+		# 球杆同时抬高越过障碍球（base_view.gd 负责），因此这里不再隐藏球杆。
+		var right: = Vector3( - forward.z, 0.0, forward.x)
+		var look_dist: = clampf((blocker_focus - camera_cue).dot(aim), 0.30, 0.95)
+		var look_ground: = camera_cue + aim * look_dist
+		var oblique_eye: = cue - forward * 0.55 + right * blocker_side * 0.80 + Vector3.UP * 0.62
+		var oblique_look: = Vector3(look_ground.x, 0.032, look_ground.y)
+		var oblique_pose: = Transform3D(Basis.IDENTITY, oblique_eye).looking_at(oblique_look, Vector3.UP)
+		var oblique_blend: = smoothstep(0.0, 1.0, blocker_mix)
+		stance = stance.interpolate_with(oblique_pose, oblique_blend)
+		stance_fov = lerpf(stance_fov, 40.0, oblique_blend)
 	var blend: = smoothstep(0.0, 1.0, view_progress)
 	camera.fov = lerpf(overview_fov, stance_fov, blend)
 	if camera_attributes:
@@ -1196,6 +1199,22 @@ func _update_camera() -> void :
 		camera.fov = lerpf(stance_fov_from, camera.fov, smoothstep(0.0, 1.0, stance_camera_blend))
 	camera.global_transform = stance_camera_from.interpolate_with(desired, smoothstep(0.0, 1.0, stance_camera_blend)) if stance_camera_blend < 1.0 else desired
 	camera.set_cull_mask_value(2, view_progress < 0.05 or (view_progress > 0.98 and stance_camera_blend > 0.98))
+
+func _pick_blocker_side() -> float:
+	# 斜视机位优先放在白球两侧空间更宽的一边，避免镜头退到看台或广告板里。
+	var white: = camera_cue
+	var right2: = Vector2( - aim.y, aim.x)
+	var room_r: = _side_room(white, right2)
+	var room_l: = _side_room(white, - right2)
+	return 1.0 if room_r >= room_l - 0.03 else - 1.0
+
+func _side_room(origin: Vector2, dir: Vector2) -> float:
+	var limit: = 2.4
+	if absf(dir.x) > 1e-05:
+		limit = minf(limit, (Table.HALF_LENGTH - 0.016 - origin.x * signf(dir.x)) / absf(dir.x))
+	if absf(dir.y) > 1e-05:
+		limit = minf(limit, (Table.HALF_WIDTH - 0.016 - origin.y * signf(dir.y)) / absf(dir.y))
+	return maxf(0.0, limit)
 
 func _look_basis(dir: Vector3, screen_up: Vector3) -> Basis:
 	var z: = -dir.normalized()
@@ -2313,7 +2332,7 @@ func _draw_aim() -> void :
 			scoreboard.queue_redraw()
 	if show and not _computer_turn():
 		_update_live_guide(_guide_power())
-	# 同步当前击球机位参数；后斯诺时切到目标球正上方俯视机位（俯视期间球杆收起避免压住障碍球）。
+	# 同步当前击球机位参数；后斯诺时切到斜后侧机位并露出抬高后的球杆。
 	table_view.stance_back = 0.90 if broadcast_view else 0.69
 	var previous_slope: = table_view.cue_slope
 	var shown_cue_power: = clampf(selected_power, 0.0, 1.0) if stroke_mode == 1 and not charging else charge
@@ -2333,7 +2352,7 @@ func _draw_aim() -> void :
 	table_view.show_aim(show, model.balls, aim, shown_cue_power, shown_in_stance, shown_tip, shown_guides, shown_stroke)
 
 	var previous_blocker_mix: = blocker_mix
-	var previous_overhead_center: = overhead_center
+	var previous_blocker_focus: = blocker_focus
 	var blocker_target: float = 1.0 if shown_in_stance and table_view.has_cue_blocker else 0.0
 	var focus_center: = Vector2.ZERO
 	var focus_valid: = false
@@ -2348,22 +2367,27 @@ func _draw_aim() -> void :
 	if stance_camera_blend < 1.0:
 		blocker_mix = blocker_target
 		if focus_valid:
-			overhead_center = focus_center
-			overhead_center_valid = true
+			blocker_focus = focus_center
+			blocker_focus_valid = true
+		if blocker_target > 0.5:
+			blocker_side = _pick_blocker_side()
 	else:
 		var mix_delta: float = get_process_delta_time()
+		var was_clear: bool = blocker_mix < 0.02 or not blocker_focus_valid
 		blocker_mix = lerpf(blocker_mix, blocker_target, 1.0 - exp( - mix_delta * 9.0))
 		if absf(blocker_mix - blocker_target) < 0.0005:
 			blocker_mix = blocker_target
+		if blocker_target > 0.5 and was_clear:
+			blocker_side = _pick_blocker_side()
 		if focus_valid:
-			if not overhead_center_valid or blocker_mix < 0.02:
-				overhead_center = focus_center
-				overhead_center_valid = true
+			if not blocker_focus_valid or blocker_mix < 0.02:
+				blocker_focus = focus_center
+				blocker_focus_valid = true
 			else:
-				overhead_center = overhead_center.lerp(focus_center, 1.0 - exp( - mix_delta * 12.0))
-				if overhead_center.distance_to(focus_center) < 0.0008:
-					overhead_center = focus_center
-	var blocker_changed: bool = not is_equal_approx(previous_blocker_mix, blocker_mix) or overhead_center.distance_to(previous_overhead_center) > 0.0001
+				blocker_focus = blocker_focus.lerp(focus_center, 1.0 - exp( - mix_delta * 12.0))
+				if blocker_focus.distance_to(focus_center) < 0.0008:
+					blocker_focus = focus_center
+	var blocker_changed: bool = not is_equal_approx(previous_blocker_mix, blocker_mix) or blocker_focus.distance_to(previous_blocker_focus) > 0.0001
 	if (not is_equal_approx(previous_slope, table_view.cue_slope) or blocker_changed) and (in_stance or remote_show) and not shot_view:
 		_update_camera()
 

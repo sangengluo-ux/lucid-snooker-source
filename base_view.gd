@@ -436,6 +436,7 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	pitch = maxf(pitch, deg_to_rad(elevation))
 	var base_lift: = lift
 	var base_pitch: = pitch
+	var raised_for_blocker: = false
 	# 后斯诺判定：只看白球到持杆手（镜头）之间这一小段，白球后方明显更远的球并不挡架桥手。
 	var blocked: = false
 	var blocker: Table.Ball = null
@@ -528,11 +529,14 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		pitch = base_pitch
 	if not HIGH_REST_ENABLED:
 		# 高架杆取消后不再画蜘蛛架。白球后方（镜头与白球之间）有障碍球时，
-		# practice.gd 会切到目标球正上方的俯视机位；该机位下白球、障碍球与球杆共线，
-		# 球杆无论抬高多少都会在俯视投影里压过障碍球轮廓，所以后斯诺俯视期间隐藏球杆，
-		# 只保留白球、目标球、瞄准线与力度条，彻底避免杆压球/穿模；无阻挡时球杆照常显示。
+		# practice.gd 会切到斜后侧机位；球杆按障碍球位置抬高越过球体并保持完整可见，
+		# 既不再隐藏/裁切球杆，也避免球杆穿过障碍球。
 		_scan_cue_blocker(balls, base, back, across)
 		rest_blocker_along = 0.0
+		var clear_pitch: = _cue_blocker_pitch(balls, base, back, across)
+		if clear_pitch > 0.0:
+			pitch = maxf(pitch, clear_pitch)
+			raised_for_blocker = true
 	var axis: = frame * Basis(Vector3.RIGHT, - pitch)
 	var origin: = _on_table(base, R + lift) + axis.y * y
 	var surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
@@ -552,11 +556,13 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		if near_surface < tip_limit:
 			tip_limit = near_surface
 	var tip_gap: = gap
-	if tip_limit < INF:
+	if raised_for_blocker:
+		# 斜视机位下侧看时，后撤距离会被透视放大成“球杆悬空脱节”；压缩到贴近白球的瞄准距离，
+		# 拉杆/出杆时仍保留轻微前后行程。
+		tip_gap = clampf(gap * 0.14, 0.0, 0.035)
+	elif tip_limit < INF:
 		tip_gap = clampf(minf(tip_gap, tip_limit - surface - 0.002), 0.0, tip_gap)
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + tip_gap))
-	if not HIGH_REST_ENABLED and has_cue_blocker:
-		cue_stick.hide()
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
@@ -570,9 +576,30 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 		cross_rest.show()
 
 const CUE_BLOCKER_RANGE: = 1.60
+const CUE_BLOCKER_MARGIN: = 0.0030
+
+func _cue_blocker_pitch(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> float:
+	# 球杆绕白球心抬高（杆头贴着白球表面向后上方滑），求能越过所有后方障碍球的最小仰角。
+	# 杆径按白蜡杆身从杆头向杆尾变粗估算，并留 3mm 余量，避免视觉上仍与球面相交。
+	var need_pitch: = 0.0
+	for i in range(1, balls.size()):
+		var ball: = balls[i]
+		if ball.sunk or ball.falling >= 0.0: continue
+		var v: = ball.location - base
+		var along: = v.dot(back)
+		if along < 0.028 or along > 1.40: continue
+		var side: = absf(v.dot(across))
+		var taper: = clampf((along - 0.06) / 0.90, 0.0, 1.0)
+		var cue_r: = 0.0054 + 0.0050 * taper
+		var need: = R + cue_r + CUE_BLOCKER_MARGIN
+		if side >= need: continue
+		var rise: = sqrt(need * need - side * side)
+		var sin_pitch: = clampf(rise / maxf(along, 0.03), 0.0, 0.92)
+		need_pitch = maxf(need_pitch, asin(sin_pitch))
+	return need_pitch
 
 func _scan_cue_blocker(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void:
-	# 扫描白球后方到镜头之间的球：只要有球挡在球杆后撤线上，就标记后斯诺俯视模式。
+	# 扫描白球后方到镜头之间的球：只要有球挡在球杆后撤线上，就标记后斯诺斜视模式。
 	var visible_limit: = clampf(stance_back - 0.02, 0.30, CUE_BLOCKER_RANGE)
 	for i in range(1, balls.size()):
 		var ball: = balls[i]
