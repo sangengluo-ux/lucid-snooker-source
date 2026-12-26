@@ -13,6 +13,7 @@ const CUE_ASH: = preload("res://cue_ash.gdshader")
 const CUE_WRAP: = preload("res://cue_wrap.gdshader")
 const CUE_SOLID: = preload("res://cue_solid.gdshader")
 const BALL_RESIN: = preload("res://ball_resin.gdshader")
+const BALL_OVERLAY: = preload("res://ball_resin_overlay.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
@@ -34,7 +35,7 @@ var guides: Node3D
 var aim_guides: Node3D
 var aim_assist_enabled: = true
 var cue_stick: Node3D
-var cue_clip_materials: Array[ShaderMaterial] = []
+var ball_overlays: Array[MeshInstance3D] = []
 var ball_nodes: Array[Node3D] = []
 var ball_materials: Array[ShaderMaterial] = []
 var shadow_material: = ShaderMaterial.new()
@@ -135,7 +136,6 @@ func _ready() -> void :
 	ash.set_shader_parameter("veneer_color", Color(0.90, 0.81, 0.64))
 	ash.set_shader_parameter("grain_wobble", 1.0)
 	ash.set_shader_parameter("pore_strength", 0.30)
-	cue_clip_materials.append(ash)
 	var ebony: = ShaderMaterial.new()
 	ebony.shader = CUE_ASH
 	ebony.set_shader_parameter("wood_light", Color(0.095, 0.070, 0.055))
@@ -147,7 +147,6 @@ func _ready() -> void :
 	ebony.set_shader_parameter("roughness_high", 0.30)
 	ebony.set_shader_parameter("sheen", 0.58)
 	ebony.set_shader_parameter("pore_strength", 0.5)
-	cue_clip_materials.append(ebony)
 	var brass: = _cue_mat(Color("#e6c47e"), 0.22, 0.90, 0.56)
 	var brass_dark: = _cue_mat(Color("#b18645"), 0.32, 0.85, 0.52)
 	var fiber: = _cue_mat(Color("#17191b"), 0.32)
@@ -157,7 +156,6 @@ func _ready() -> void :
 	wrap.set_shader_parameter("leather_high", Color(0.20, 0.175, 0.15))
 	wrap.set_shader_parameter("stitch_color", Color(0.52, 0.44, 0.32))
 	wrap.set_shader_parameter("length_m", 0.30)
-	cue_clip_materials.append(wrap)
 	var backing: = _cue_mat(Color("#182126"), 0.56)
 	var bumper: = _cue_mat(Color("#131313"), 0.52)
 	tip_material = _cue_mat(Color("#5f84a0"), 0.82)
@@ -391,6 +389,7 @@ func show_aim(active: bool, balls: Array[Table.Ball], direction: Vector2, power:
 	guides.visible = active
 	aim_guides.visible = active and show_guides and aim_assist_enabled
 	cue_stick.visible = active and in_stance
+	_hide_ball_overlays()
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
 	cue_slope = 0.0
@@ -536,7 +535,7 @@ func _pose_stick(balls: Array[Table.Ball], back: Vector2, offset: Vector2, tip: 
 	var origin: = _on_table(base, R + lift) + axis.y * y
 	var surface: = sqrt(maxf(0.0, R * R - offset.length_squared() - y * y))
 	cue_stick.transform = Transform3D(axis, origin + axis.z * (surface + 0.0904 + gap))
-	_apply_cue_clip(balls, base, back, across)
+	_update_ball_overlays(balls, base, back, across)
 	cue_slope = tan(pitch)
 	if spider: spider.hide()
 	if cross_rest: cross_rest.hide()
@@ -1202,30 +1201,62 @@ func _cue_mat(color: Color, roughness: float, metallic: float = 0.0, specular: f
 	material.set_shader_parameter("roughness", roughness)
 	material.set_shader_parameter("metallic", metallic)
 	material.set_shader_parameter("specular", specular)
-	cue_clip_materials.append(material)
 	return material
 
-func _apply_cue_clip(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void :
-	# 低机位下障碍球会挡住球杆：物理上已把杆身抬高越过球顶，
-	# 但投影里杆仍会从球体中间穿过。这里把位于障碍球靠镜头一侧的杆身裁掉，
-	# 裁切口落在障碍球轮廓内部并由球体本身遮挡，画面里只看到球杆在球后自然消失。
-	var cut: = 1000.0
+func _ensure_ball_overlays(count: int) -> void :
+	while ball_overlays.size() < count:
+		var overlay: = MeshInstance3D.new()
+		var sphere: = SphereMesh.new()
+		sphere.radius = R
+		sphere.height = R * 2.0
+		sphere.radial_segments = 64
+		sphere.rings = 40
+		overlay.mesh = sphere
+		overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		overlay.visible = false
+		add_child(overlay)
+		ball_overlays.append(overlay)
+
+func _overlay_material_for(ball_value: int) -> ShaderMaterial:
+	var material: = ShaderMaterial.new()
+	material.shader = BALL_OVERLAY
+	var source: ShaderMaterial = ball_materials[ball_value]
+	for key in ["base_color", "resin_roughness", "coat_amount", "coat_roughness", "softbox_gain", "albedo_gain", "fill_glow", "softbox_tint", "ceiling_y"]:
+		material.set_shader_parameter(key, source.get_shader_parameter(key))
+	return material
+
+func _hide_ball_overlays() -> void :
+	for overlay in ball_overlays:
+		if overlay:
+			overlay.visible = false
+
+func _update_ball_overlays(balls: Array[Table.Ball], base: Vector2, back: Vector2, across: Vector2) -> void :
+	# 低机位下白球后方的障碍球会与球杆在画面上重叠。球杆仍然完整保留并抬高越过球顶，
+	# 这里只给可能和球杆重叠的障碍球叠一层关闭深度测试的同材质球体，
+	# 让障碍球自然盖住球杆重叠区域，不裁切球杆，也不让球杆穿过球。
+	_ensure_ball_overlays(balls.size())
 	for i in range(1, balls.size()):
+		var overlay: = ball_overlays[i]
 		var ball: = balls[i]
-		if ball.sunk or ball.falling >= 0.0: continue
-		var v: = ball.location - base
-		var along: = v.dot(back)
-		if along < 0.012 or along > CUE_BLOCKER_RANGE: continue
-		if absf(v.dot(across)) >= R + 0.008: continue
-		cut = minf(cut, along + 0.002)
-	var enabled: = cut < 999.0
-	for material in cue_clip_materials:
-		if not material: continue
-		material.set_shader_parameter("clip_enabled", 1.0 if enabled else 0.0)
-		if enabled:
-			material.set_shader_parameter("clip_origin", base)
-			material.set_shader_parameter("clip_dir", back)
-			material.set_shader_parameter("clip_max", cut)
+		var visible_overlay: = false
+		var along: = 0.0
+		if not ball.sunk and ball.falling < 0.0:
+			var v: = ball.location - base
+			along = v.dot(back)
+			var taper: = clampf(along / 1.5, 0.0, 1.0)
+			visible_overlay = along > 0.02 and along < CUE_BLOCKER_RANGE and absf(v.dot(across)) < R + 0.008 + 0.0048 * taper
+		overlay.visible = visible_overlay
+		if not visible_overlay:
+			continue
+		var material: = overlay.material_override as ShaderMaterial
+		if material == null or int(overlay.get_meta("ball_value", -1)) != ball.value:
+			material = _overlay_material_for(ball.value)
+			overlay.material_override = material
+			overlay.set_meta("ball_value", ball.value)
+		# 透明队列按 render_priority 排序：离镜头更近的障碍球最后绘制，压住更远的球和球杆。
+		material.render_priority = 70 + int(round(clampf(along / CUE_BLOCKER_RANGE, 0.0, 1.0) * 50.0))
+		overlay.position = _on_table(ball.location, R)
+		overlay.scale = Vector3.ONE
 
 func _cue_section(center: float, length: float, back: float, front: float, material: Material) -> void :
 	var component: = CylinderMesh.new()

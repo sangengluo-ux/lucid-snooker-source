@@ -17,14 +17,8 @@ uniform vec3 splice_color : source_color = vec3(0.052, 0.036, 0.028);
 uniform vec3 veneer_color : source_color = vec3(0.88, 0.78, 0.60);
 uniform float grain_wobble = 1.0;
 uniform float pore_strength = 0.35;
-// 球杆后方有障碍球时，只裁掉被障碍球挡住的杆尾部分，避免从低机位看球杆穿过球体。
-uniform float clip_enabled = 0.0;
-uniform vec2 clip_origin = vec2(0.0);
-uniform vec2 clip_dir = vec2(0.0, 1.0);
-uniform float clip_max = 1000.0;
 
 varying vec3 shaft;
-varying vec2 clip_pos;
 
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -51,13 +45,9 @@ float fbm(vec2 p) {
 
 void vertex() {
 	shaft = VERTEX;
-	clip_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
 void fragment() {
-	if (clip_enabled > 0.5 && dot(clip_pos - clip_origin, clip_dir) > clip_max) {
-		discard;
-	}
 	// u 绕杆一周，shaft.y 沿杆长（米，向杆尾为正）
 	float u = atan(shaft.z, shaft.x) * 0.15915494 + 0.5;
 	float v = shaft.y * 5.0;
