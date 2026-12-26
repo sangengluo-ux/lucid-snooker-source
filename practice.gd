@@ -14,6 +14,7 @@ const OnlineLobbyScript: = preload("res://online_lobby.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const MatchAudio: = preload("res://match_audio.gd")
 const Director: = preload("res://camera_director.gd")
+const Helpers: = preload("res://practice_helpers.gd")
 const PREVIEW_POWER: = 0.6
 const AI_STROKE_TIME: = 0.24
 const DRILLS: = ["标准球局", "直球入袋", "反角薄球", "一库走位", "自由练习", "杆法对比", "清彩", "蛇彩", "中袋斜入"]
@@ -1198,10 +1199,7 @@ func _update_camera() -> void :
 	camera.set_cull_mask_value(2, view_progress < 0.05 or (view_progress > 0.98 and stance_camera_blend > 0.98))
 
 func _look_basis(dir: Vector3, screen_up: Vector3) -> Basis:
-	var z: = -dir.normalized()
-	var y: = (screen_up - z * screen_up.dot(z)).normalized()
-	var x: = y.cross(z).normalized()
-	return Basis(x, y, z)
+	return Helpers.look_basis(dir, screen_up)
 
 func _smooth_observation_camera(delta: float) -> void :
 	var changed: = false
@@ -1516,9 +1514,7 @@ func _update_stroke(event: InputEventMouseMotion) -> void :
 			_fire_stroke()
 
 func _stroke_pull_per_pixel() -> float:
-	var viewport_height: = maxf(get_viewport().get_visible_rect().size.y, 1.0)
-	var display_scale: = maxf(viewport_height / 800.0, 1.0)
-	return STROKE_PULL_PER_PIXEL / display_scale
+	return Helpers.stroke_pull_per_pixel(get_viewport().get_visible_rect().size.y, STROKE_PULL_PER_PIXEL)
 
 func _release_stroke() -> void :
 	if not charging:
@@ -1713,23 +1709,8 @@ func _focus_returned() -> void :
 
 
 
-const STROKE_MAP: = [
-	Vector3(0.0, 0.055, 3.0), Vector3(0.05, 0.29, 6.0), Vector3(0.1, 0.69, 9.0), 
-	Vector3(0.15, 1.23, 12.0), Vector3(0.2, 1.91, 12.5), Vector3(0.25, 2.48, 8.0), 
-	Vector3(0.35, 2.99, 4.1), Vector3(0.58, 3.9, 4.3), 
-	Vector3(0.8, 5.12, 6.0), Vector3(1.0, 7.35, 11.0)]
-
 func _shot_speed(power: float) -> float:
-	var p: = clampf(power, 0.0, 1.0)
-	for i in range(1, STROKE_MAP.size()):
-		var b: Vector3 = STROKE_MAP[i]
-		if p > b.x: continue
-		var a: Vector3 = STROKE_MAP[i - 1]
-		var span: = b.x - a.x
-		var t: float = clampf((p - a.x) / span, 0.0, 1.0)
-		var speed: = lerpf(a.y, b.y, t * t * (3.0 - 2.0 * t)) + span * t * (1.0 - t) * ((1.0 - t) * a.z - t * b.z)
-		return speed * max_shot_speed / 4.8
-	return 7.35 * max_shot_speed / 4.8
+	return Helpers.shot_speed(power, max_shot_speed)
 
 func _process(delta: float) -> void :
 	_update_spin_hud()
@@ -1972,7 +1953,7 @@ func _update_preview(_delta: float) -> void :
 		table_view.show_prediction(preview)
 
 func _display_power(raw: float) -> float:
-	return roundi(clampf(raw, 0.0, 1.0) * 100.0) / 100.0
+	return Helpers.display_power(raw)
 
 func _guide_power() -> float:
 	if charging:
@@ -3031,56 +3012,16 @@ func _drag_alt_cue_tip(screen_position: Vector2) -> void :
 	tip_control.set_tip(Vector2(alt_spin_start_tip.x + displacement.x, alt_spin_start_tip.y - displacement.y))
 
 func _hud_panel(parent: Control, bottom: bool, height: int) -> HBoxContainer:
-	var panel: = PanelContainer.new()
-	parent.add_child(panel)
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE if bottom else Control.PRESET_TOP_WIDE)
-	panel.offset_left = 27
-	panel.offset_right = -27
-	panel.offset_top = - height if bottom else 20
-	panel.offset_bottom = -89 if bottom else height
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	var row: = HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 18)
-	panel.add_child(row)
-	return row
+	return Helpers.hud_panel(parent, bottom, height)
 
 func _label(parent: Control, text: String, size: int, color: Color) -> Label:
-	var label: = Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color("#101619"))
-	label.add_theme_constant_override("outline_size", 4)
-	parent.add_child(label)
-	return label
+	return Helpers.label(parent, text, size, color)
 
 func _button(parent: Control, title: String, callback: Callable) -> Button:
-	var button: = Button.new()
-	button.text = title
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(94, 40)
-	_style_button(button)
-	button.pressed.connect(callback)
-	parent.add_child(button)
-	return button
+	return Helpers.button(parent, title, callback, GOLD, IVORY)
 
 func _style_button(button: Button) -> void :
-	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", _style(Color("#2b4561"), Color("#7090b6"), 4))
-	button.add_theme_stylebox_override("pressed", _style(Color("#142233"), Color(GOLD, 0.65), 4))
-	button.add_theme_color_override("font_color", IVORY)
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_outline_color", Color("#101619"))
-	button.add_theme_constant_override("outline_size", 4)
+	Helpers.style_button(button, GOLD, IVORY)
 
 func _style(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style: = StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	return style
+	return Helpers.style(fill, border, radius)
