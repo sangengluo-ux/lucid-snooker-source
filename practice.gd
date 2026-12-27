@@ -1582,6 +1582,23 @@ func release_directed_shot() -> void :
 	ai_stage = 0
 	_launch(directed_speed, directed_tip)
 
+func _reset_tip_after_shot() -> void :
+	# 每杆出杆后击球点自动回中，避免上一杆的加塞残留到下一杆。
+	if tip == Vector2.ZERO:
+		return
+	tip = Vector2.ZERO
+	if tip_button != null:
+		tip_button.tip = tip
+		tip_button.queue_redraw()
+
+func _apply_guide_throw(contact: AimGeometry.Contact, speed: float) -> void :
+	# 侧塞会让目标球偏转（throw）：实时进球扇形按实际偏转后的方向画，避免“线说能进、球却偏出去”。
+	if contact == null or contact.ball < 0 or absf(tip.x) < 0.005:
+		return
+	if contact.object_direction.length_squared() < 0.5:
+		return
+	contact.object_direction = contact.object_direction.rotated(model.throw_deflection(speed, tip, contact.cut_angle))
+
 func _launch(speed: float, offset: Vector2, responsive_camera: bool = false, from_network: bool = false) -> void :
 	if ending: return
 	if online_active and not from_network:
@@ -1598,6 +1615,7 @@ func _launch(speed: float, offset: Vector2, responsive_camera: bool = false, fro
 	if drill == 0:
 		rules.begin_shot(model)
 	model.strike(aim, speed, offset)
+	_reset_tip_after_shot()
 	shot_in_progress = true
 	quick_shot = responsive_camera or not cinematic
 	shot_view = true
@@ -1920,6 +1938,7 @@ func _update_preview(_delta: float) -> void :
 		if model.elevation > 0.0:
 			if preview.live_in.size() >= 2:
 				table_view.show_incoming(preview.live_in, Table.BALL_RADIUS if preview.live_hit.ball >= 0 else 0.0)
+				_apply_guide_throw(preview.live_hit, guide_speed)
 				table_view.show_pot_guide(preview.live_hit, INF, power, guide_speed)
 			else:
 				# 预览刚重启时 live_in 只有起点：先用直线瞄准带兜底，绝不把白线清空。
@@ -1929,6 +1948,7 @@ func _update_preview(_delta: float) -> void :
 				if shape.distance > rail + 0.012:
 					shape.ball = -1
 				shape.cut_angle = absf(aim.angle_to(shape.object_direction))
+				_apply_guide_throw(shape, guide_speed)
 				table_view.show_live_guide(cue, aim, minf(shape.distance, rail), Table.BALL_RADIUS if shape.ball >= 0 else 0.0)
 				table_view.show_pot_guide(shape, INF, power, guide_speed)
 		return
@@ -1995,6 +2015,7 @@ func _update_live_guide(power: float = 0.6) -> void :
 	if shape.distance > rail_distance + 0.012:
 		shape.ball = -1
 	shape.cut_angle = absf(aim.angle_to(shape.object_direction))
+	_apply_guide_throw(shape, _shot_speed(shown_power))
 	table_view.show_pot_guide(shape, INF, shown_power, _shot_speed(shown_power))
 	table_view.show_live_guide(cue, aim, minf(shape.distance, rail_distance), Table.BALL_RADIUS if shape.ball >= 0 else 0.0)
 

@@ -10,10 +10,13 @@ const SPOTS: = [
 	Vector2(BAULK_X, D_RADIUS), Vector2(BAULK_X, - D_RADIUS), Vector2(BAULK_X, 0.0), 
 	Vector2.ZERO, Vector2(HALF_LENGTH / 2.0, 0.0), Vector2(HALF_LENGTH - 0.324, 0.0)
 ]
-const CORNER_MOUTH: = 0.08415
-const SIDE_MOUTH: = 0.09921
-const CORNER_GAP: = 0.059503
-const SIDE_GAP: = 0.049605
+# 物理袋口宽度向台子模型的视觉袋口（角袋约 137mm、中袋 164mm 以上）靠拢，但不过度放大：
+# 角袋 96mm、中袋 110mm（原 84.15 / 99.21），减少“看着在袋口里、物理却撞到看不见的袋角”。
+const CORNER_MOUTH: = 0.096
+const SIDE_MOUTH: = 0.110
+# 库边收口：让库边线段靠近袋口的那一端（袋口鼻尖）正好落在物理袋角的起点上。
+const CORNER_GAP: = CORNER_MOUTH * 0.70710678
+const SIDE_GAP: = SIDE_MOUTH * 0.5
 const JAW_DEPTH: = 0.090
 const JAW_THROAT: = 0.012
 const JAW_SEGMENTS: = 12
@@ -27,9 +30,9 @@ const SLIDING_FRICTION: = 1.18
 const SPIN_LIMIT: = 0.8
 const CUSHION_FRICTION: = 0.14
 
-# x: 袋口两鼻之间宽度；y: 捕获/阴影判定半径；z: 0；w: 袋角回弹。
-const SIDE_POCKET: = Vector4(SIDE_MOUTH, SIDE_MOUTH * 0.5, 0.0, 0.65)
-const CORNER_POCKET: = Vector4(CORNER_MOUTH, CORNER_MOUTH * 0.5, 0.0, 0.70)
+# x: 袋口两鼻之间宽度；y: 捕获/阴影判定半径（沿用旧值，袋口阴影与相机判定范围保持不变）；z: 0；w: 袋角回弹。
+const SIDE_POCKET: = Vector4(SIDE_MOUTH, 0.049605, 0.0, 0.50)
+const CORNER_POCKET: = Vector4(CORNER_MOUTH, 0.042075, 0.0, 0.52)
 
 const SIDE_CAPTURE: = Vector4(0.18, 4.4, 0.12, 0.005)
 const CORNER_CAPTURE: = Vector4(0.23, 3.05, 0.37, 0.02)
@@ -46,6 +49,7 @@ class Ball:
 	var velocity: = Vector2.ZERO
 	var roll: = Vector2.ZERO
 	var side_spin: = 0.0
+	var throw_scale: = 1.0
 	var cushion_time: = 0.0
 	var cushion_hits: = 0
 	var cushion_lift: = 0.0
@@ -233,6 +237,25 @@ func strike(direction: Vector2, speed: float, tip: Vector2 = Vector2.ZERO) -> vo
 	cue.velocity = direction * speed
 	cue.roll = direction * (speed * _spin_ratio(offset))
 	cue.side_spin = speed * offset.x * 1.22
+	# 侧旋传给目标球的偏转（throw）：高/低杆和大力击球都会明显减小，最多打六折/七折。
+	cue.throw_scale = _throw_scale(speed, offset)
+
+static func _throw_scale(speed: float, tip: Vector2) -> float:
+	return (1.0 - 0.40 * clampf(absf(tip.y) / 0.55, 0.0, 1.0)) * lerpf(1.0, 0.78, smoothstep(2.2, 6.5, speed))
+
+# 侧旋 throw 上限：tan(1.6°) ≈ 0.028；斜率从原来的 slip / 7 收窄到 slip / 13.5。
+const THROW_LIMIT: = 0.028
+const THROW_FACTOR: = 13.5
+
+func throw_deflection(speed: float, tip: Vector2, cut_angle: float) -> float:
+	# 估算目标球被侧旋带偏的角度（弧度）：与 _collide_balls 的 jt 公式保持一致，供瞄准扇形预览使用。
+	var side: float = speed * tip.x * 1.22
+	if absf(side) < 1e-05:
+		return 0.0
+	var approach: = speed * maxf(0.2, cos(cut_angle))
+	var impulse: = (1.0 + ball_restitution) * 0.5 * approach
+	var jt: = clampf( - side * _throw_scale(speed, tip) / THROW_FACTOR, - THROW_LIMIT * impulse, THROW_LIMIT * impulse)
+	return atan2(jt, impulse)
 
 func spot_cue() -> void :
 	for row in range(6):
@@ -393,11 +416,24 @@ func _keep_ball_on_bed(ball: Ball) -> void :
 			ball.velocity.y *= - cushion_restitution
 			ball.roll.y = ball.velocity.y
 
+static func _near_pocket_nose(point: Vector2, index: int) -> bool:
+	# 库边鼻尖 = 袋口两端与库边相接的端点；球心离鼻尖 40mm 以内（沿库边约 30mm）才算撞鼻尖，
+	# 其余库边仍走普通库边回弹，不能被袋角阻尼误伤。
+	var tangent: = pocket_outward(index).orthogonal()
+	var half: = pocket_profile(index).x * 0.5
+	var center: = pocket_center(index)
+	var reach: = BALL_RADIUS + 0.014
+	return point.distance_squared_to(center + tangent * half) < reach * reach or point.distance_squared_to(center - tangent * half) < reach * reach
+
 func _collide_rails(ball: Ball) -> void :
+	# 撞到库边靠近袋口的那一段（鼻尖）= 按袋角（阻尼更大）处理，
+	# 不再用整条库边的回弹系数把球高速弹回台面。
+	var nearby: = _nearest_pocket(ball.location)
+	var at_nose: = _near_pocket_nose(ball.location, nearby)
 	for rail in rails:
 		var start: = Vector2(rail.x, rail.y)
 		var finish: = Vector2(rail.z, rail.w)
-		_collide_segment(ball, rail, - rail_outward(start, finish))
+		_collide_segment(ball, rail, - rail_outward(start, finish), nearby if at_nose else - 1)
 	for first in range(0, jaws.size(), 12):
 		var start: = Vector2(jaws[first].x, jaws[first].y)
 		if start.distance_squared_to(ball.location) > 0.141 * 0.141:
@@ -522,8 +558,8 @@ func _collide_balls(a: Ball, b: Ball, dt: float) -> bool:
 		b.velocity -= impulse
 		var tang: = Vector2( - impact_normal.y, impact_normal.x)
 		var slip: = - a.side_spin - b.side_spin
-		var lim: = 0.045 * impulse.length()
-		var jt: = clampf(slip / 7.0, - lim, lim)
+		var lim: = THROW_LIMIT * impulse.length()
+		var jt: = clampf(slip * a.throw_scale / THROW_FACTOR, - lim, lim)
 		a.velocity -= jt * tang
 		b.velocity += jt * tang
 		a.side_spin += 2.5 * jt
