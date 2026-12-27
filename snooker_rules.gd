@@ -44,6 +44,8 @@ var shot_from_original: = false
 var shot_warned: = false
 var shot_sequence_full: = false
 var shot_full_ball: = false
+# 击球前白球到“本球”是否存在直线通路（未被斯诺克），决定未先击中目标球时是否判 Foul and a Miss。
+var shot_direct_on: = false
 var shot_touch_on: Array[int] = []
 
 func remaining() -> int:
@@ -91,6 +93,7 @@ func rack(table: Table) -> void :
 	shot_warned = false
 	shot_sequence_full = false
 	shot_full_ball = false
+	shot_direct_on = false
 	shot_touch_on.clear()
 	before_free = false
 	before_nomination = -1
@@ -149,6 +152,7 @@ func begin_shot(table: Table) -> void :
 	shot_sequence_full = miss_original_full
 	shot_touch_on = _touching_on_indices(table)
 	shot_full_ball = _full_ball_available(table)
+	shot_direct_on = _direct_on_available(table)
 	miss_sequence_active = false
 
 func can_hit(value: int) -> bool:
@@ -411,6 +415,53 @@ func _central_path_clear(table: Table, origin: Vector2, target_index: int, only_
 			return false
 	return true
 
+func _direct_on_available(table: Table) -> bool:
+	# WPBSA 规则 14(c)：击球前白球到“本球（或可能成为本球的球）”是否存在一条不被非本球阻挡的直线通路，
+	# 哪怕只能看到球的边缘也算。存在 → 未先击中要判 Foul and a Miss；完全看不到本球 → 只判普通犯规。
+	# 注意：规则 17“斯诺克”要求两颗极端边缘都被挡，比 14(c) 更严，不能直接用 _snookered 代替这里的判断。
+	if table.balls[0].sunk:
+		# 白球在手（D 区摆球）：只要 D 区存在能直接看到本球的摆球点，就不算完全无法击中。
+		return not _snookered(table)
+	var origin: = table.balls[0].location
+	if nominated >= 0:
+		return _edge_clear(table, origin, nominated, false)
+	if phase == Phase.COLOUR and declared_colour >= 2:
+		return _edge_clear(table, origin, FIRST_COLOUR + declared_colour - 2, false)
+	for index in range(1, table.balls.size()):
+		var ball: = table.balls[index]
+		if ball.sunk or not can_hit(ball.value):
+			continue
+		if _edge_clear(table, origin, index, true):
+			return true
+	return false
+
+func _edge_clear(table: Table, origin: Vector2, target_index: int, skip_on_as_blockers: bool) -> bool:
+	# 白球到目标球任一侧极端边缘的直线通路是否畅通；skip_on_as_blockers=true 时“本球”不算障碍（红球阶段的其它红球等）。
+	if target_index < 1 or target_index >= table.balls.size() or table.balls[target_index].sunk:
+		return false
+	var target: = table.balls[target_index].location
+	var offset: = target - origin
+	var diameter: = Table.BALL_RADIUS * 2.0
+	if offset.length() <= diameter + 0.0001:
+		return true
+	var deviation: = asin(diameter / offset.length())
+	var run: = sqrt(offset.length_squared() - diameter * diameter)
+	for side: float in [-1.0, 1.0]:
+		var edge: = origin + offset.normalized().rotated(side * deviation) * run
+		var clear: = true
+		for i in range(1, table.balls.size()):
+			if i == target_index or table.balls[i].sunk:
+				continue
+			if skip_on_as_blockers and can_hit(table.balls[i].value):
+				continue
+			var near: = Geometry2D.get_closest_point_to_segment(table.balls[i].location, origin, edge)
+			if near.distance_squared_to(table.balls[i].location) < (diameter - 8e-05) ** 2:
+				clear = false
+				break
+		if clear:
+			return true
+	return false
+
 func finish_shot(table: Table, duel: bool = false, interactive: bool = false) -> String:
 	var surrogate: = nominated
 	var declared: = declared_colour
@@ -591,7 +642,9 @@ func finish_shot(table: Table, duel: bool = false, interactive: bool = false) ->
 		var miss_called: = false
 		if interactive and first_illegal:
 			var continuing_full_sequence: bool = was_from_original and prev_full and prev_streak >= 1
-			if continuing_full_sequence or (not over_before and not beyond()):
+			# WPBSA 规则 14(a)(ii)：击球前白球被斯诺克、根本看不到/打不到本球时，未击中不判 Foul and a Miss，
+			# 只按普通犯规罚分（对手可选接手或让犯规方从当前球位重打，没有“复位重解”）。
+			if shot_direct_on and (continuing_full_sequence or (not over_before and not beyond())):
 				miss_called = true
 		var third_miss: bool = false
 		if miss_called:
@@ -631,6 +684,8 @@ func finish_shot(table: Table, duel: bool = false, interactive: bool = false) ->
 			if interactive:
 				if last_miss:
 					return "%s 犯规，对手加 %d 分（Foul and a miss）。可接手、让对手重打，或复位重解。" % [offender, highest]
+				if first_illegal and not shot_direct_on:
+					return "%s 犯规，对手加 %d 分（被斯诺克未先击中目标球，不判 miss）。可接手，或让对手从当前球位重打。" % [offender, highest]
 				return "%s 犯规，对手加 %d 分。可接手，或让对手从当前球位重打。" % [offender, highest]
 			if table.balls[0].sunk:
 				table.spot_cue()
