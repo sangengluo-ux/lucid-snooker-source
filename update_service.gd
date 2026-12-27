@@ -3,9 +3,19 @@ extends Node
 const REPO := "sangengluo-ux/lucid-snooker-updates"
 const MANIFEST_URL := "https://github.com/%s/releases/latest/download/version.json" % REPO
 const API_RELEASE_URL := "https://api.github.com/repos/%s/releases/latest" % REPO
-const CHECK_TIMEOUT := 6.0
+const CHECK_TIMEOUT := 10.0
 const API_TIMEOUT := 12.0
-const DOWNLOAD_TIMEOUT := 600.0
+const DOWNLOAD_TIMEOUT := 1800.0
+# 分块并行下载：GitHub 跨境直连单连接速度会掉到 40–60 KB/s，且旧版 600 秒总超时会在 10 分钟时
+# 把下到一半的包直接判失败。改成 4MB 分块 × 6 路并发 Range 下载，已完成分块跨重试/重启复用（断点续传），
+# 单块 15 秒无进展才重连，不再有总时长超时。
+const CHUNK_SIZE := 4194304
+const CHUNK_PARALLEL := 6
+const CHUNK_TIMEOUT := 300.0
+const CHUNK_STALL_MS := 15000
+const CHUNK_MAX_TRIES := 10
+const RESOLVE_TIMEOUT := 15.0
+const SIGNED_REFRESH_MS := 1800000
 const API_JSON_HEADERS := ["Accept: application/vnd.github+json", "User-Agent: LucidSnooker-Update"]
 const API_ASSET_HEADERS := ["Accept: application/octet-stream", "User-Agent: LucidSnooker-Update"]
 
@@ -25,6 +35,19 @@ var _file_count: int = 0
 var _file_done_bytes: int = 0
 var _current_expected: int = 0
 var _total_bytes: int = 0
+
+var _parts: Array = []
+var _parts_done: int = 0
+var _parts_chunk_count: int = 0
+var _parts_queue: Array = []
+var _parts_failed: bool = false
+var _signed_url: String = ""
+var _signed_source: String = ""
+var _signed_ms: int = 0
+var _speed_bytes: int = 0
+var _speed_ms: int = 0
+var _speed_bps: float = 0.0
+var _retry_count: int = 0
 
 var _font: SystemFont
 var _badge_layer: CanvasLayer
@@ -531,8 +554,29 @@ func begin_update() -> void:
 	var updates_dir: String = ProjectSettings.globalize_path("user://updates")
 	var staging_dir: String = updates_dir.path_join("staging")
 	DirAccess.make_dir_recursive_absolute(updates_dir)
-	_remove_dir_recursive(staging_dir)
-	DirAccess.make_dir_recursive_absolute(staging_dir)
+	# 断点续传：清单（文件大小/哈希）没变就保留上次下好的分块，不再每次从 0 开始。
+	var meta_path: String = updates_dir.path_join("download_meta.json")
+	var manifest_sig: String = _manifest_signature(files)
+	var keep_staging: bool = false
+	if DirAccess.dir_exists_absolute(staging_dir) and FileAccess.file_exists(meta_path):
+		var old_meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+		if typeof(old_meta) == TYPE_DICTIONARY and str((old_meta as Dictionary).get("sig", "")) == manifest_sig:
+			keep_staging = true
+	if not keep_staging:
+		_remove_dir_recursive(staging_dir)
+		DirAccess.make_dir_recursive_absolute(staging_dir)
+		var mf: FileAccess = FileAccess.open(meta_path, FileAccess.WRITE)
+		if mf != null:
+			mf.store_string(JSON.stringify({"sig": manifest_sig, "version": latest_version}))
+			mf.close()
+	_log("staging_%s" % ("resume" if keep_staging else "fresh"))
+	_parts_chunk_count = 0
+	_parts.clear()
+	_parts_done = 0
+	_speed_bps = 0.0
+	_speed_ms = 0
+	_speed_bytes = 0
+	_retry_count = 0
 	var base_url: String = str(latest_manifest.get("base_url", "")).strip_edges()
 	if base_url == "":
 		base_url = "https://github.com/%s/releases/download/v%s/" % [REPO, latest_version]
@@ -578,7 +622,15 @@ func begin_update() -> void:
 		var expected_size: int = int(entry.get("size", -1))
 		_current_expected = expected_size
 		_log("file_download %d/%d %s via=%s" % [idx + 1, files.size(), file_name, "api" if use_api else "direct"])
-		var err: int = await _download_file(download_url, dest, PackedStringArray(API_ASSET_HEADERS) if use_api else PackedStringArray())
+		var file_headers: PackedStringArray = PackedStringArray(API_ASSET_HEADERS) if use_api else PackedStringArray()
+		_file_index = idx
+		_parts_chunk_count = 0
+		_parts.clear()
+		_parts_done = 0
+		_speed_bps = 0.0
+		_speed_ms = 0
+		_speed_bytes = 0
+		var err: int = await _download_any(download_url, dest, file_headers, expected_size)
 		if err != OK and not use_api and entry_url == "":
 			_log("direct_download_failed %s" % file_name)
 			var release_retry: Dictionary = await _fetch_api_release()
@@ -587,7 +639,10 @@ func begin_update() -> void:
 				use_api = true
 				download_url = api_url
 				_log("retry_download_via_api %s" % file_name)
-				err = await _download_file(download_url, dest, PackedStringArray(API_ASSET_HEADERS))
+				_parts_chunk_count = 0
+				_parts.clear()
+				_parts_done = 0
+				err = await _download_any(download_url, dest, PackedStringArray(API_ASSET_HEADERS), expected_size)
 		if err != OK:
 			_fail_download("下载 %s 失败，请检查网络后重试。" % file_name)
 			return
@@ -608,7 +663,234 @@ func begin_update() -> void:
 		if _progress_bar != null:
 			_progress_bar.value = 100.0 if idx + 1 >= files.size() else clampf(float(_file_done_bytes) / float(maxi(_total_bytes, 1)) * 100.0, 0.0, 99.0)
 	_log("download_complete files=%d bytes=%d" % [files.size(), _file_done_bytes])
+	DirAccess.remove_absolute(meta_path)
 	_launch_apply_script(staging_dir)
+
+func _manifest_signature(files: Array) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for entry in files:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var e: Dictionary = entry as Dictionary
+		parts.append("%s|%s|%s" % [str(e.get("path", "")), str(e.get("size", "")), str(e.get("sha256", "")).to_lower()])
+	return "|".join(parts)
+
+func _download_any(url: String, dest: String, headers: PackedStringArray, expected: int) -> int:
+	if expected > 0 and url != "":
+		return await _download_file_fast(url, dest, headers, expected)
+	_parts_chunk_count = 0
+	return await _download_file(url, dest, headers)
+
+func _part_path(parts_dir: String, index: int) -> String:
+	return parts_dir.path_join("part_%03d.bin" % index)
+
+func _resolve_signed(url: String, headers: PackedStringArray) -> String:
+	# api.github.com 的资产地址会 302 到带签名的临时直链（约 1 小时有效）：先单独取 Location，
+	# 之后所有分块 Range 请求直连这个直链，不再每块都绕一次 API 重定向。
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = RESOLVE_TIMEOUT
+	req.max_redirects = 0
+	add_child(req)
+	var t0: int = Time.get_ticks_msec()
+	var err: int = req.request(url, headers)
+	if err != OK:
+		req.queue_free()
+		return ""
+	var res: Array = await req.request_completed
+	req.queue_free()
+	var code: int = int(res[1])
+	var location: String = ""
+	for h in (res[2] as PackedStringArray):
+		if h.to_lower().begins_with("location:"):
+			location = h.substr(h.find(":") + 1).strip_edges()
+			break
+	if code >= 300 and code < 400 and location != "":
+		_signed_url = location
+	elif code == 200:
+		_signed_url = url
+	else:
+		_log("signed_resolve_failed code=%d result=%d ms=%d" % [code, int(res[0]), Time.get_ticks_msec() - t0])
+		return ""
+	_signed_source = url
+	_signed_ms = Time.get_ticks_msec()
+	_log("signed_ok code=%d ms=%d" % [code, _signed_ms - t0])
+	return _signed_url
+
+func _download_file_fast(url: String, dest: String, headers: PackedStringArray, expected: int) -> int:
+	# 4MB 分块 × 6 路并发 Range 下载 + 断点续传：已完成且大小正确的小块直接复用；
+	# 每块独立超时（300 秒）和停滞重连（15 秒无新字节就换一条新连接），取消总时长超时。
+	var parts_dir: String = dest + ".parts"
+	DirAccess.make_dir_recursive_absolute(parts_dir)
+	var count: int = int(ceili(float(expected) / float(CHUNK_SIZE)))
+	_parts.clear()
+	_parts_done = 0
+	_parts_failed = false
+	_parts_queue.clear()
+	_retry_count = 0
+	_parts_chunk_count = count
+	for i in range(count):
+		var start: int = i * CHUNK_SIZE
+		var size: int = mini(CHUNK_SIZE, expected - start)
+		var path: String = _part_path(parts_dir, i)
+		var part: Dictionary = {"index": i, "start": start, "size": size, "path": path, "state": "queued", "tries": 0, "req": null, "last_got": 0, "last_ms": 0, "result": - 1, "code": 0}
+		if _file_size(path) == size:
+			part["state"] = "done"
+			_parts_done += size
+		else:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+			_parts_queue.append(i)
+		_parts.append(part)
+	_log("chunked_begin file=%s bytes=%d chunks=%d pending=%d parallel=%d" % [dest.get_file(), expected, count, _parts_queue.size(), CHUNK_PARALLEL])
+	if _parts_queue.is_empty():
+		var merged_now: int = _merge_parts(dest, parts_dir, count)
+		_parts_chunk_count = 0
+		return merged_now
+	var t_begin: int = Time.get_ticks_msec()
+	var resolve_failures: int = 0
+	while _parts_done < expected and not _parts_failed:
+		var now_ms: int = Time.get_ticks_msec()
+		if _signed_url == "" or _signed_source != url or now_ms - _signed_ms > SIGNED_REFRESH_MS:
+			_signed_url = ""
+			var ok_url: String = await _resolve_signed(url, headers)
+			if ok_url == "":
+				resolve_failures += 1
+				if resolve_failures >= 4:
+					_parts_failed = true
+					_log("chunked_resolve_gave_up tries=%d" % resolve_failures)
+					break
+				await get_tree().create_timer(1.5).timeout
+				continue
+			resolve_failures = 0
+		# 补充并发到 CHUNK_PARALLEL
+		var active: int = 0
+		for p0 in _parts:
+			if str(p0["state"]) == "active":
+				active += 1
+		while active < CHUNK_PARALLEL and not _parts_queue.is_empty() and not _parts_failed:
+			var idx: int = int(_parts_queue.pop_front())
+			var p: Dictionary = _parts[idx]
+			if str(p["state"]) == "done":
+				continue
+			p["tries"] = int(p["tries"]) + 1
+			if int(p["tries"]) > CHUNK_MAX_TRIES:
+				p["state"] = "failed"
+				_parts_failed = true
+				_log("chunk_gave_up %d tries=%d" % [idx, int(p["tries"])])
+				break
+			var req: HTTPRequest = HTTPRequest.new()
+			req.timeout = CHUNK_TIMEOUT
+			req.max_redirects = 0
+			req.download_file = str(p["path"])
+			add_child(req)
+			var s: int = int(p["start"])
+			var e: int = s + int(p["size"]) - 1
+			var err: int = req.request(_signed_url, PackedStringArray(["Range: bytes=%d-%d" % [s, e]]))
+			if err != OK:
+				req.queue_free()
+				p["state"] = "queued"
+				_chunk_retry(p, "request_err_%d" % err)
+				continue
+			p["req"] = req
+			p["state"] = "active"
+			p["last_got"] = 0
+			p["last_ms"] = Time.get_ticks_msec()
+			p["result"] = - 1
+			p["code"] = 0
+			var this_req: HTTPRequest = req
+			var bound: Dictionary = p
+			req.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void :
+				if bound["req"] == this_req:
+					bound["result"] = result
+					bound["code"] = code
+			)
+			active += 1
+		await get_tree().create_timer(0.05).timeout
+		# 检查活动分块
+		now_ms = Time.get_ticks_msec()
+		for p in _parts:
+			if str(p["state"]) != "active":
+				continue
+			var r: HTTPRequest = p["req"]
+			if int(p["result"]) >= 0:
+				var res_b: int = int(p["result"])
+				var code_b: int = int(p["code"])
+				if is_instance_valid(r):
+					r.queue_free()
+				p["req"] = null
+				if res_b == HTTPRequest.RESULT_SUCCESS and (code_b == 200 or code_b == 206) and _file_size(str(p["path"])) == int(p["size"]):
+					p["state"] = "done"
+					_parts_done += int(p["size"])
+				else:
+					if code_b == 401 or code_b == 403 or code_b == 404:
+						_signed_url = ""
+					_chunk_retry(p, "result=%d code=%d" % [res_b, code_b])
+			else:
+				var got: int = int(r.get_downloaded_bytes()) if is_instance_valid(r) else 0
+				if got > int(p["last_got"]):
+					p["last_got"] = got
+					p["last_ms"] = now_ms
+				elif now_ms - int(p["last_ms"]) > CHUNK_STALL_MS:
+					if is_instance_valid(r):
+						r.queue_free()
+					p["req"] = null
+					_signed_url = ""
+					_chunk_retry(p, "stall_%ds" % int(CHUNK_STALL_MS / 1000))
+	if _parts_failed:
+		# 收尾：释放还在跑的分块（已完成的保留，下次可续传）
+		for p in _parts:
+			if str(p["state"]) == "active" and p["req"] != null and is_instance_valid(p["req"]):
+				(p["req"] as HTTPRequest).queue_free()
+			p["req"] = null
+		_parts_chunk_count = 0
+		_log("chunked_failed done=%d/%d" % [_parts_done, expected])
+		return ERR_CANT_CONNECT
+	var merged: int = _merge_parts(dest, parts_dir, count)
+	_parts_chunk_count = 0
+	_parts.clear()
+	_log("chunked_done bytes=%d ms=%d avg_kbps=%.0f retries=%d" % [expected, Time.get_ticks_msec() - t_begin, float(expected) / 1024.0 / maxf(0.001, float(Time.get_ticks_msec() - t_begin) / 1000.0), _retry_count])
+	return merged
+
+func _chunk_retry(part: Dictionary, why: String) -> void:
+	# 分块失败/卡住：删掉半截文件，重新排队；超过上限则整体失败（已完成分块保留供续传）。
+	DirAccess.remove_absolute(str(part["path"]))
+	part["tries"] = int(part["tries"]) + 1
+	_retry_count += 1
+	part["state"] = "queued"
+	part["last_got"] = 0
+	part["result"] = - 1
+	_log("chunk_retry %d tries=%d reason=%s" % [int(part["index"]), int(part["tries"]), why])
+	if int(part["tries"]) > CHUNK_MAX_TRIES:
+		part["state"] = "failed"
+		_parts_failed = true
+		_log("chunk_gave_up %d" % int(part["index"]))
+	else:
+		_parts_queue.append(int(part["index"]))
+
+func _merge_parts(dest: String, parts_dir: String, count: int) -> int:
+	var out: FileAccess = FileAccess.open(dest, FileAccess.WRITE)
+	if out == null:
+		return ERR_CANT_CREATE
+	for i in range(count):
+		var path: String = _part_path(parts_dir, i)
+		var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			out.close()
+			return ERR_FILE_CANT_OPEN
+		var remaining: int = f.get_length()
+		while remaining > 0:
+			var buf: PackedByteArray = f.get_buffer(mini(1048576, remaining))
+			if buf.is_empty():
+				break
+			out.store_buffer(buf)
+			remaining -= buf.size()
+		f.close()
+	out.close()
+	for i in range(count):
+		DirAccess.remove_absolute(_part_path(parts_dir, i))
+	DirAccess.remove_absolute(parts_dir)
+	_log("chunked_merged %s bytes=%d" % [dest.get_file(), _file_size(dest)])
+	return OK
 
 func _download_file(url: String, dest: String, headers: PackedStringArray) -> int:
 	var req: HTTPRequest = HTTPRequest.new()
@@ -634,23 +916,56 @@ func _download_file(url: String, dest: String, headers: PackedStringArray) -> in
 	return OK
 
 func _process(_delta: float) -> void:
-	if status != "downloading" or _active_request == null or _progress_bar == null:
+	if status != "downloading" or _progress_bar == null:
 		return
-	var current: int = int(_active_request.get_downloaded_bytes())
-	if _current_expected <= 0:
-		var body_size: int = int(_active_request.get_body_size())
-		if body_size > 0:
-			_current_expected = body_size
+	var got_total: int = 0
+	if _parts_chunk_count > 0:
+		# 分块并发下载：进行中的各分块字节数相加。
+		var inflight: int = 0
+		for part in _parts:
+			if str(part["state"]) == "active":
+				var req_v: Variant = part["req"]
+				if req_v != null and is_instance_valid(req_v):
+					inflight += int((req_v as HTTPRequest).get_downloaded_bytes())
+		got_total = _file_done_bytes + _parts_done + inflight
+	else:
+		if _active_request == null:
+			return
+		var current: int = int(_active_request.get_downloaded_bytes())
+		if _current_expected <= 0:
+			var body_size: int = int(_active_request.get_body_size())
+			if body_size > 0:
+				_current_expected = body_size
+		got_total = _file_done_bytes + current
+	var now_ms: int = Time.get_ticks_msec()
+	if _speed_ms == 0:
+		_speed_ms = now_ms
+		_speed_bytes = got_total
+	else:
+		var dt: int = now_ms - _speed_ms
+		if dt >= 500:
+			var inst: float = float(got_total - _speed_bytes) / (float(dt) / 1000.0)
+			_speed_bps = inst if _speed_bps <= 0.0 else lerpf(_speed_bps, maxf(inst, 0.0), 0.35)
+			_speed_ms = now_ms
+			_speed_bytes = got_total
 	var total_est: int = maxi(_total_bytes, _file_done_bytes + maxi(_current_expected, 1))
-	var pct_val: float = clampf(float(_file_done_bytes + current) / float(total_est) * 100.0, 0.0, 99.5)
+	var pct_val: float = clampf(float(got_total) / float(total_est) * 100.0, 0.0, 99.5)
 	_progress_bar.value = pct_val
 	var current_file: int = mini(_file_index + 1, _file_count)
-	var got_mb: float = (_file_done_bytes + current) / 1048576.0
+	var got_mb: float = got_total / 1048576.0
 	var total_mb: float = _total_bytes / 1048576.0 if _total_bytes > 0 else 0.0
+	var detail: String = ""
 	if total_mb > 0.0:
-		_progress_detail.text = "第 %d / %d 个文件 · %.1f / %.1f MB" % [current_file, _file_count, got_mb, total_mb]
+		detail = "第 %d / %d 个文件 · %.1f / %.1f MB" % [current_file, _file_count, got_mb, total_mb]
 	else:
-		_progress_detail.text = "第 %d / %d 个文件 · %.1f MB" % [current_file, _file_count, got_mb]
+		detail = "第 %d / %d 个文件 · %.1f MB" % [current_file, got_mb]
+	if _speed_bps >= 1048576.0:
+		detail += " · %.1f MB/s" % (_speed_bps / 1048576.0)
+	elif _speed_bps >= 1024.0:
+		detail += " · %.0f KB/s" % (_speed_bps / 1024.0)
+	if _retry_count > 0:
+		detail += " · 已自动重连 %d 次（断点续传）" % _retry_count
+	_progress_detail.text = detail
 
 func _fail_download(message: String) -> void:
 	_log("download_failed " + message)
