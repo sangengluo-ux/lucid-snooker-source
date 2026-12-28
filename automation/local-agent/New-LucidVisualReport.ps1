@@ -33,7 +33,7 @@ function Get-ImageEvidence([string]$Folder, [string]$RelativeFolder) {
         $problems.Add("Missing capture directory: $RelativeFolder")
         return [pscustomobject]@{
             files = @()
-            problems = @($problems)
+            problems = $problems.ToArray()
         }
     }
 
@@ -88,8 +88,8 @@ function Get-ImageEvidence([string]$Folder, [string]$RelativeFolder) {
     }
 
     return [pscustomobject]@{
-        files = @($result)
-        problems = @($problems)
+        files = $result.ToArray()
+        problems = $problems.ToArray()
     }
 }
 
@@ -135,8 +135,8 @@ function Get-LogEvidence([string]$Folder, [string]$RelativeFolder) {
     }
 
     return [pscustomobject]@{
-        files = @($result)
-        problems = @($problems)
+        files = $result.ToArray()
+        problems = $problems.ToArray()
     }
 }
 
@@ -268,9 +268,9 @@ try {
             a_count = @($aCapture.files).Count
             b_count = @($bCapture.files).Count
             paired_count = $pairs.Count
-            only_in_a = @($onlyA)
-            only_in_b = @($onlyB)
-            pairs = @($pairs)
+            only_in_a = $onlyA.ToArray()
+            only_in_b = $onlyB.ToArray()
+            pairs = $pairs.ToArray()
         }
         screenshots = [pscustomobject]@{
             a = @($aCapture.files)
@@ -280,7 +280,7 @@ try {
             a = @($aLogs.files)
             b = @($bLogs.files)
         }
-        problems = @($problems)
+        problems = $problems.ToArray()
         interpretation = 'Evidence inventory only. This report does not evaluate image quality, pixel regions, frame rate, game correctness, online subsystem behavior, or test pass/fail.'
         safety = [pscustomobject]@{
             scope = 'This report-builder execution only; earlier workflow steps are not represented.'
@@ -371,6 +371,14 @@ try {
     Write-Host 'Safety: no game launch, source modification, network access, credential access, upload, or deletion.'
     if ($status -ne 'READY_FOR_VISUAL_REVIEW') { exit 2 }
 } catch {
-    Write-Error ("Evidence inventory stopped safely: " + $_.Exception.Message)
+    $failure = $_
+    $message = "Evidence inventory stopped safely: " + $failure.Exception.Message
+    if ($failure.InvocationInfo -and $failure.InvocationInfo.PositionMessage) {
+        $message += [Environment]::NewLine + $failure.InvocationInfo.PositionMessage
+    }
+    if ($failure.ScriptStackTrace) {
+        $message += [Environment]::NewLine + $failure.ScriptStackTrace
+    }
+    Write-Error $message
     exit 1
 }
