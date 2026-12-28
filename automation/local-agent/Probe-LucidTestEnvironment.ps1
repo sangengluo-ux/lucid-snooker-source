@@ -54,38 +54,16 @@ foreach ($root in $SearchRoots) {
 
 $GodotResults = @()
 foreach ($exe in $GodotCandidates) {
-    $version = 'unavailable'
-    $probeError = $null
-    $proc = $null
-    try {
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $exe
-        $psi.Arguments = '--version'
-        $psi.UseShellExecute = $false
-        $psi.CreateNoWindow = $true
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $proc = New-Object System.Diagnostics.Process
-        $proc.StartInfo = $psi
-        [void]$proc.Start()
-        if ($proc.WaitForExit(5000)) {
-            $stdout = $proc.StandardOutput.ReadToEnd().Trim()
-            $stderr = $proc.StandardError.ReadToEnd().Trim()
-            if ($stdout) { $version = $stdout }
-            elseif ($stderr) { $version = $stderr }
-        } else {
-            $probeError = 'version_probe_timeout'
-            try { $proc.Kill() } catch { }
-        }
-    } catch {
-        $probeError = $_.Exception.GetType().Name
-    } finally {
-        if ($proc) { $proc.Dispose() }
+    $versionHint = 'unknown_not_invoked'
+    $pathMatch = [regex]::Match([IO.Path]::GetFileName($exe), '(?i)Godot[_-]?v?([0-9]+\.[0-9]+(?:\.[0-9]+)?)')
+    if (-not $pathMatch.Success) {
+        $pathMatch = [regex]::Match($exe, '(?i)\\([0-9]+\.[0-9]+(?:\.[0-9]+)?)\\')
     }
+    if ($pathMatch.Success) { $versionHint = $pathMatch.Groups[1].Value + ' (path hint; not runtime verified)' }
     $GodotResults += [pscustomobject]@{
         path = $exe.Replace($env:USERPROFILE, '%USERPROFILE%')
-        version = $version
-        probe_error = $probeError
+        version = $versionHint
+        probe_error = $null
     }
 }
 
