@@ -1,0 +1,39 @@
+# Lucid Snooker — Project Status
+
+Last updated: 2026-12-29 (UTC)
+
+## Protected project boundaries
+
+- Production branch: `main` (v5.3.7). Do not modify, merge into, or release from this branch without explicit approval.
+- Visual development branch: `visual/broadcast-ultra`.
+- Local automation branch: `automation/local-test-agent`.
+- All local test copies must remain under `D:\\Godot\\test\\`.
+- Do not modify EOS, online play, room codes, P2P, physics, rules, shot parameters, updater/release paths, or the formal installation.
+- Do not merge PRs or publish an EXE as part of visual A/B work.
+
+## Current verified state
+
+| Area | Status | Evidence |
+|---|---|---|
+| Visual baseline | Stage 26 complete; accepted resin roughness remains 0.20 | `visual_audit/STAGE26_REPORT.md` and visual branch review commit |
+| Local Test Agent | v0.1 installed on the user's Windows account | User-confirmed install output and process/log verification |
+| Queue connectivity | Verified | User-confirmed HTTPS read of `automation/queue/current.json` |
+| v0.1 behavior | Monitor-only; polls every 300 seconds and records manifests | `automation/local-agent/Lucid-TestAgent.ps1` |
+| Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
+| Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
+
+## Current task
+
+Design and implement v0.2 in gated stages. The first stage is local environment discovery and runner preflight. It must not launch the game, modify project files, access credentials, or upload anything. Full visual capture remains disabled until a deterministic capture harness and safety checks are reviewed.
+
+## Next milestones
+
+1. **v0.2-preflight:** collect Godot executable/version, project/test paths, display dimensions, available disk space, and existing test-copy inventory. Read-only except for writing its own local diagnostic report.
+2. **v0.2-source staging:** fetch only explicitly approved immutable visual-branch commits; verify commit IDs and allowed file changes; stage A/B copies only below `D:\\Godot\\test\\`.
+3. **v0.2 deterministic capture:** add a dedicated, opt-in visual test harness with fixed scene, camera, resolution, and capture points. Must not depend on arbitrary queue commands or interact with EOS/networking.
+4. **v0.2 report packaging:** generate screenshots, pixel metrics, logs, and a Markdown report locally.
+5. **v0.2 report publishing:** only after a narrowly scoped, secure GitHub credential mechanism is selected and tested. Never put tokens in the queue, repository, script, or plaintext config.
+
+## Current operator action
+
+No action is needed until a reviewed preflight probe is published. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
