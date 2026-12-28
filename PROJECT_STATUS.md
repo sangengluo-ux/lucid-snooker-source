@@ -24,6 +24,7 @@ Last updated: 2026-12-29 (UTC)
 | Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
+| PC gaming protection | Policy designed: queued tests defer while user activity or game windows are detected; pause/resume and safe-stop required before unattended execution | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
 
 ## Current task
 
