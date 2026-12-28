@@ -303,7 +303,7 @@ func _light_room() -> void :
 		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
 		lamp.light_energy = 1.12
-		lamp.light_specular = 0.9
+		lamp.light_specular = 0.62
 		lamp.spot_range = 5.5
 		lamp.spot_angle = 58.0
 		lamp.spot_angle_attenuation = 0.46
@@ -316,7 +316,7 @@ func _light_room() -> void :
 	var probe: = ReflectionProbe.new()
 	probe.position = Vector3(0.0, 1.05, 0.0)
 	probe.size = Vector3(4.8, 2.4, 3.0)
-	probe.intensity = 0.72
+	probe.intensity = 0.52
 	probe.max_distance = 8.0
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
