@@ -63,7 +63,7 @@ function Get-ImageEvidence([string]$Folder, [string]$RelativeFolder) {
         $height = $null
         $image = $null
         try {
-            $image = [Drawing.Image]::FromFile($entry.FullName)
+            $image = [System.Drawing.Image]::FromFile($entry.FullName)
             $width = [int]$image.Width
             $height = [int]$image.Height
             if ($width -lt 1 -or $height -lt 1 -or $width -gt 16384 -or $height -gt 16384) {
@@ -100,7 +100,7 @@ function Get-LogEvidence([string]$Folder, [string]$RelativeFolder) {
     if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
         return [pscustomobject]@{
             files = @()
-            problems = @("Missing optional log directory: $RelativeFolder")
+            problems = @("Missing log directory: $RelativeFolder")
         }
     }
 
