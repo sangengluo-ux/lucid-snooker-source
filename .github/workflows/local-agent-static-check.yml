@@ -74,10 +74,26 @@ jobs:
             throw 'Installer user-level or registry-value checks are missing.'
           }
 
-          # Reproduce the installer's Git blob SHA-1 calculation using canonical LF bytes.
-          # Windows checkout may materialize CRLF; the raw.githubusercontent.com payload is the Git LF blob.
-          $canonicalAgent = $agent -replace "`r`n", "`n"
-          $bytes = [Text.Encoding]::UTF8.GetBytes($canonicalAgent)
+          # Read the canonical Git object bytes directly, avoiding Windows checkout line-ending conversion.
+          $gitProcess = New-Object System.Diagnostics.Process
+          $gitProcess.StartInfo.FileName = 'git'
+          $gitProcess.StartInfo.Arguments = 'cat-file blob HEAD:automation/local-agent/Lucid-TestAgent.ps1'
+          $gitProcess.StartInfo.UseShellExecute = $false
+          $gitProcess.StartInfo.RedirectStandardOutput = $true
+          $gitProcess.StartInfo.CreateNoWindow = $true
+          if (-not $gitProcess.Start()) { throw 'Could not start git cat-file for raw blob verification.' }
+          $rawMemory = New-Object IO.MemoryStream
+          try {
+            $gitProcess.StandardOutput.BaseStream.CopyTo($rawMemory)
+            $gitProcess.WaitForExit()
+            if ($gitProcess.ExitCode -ne 0) { throw 'git cat-file failed while reading the canonical agent blob.' }
+            $bytes = $rawMemory.ToArray()
+          } finally {
+            $rawMemory.Dispose()
+            $gitProcess.Dispose()
+          }
+
+          # Reproduce the installer's Git blob SHA-1 calculation over the exact raw bytes.
           $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
           $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
           [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
@@ -88,9 +104,9 @@ jobs:
           } finally {
             $sha1.Dispose()
           }
-          $gitBlob = (& git hash-object $agentPath).Trim()
+          $gitBlob = (& git rev-parse HEAD:automation/local-agent/Lucid-TestAgent.ps1).Trim()
           if ($blob -ne $gitBlob) {
-            throw "PowerShell Git blob hash differs from git hash-object. powershell=$blob git=$gitBlob"
+            throw "PowerShell Git blob hash differs from Git object ID. powershell=$blob git=$gitBlob"
           }
           $pin = [regex]::Match($installer, "\`$ExpectedBlobSha = '([0-9a-f]{40})'")
           if (-not $pin.Success -or $pin.Groups[1].Value -ne $blob) {
