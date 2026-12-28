@@ -7,7 +7,7 @@ Set-StrictMode -Version Latest
 $Repo = 'sangengluo-ux/lucid-snooker-source'
 $Branch = 'automation/local-test-agent'
 $QueuePath = 'automation/queue/current.json'
-$QueueUrl = 'https://api.github.com/repos/' + $Repo + '/contents/' + $QueuePath + '?ref=automation%2Flocal-test-agent'
+$QueueUrl = "https://raw.githubusercontent.com/$Repo/$Branch/$QueuePath"
 $InstallRoot = Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'
 $InboxRoot = Join-Path $InstallRoot 'inbox'
 $LogPath = Join-Path $InstallRoot 'agent.log'
@@ -42,17 +42,16 @@ function Save-AgentState([string]$TaskId) {
 
 function Get-QueueManifest {
     $cacheBust = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $url = '{0}&v={1}' -f $QueueUrl, $cacheBust
-    $response = Invoke-RestMethod -Uri $url -Method Get -Headers @{
-        Accept = 'application/vnd.github+json'
+    $url = '{0}?v={1}' -f $QueueUrl, $cacheBust
+    $response = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Get -Headers @{
         'Cache-Control' = 'no-cache'
         'User-Agent' = 'LucidSnookerTestAgent/0.1'
     } -TimeoutSec 20
-    if ([string]$response.path -ne $QueuePath -or [string]$response.type -ne 'file' -or [string]$response.encoding -ne 'base64') {
-        throw 'GitHub queue response did not match the expected file format.'
+    if ([int]$response.StatusCode -ne 200) {
+        throw "GitHub queue request returned HTTP $([int]$response.StatusCode)."
     }
-    $bytes = [Convert]::FromBase64String(([string]$response.content -replace '\s', ''))
-    $json = [Text.Encoding]::UTF8.GetString($bytes)
+    $json = [string]$response.Content
+    if ($json.Length -gt 32768) { throw 'GitHub queue manifest exceeds the 32 KB limit.' }
     return ($json | ConvertFrom-Json)
 }
 
