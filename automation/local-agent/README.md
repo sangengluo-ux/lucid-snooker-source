@@ -48,3 +48,15 @@ It removes only the agent's own current-user startup value and its LocalAppData 
 ## Important limitation
 
 v0.1 is **monitor-only**. It does not launch Godot, manipulate game windows, create A/B copies, capture screenshots, change game source, or upload reports. Stage 26 visual capture needs a deterministic, reviewed local runner before unattended execution can be enabled.
+
+
+## v0.2 report-inventory prototype
+
+The automation branch now contains a first local evidence-inventory prototype:
+
+- New-LucidVisualReport.ps1
+- RUN_MANIFEST_SCHEMA.md
+
+The helper is designed to read only one run folder directly beneath D:\Godot\test\LucidSnookerTestAgent\runs\. It checks the fixed repository/branch and commit fields, A/B PNG readability, screenshot filename pairing, image dimensions, file size limits, SHA-256 hashes, and reparse-point boundaries. It writes a Markdown and JSON inventory inside that same run folder.
+
+This is not the full v0.2 runner. It does not create A/B copies, launch Godot, capture screenshots, measure pixel regions or FPS, upload files, or alter the installed v0.1 monitor. It has not yet passed runtime acceptance on the user's PC. Do not run or install this prototype manually yet.
