@@ -2,18 +2,22 @@
 
 Version: 0.1 (monitor-only)  
 Tool branch: `automation/local-test-agent`  
-Game branch monitored by future test runners: `visual/broadcast-ultra`
+Game branch permitted for future test runners: `visual/broadcast-ultra`
 
-## Current repository findings
+## Repository review
 
-- `.github/workflows/ai-playtest.yml` is a GitHub-hosted, headless AI match test. It is not a local visual A/B capture runner.
-- `.github/workflows/release.yml`, `.github/scripts/publish_release.ps1`, and `update_service.gd` are part of the game-release/update path. This agent does not call, import, or modify them.
-- Stage 26 now has `visual_audit/STAGE26_REPORT.md` and `visual_audit/stage26_pixel_audit.json`. The report rejects roughness 0.24 as an adopted setting; the accepted baseline is 0.20.
-- No dedicated, tracked Stage 26 camera-positioning and screenshot-capture runner was found in the inspected project scripts. A deterministic visual runner must be built and reviewed before unattended A/B execution can be enabled.
+- `.github/workflows/ai-playtest.yml` runs a headless AI match test on GitHub-hosted Windows runners. It is not a local visual A/B screenshot runner.
+- `.github/workflows/release.yml`, `.github/scripts/publish_release.ps1`, and `update_service.gd` belong to the game release/update path. The local agent does not call or modify them.
+- Stage 26 now has `visual_audit/STAGE26_REPORT.md` and `visual_audit/stage26_pixel_audit.json`. Its result does not recommend adopting roughness 0.24. The visual branch was returned to the accepted 0.20 setting in a separate review commit; `main` was not changed.
+- No dedicated, tracked deterministic Stage 26 camera/scene/screenshot capture runner was found in the inspected scripts. Therefore automatic game execution is not safe to enable yet.
 
-## v0.1 scope
+## v0.1 behavior
 
-The agent polls one fixed public queue file every five minutes and records newly observed, schema-valid tasks under:
+The agent polls one fixed GitHub Contents API file every five minutes:
+
+`automation/queue/current.json` on `automation/local-test-agent`.
+
+It decodes only that small JSON manifest and records a newly observed, schema-valid task under:
 
 `%LOCALAPPDATA%\LucidSnookerTestAgent\inbox\`
 
@@ -21,33 +25,38 @@ Logs are written to:
 
 `%LOCALAPPDATA%\LucidSnookerTestAgent\agent.log`
 
-The agent is deliberately **monitor-only**. It detects a task but does not execute it. It does not yet clone/check out source, launch Godot, manipulate windows, capture screenshots, or upload reports. This is an intentional safety boundary until a deterministic local visual test adapter exists and has passed review.
+The agent is deliberately **monitor-only**. It detects and records a task, then logs `TASK_NOT_EXECUTED`. It does not clone/check out source, execute commands from GitHub, download task scripts, launch Godot, manipulate windows, capture screenshots, edit game files, or upload reports.
 
 ## Security properties
 
-1. User-level only. No administrator elevation, Windows service, scheduled task with elevated rights, or machine-wide registry changes.
-2. Startup registration is limited to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key.
-3. Queue URL, repository, branch, and queue path are constants in the agent; no remote URL or command can override them.
-4. No `Invoke-Expression`, `ScriptBlock::Create`, remote PowerShell execution, shell command fields, or remote executable download.
-5. Only a small JSON manifest is read over HTTPS. A task is schema-checked; invalid tasks are rejected.
-6. No GitHub token, EOS key, or other credential is stored by v0.1. The agent uses public read-only raw content.
-7. It never reads or writes the formal game directory, never invokes the updater, never publishes a release, and never changes `main`.
-8. It is single-instance and rotates its local log at approximately 2 MB.
+1. User-level only. No administrator elevation, Windows service, machine-wide registry changes, or elevated scheduled task.
+2. Startup registration is limited to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key. This starts after that Windows user signs in (not before login).
+3. Repository, branch, API path, and polling interval are constants in the local agent. Queue data cannot override network destinations.
+4. No `Invoke-Expression`, dynamic scriptblock execution, arbitrary shell command fields, remote PowerShell execution, or remote executable download.
+5. Only one JSON manifest is read over HTTPS. Schema, allowed source repository/branch, commit SHA formats, task type, stage range, and instruction path format are checked.
+6. No GitHub token, EOS key, or other credential is stored by v0.1. The queue is public read-only.
+7. The agent never accesses the formal game directory, never invokes the updater, never publishes a release, and never changes `main`.
+8. It is single-instance, rotates its local log near 2 MB, and checks a local stop marker at least every ten seconds.
 
-## Installation
+## Installer properties
 
-Run `Install-LucidTestAgent.ps1` in an ordinary, non-elevated Windows PowerShell 5.1 session. The installer downloads the agent from an immutable Git commit URL, puts it under the current user's LocalAppData, registers the HKCU Run entry, and starts the monitor once.
+- The installer refuses to run when the current PowerShell process is elevated.
+- It downloads the monitor agent from a pinned immutable Git commit through the GitHub Contents API.
+- It verifies the exact Git blob SHA before writing the local script.
+- It installs only under `%LOCALAPPDATA%\LucidSnookerTestAgent`.
+- It adds or updates only its dedicated value in the current user's Run registry key; it refuses to overwrite a conflicting value.
+- It does not change the system/user PowerShell execution policy. The README's Bypass applies to the single installer process only.
+- The uninstaller removes only the matching Run value and the agent's own LocalAppData directory.
 
-Uninstall with `Uninstall-LucidTestAgent.ps1`. The uninstall script removes only this user's Run entry and agent files.
+## Not enabled
 
-## Not yet enabled
+Unattended visual A/B tests and GitHub report uploads are **not enabled in v0.1**. A separate fixed local runner must be implemented and reviewed before enabling execution. It must:
+- accept only explicit allowlisted stage IDs and commit SHAs;
+- create A/B copies only under `D:\Godot\test\`;
+- launch a reviewed local Godot executable with fixed, non-user-overridable arguments;
+- use deterministic camera, scene, resolution, and sample positions;
+- capture paired screenshots and metrics without taking arbitrary paths from queue data;
+- upload only report artifacts to an allowlisted report path, using a credential obtained from a secure local credential store (never a plaintext token in the repository or queue);
+- refuse any task that attempts to touch EOS, P2P, networking, rules, physics, hit parameters, updater files, formal installations, or `main`.
 
-Unattended visual A/B tests and GitHub report uploads are **not enabled in v0.1**. Before enabling them, a separate, fixed local runner must:
-- accept only explicitly allowlisted stage IDs and commit SHAs;
-- materialize A/B copies only inside `D:\Godot\test\`;
-- use fixed, reviewed Godot launch arguments and a deterministic camera/scene fixture;
-- capture paired screenshots and metrics without reading arbitrary task-provided paths;
-- upload only report artifacts to the approved report path;
-- refuse any task that mentions or attempts to touch EOS, P2P, networking, rules, physics, hit parameters, updater files, formal installations, or `main`.
-
-The queue must never contain executable commands or arbitrary PowerShell snippets.
+The queue must never contain executable commands, PowerShell snippets, or arbitrary file paths.
