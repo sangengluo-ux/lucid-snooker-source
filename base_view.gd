@@ -63,7 +63,7 @@ func _ready() -> void :
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
 		resin.set_shader_parameter("resin_roughness", 0.20)
-		resin.set_shader_parameter("coat_amount", 0.0)
+		resin.set_shader_parameter("coat_amount", 0.22)
 		resin.set_shader_parameter("coat_roughness", 0.17)
 		resin.set_shader_parameter("softbox_gain", 0.78)
 		resin.set_shader_parameter("albedo_gain", 0.98)
@@ -302,7 +302,7 @@ func _light_room() -> void :
 		lamp.position = Vector3(x, 1.31, 0.0)
 		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 1.12
+		lamp.light_energy = 1.00
 		lamp.light_specular = 0.40
 		lamp.spot_range = 5.5
 		lamp.spot_angle = 58.0
