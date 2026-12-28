@@ -12,6 +12,7 @@ $InstallRoot = Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'
 $InboxRoot = Join-Path $InstallRoot 'inbox'
 $LogPath = Join-Path $InstallRoot 'agent.log'
 $StatePath = Join-Path $InstallRoot 'state.json'
+$StopFile = Join-Path $InstallRoot 'stop.request'
 $PollSeconds = 300
 $Mutex = New-Object System.Threading.Mutex($false, 'Local\LucidSnookerTestAgent_v01')
 
@@ -68,6 +69,11 @@ try {
     New-Item -ItemType Directory -Force -Path $InstallRoot, $InboxRoot | Out-Null
     Write-AgentLog 'AGENT_START mode=MONITOR_ONLY poll_seconds=300'
     while ($true) {
+        if (Test-Path -LiteralPath $StopFile -PathType Leaf) {
+            Remove-Item -LiteralPath $StopFile -Force -ErrorAction SilentlyContinue
+            Write-AgentLog 'AGENT_STOP requested_by_user'
+            break
+        }
         try {
             $task = Get-QueueManifest
             if ([string]$task.status -eq 'queued') {
