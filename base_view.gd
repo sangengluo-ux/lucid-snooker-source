@@ -251,7 +251,7 @@ func _light_room() -> void :
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.02
-	env.glow_enabled = true
+	env.glow_enabled = false
 	env.glow_intensity = 0.24
 	env.glow_strength = 0.82
 	env.glow_bloom = 0.055
