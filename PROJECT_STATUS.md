@@ -25,6 +25,7 @@ Last updated: 2026-12-29 (UTC)
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 | PC gaming protection | Updated per user preference: defer only while another game is detected; ordinary desktop use does not block tests; bounded test window, pause/resume and safe-stop required | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
+| On-demand visual preview | Added to v0.2 plan: user-started isolated preview copy, separate from A/B automation and production install | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and isolation checks pending |
 
 ## Current task
 
@@ -33,10 +34,11 @@ Design and implement v0.2 in gated stages. The first-stage preflight script has 
 ## Next milestones
 
 1. **v0.2-preflight:** script published and successfully executed. Godot binary locations were found. The path indicates 4.7.2, but the runtime version has not been confirmed. Future preflight probes will not launch the Godot executable.
-2. **v0.2-source staging:** fetch only explicitly approved immutable visual-branch commits; verify commit IDs and allowed file changes; stage A/B copies only below `D:\\Godot\\test\\`.
-3. **v0.2 deterministic capture:** add a dedicated, opt-in visual test harness with fixed scene, camera, resolution, and capture points. Must not depend on arbitrary queue commands or interact with EOS/networking.
-4. **v0.2 report packaging:** generate screenshots, pixel metrics, logs, and a Markdown report locally.
-5. **v0.2 report publishing:** only after a narrowly scoped, secure GitHub credential mechanism is selected and tested. Never put tokens in the queue, repository, script, or plaintext config.
+2. **On-demand visual preview:** provide a user-started isolated latest-visual-build launcher, subject to EOS/updater isolation checks.
+3. **v0.2-source staging:** fetch only explicitly approved immutable visual-branch commits; verify commit IDs and allowed file changes; stage A/B copies only below `D:\\Godot\\test\\`.
+4. **v0.2 deterministic capture:** add a dedicated, opt-in visual test harness with fixed scene, camera, resolution, and capture points. Must not depend on arbitrary queue commands or interact with EOS/networking.
+5. **v0.2 report packaging:** generate screenshots, pixel metrics, logs, and a Markdown report locally.
+6. **v0.2 report publishing:** only after a narrowly scoped, secure GitHub credential mechanism is selected and tested. Never put tokens in the queue, repository, script, or plaintext config.
 
 ## Current operator action
 
