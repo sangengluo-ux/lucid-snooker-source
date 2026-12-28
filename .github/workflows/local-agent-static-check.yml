@@ -58,7 +58,7 @@ jobs:
           if ($reportBuilder -match '(?i)api\.github\.com|raw\.githubusercontent\.com|\bEOS\b|project\.godot|update_service') {
             throw 'Report builder contains a forbidden network, EOS, project, or updater reference.'
           }
-          foreach ($requiredMarker in @('D:\\Godot\\test\\LucidSnookerTestAgent\\runs', 'ReparsePoint', 'Get-FileHash', 'System.Drawing', 'READY_FOR_VISUAL_REVIEW')) {
+          foreach ($requiredMarker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'Get-FileHash', 'System.Drawing', 'READY_FOR_VISUAL_REVIEW')) {
             if ($reportBuilder -notmatch [regex]::Escape($requiredMarker)) {
               throw "Report builder is missing required safety or evidence marker: $requiredMarker"
             }
