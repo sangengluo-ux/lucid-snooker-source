@@ -23,6 +23,7 @@ Last updated: 2026-12-29 (UTC)
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
+| Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 
 ## Current task
 
