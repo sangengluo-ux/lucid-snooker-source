@@ -195,6 +195,13 @@ foreach ($g in $GodotResults) {
     Write-Host ('  {0} | {1}' -f $g.version, $g.path)
 }
 Write-Host ('Project folder exists: {0}' -f $ProjectExists)
+Write-Host ('Project version / main scene: {0} / {1}' -f $ProjectVersion, $MainScene)
 Write-Host ('Test folder exists: {0}' -f (Test-Path -LiteralPath $TestRoot -PathType Container))
+foreach ($screen in $Screens) {
+    Write-Host ('Display: {0}x{1} primary={2}' -f $screen.width, $screen.height, $screen.primary)
+}
+if ($DriveInfo -and $DriveInfo.ready) {
+    Write-Host ('D: free space: {0:N1} GB' -f ($DriveInfo.free_bytes / 1GB))
+}
 Write-Host ('Report: %LOCALAPPDATA%\LucidSnookerTestAgent\preflight\' + (Split-Path -Leaf $ReportPath))
 Write-Host 'Safety: game not launched; project not modified; no network or credentials accessed.'
