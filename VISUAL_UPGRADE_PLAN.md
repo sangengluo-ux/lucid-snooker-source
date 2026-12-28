@@ -41,6 +41,14 @@ Based on the first local runtime screenshots:
 
 Runtime acceptance is still required. In particular, verify the white ball for faceting, red/blue ball highlight shape, felt color under the main broadcast camera, and frame-time impact of the denser sphere mesh.
 
+## Stage 4 — remove synthetic ball highlight geometry
+
+Based on the latest runtime screenshots:
+- Removed the procedural rectangular softbox/panel emission from the ball shader.
+- Ball highlights now come from the actual overhead lights and ReflectionProbe, with only subtle arena rim fill retained.
+- This directly targets the hard rectangular white blocks visible on red balls and the patchy white-ball appearance.
+- No changes to ball physics, gameplay, EOS, networking, room codes, cameras, or updater.
+
 ## Required runtime validation before merge
 Open the project in its configured Godot version and inspect:
 1. Default broadcast camera: even illumination across the full baize, no washed-out white ball.
