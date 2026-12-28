@@ -4,12 +4,12 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // 树脂台球材质：在保留现有灯光能量的前提下，用材质本身的高清漆层、
 // 反射探针和顶部条灯的长条高光，贴近 PCOL 参考的球面质感。
 uniform vec3 base_color : source_color = vec3(0.55, 0.08, 0.12);
-uniform float resin_roughness : hint_range(0.02, 0.4) = 0.085;
-uniform float coat_amount : hint_range(0.0, 1.0) = 0.90;
-uniform float coat_roughness : hint_range(0.01, 0.3) = 0.04;
-uniform float softbox_gain : hint_range(0.0, 4.0) = 1.18;
+uniform float resin_roughness : hint_range(0.02, 0.4) = 0.14;
+uniform float coat_amount : hint_range(0.0, 1.0) = 0.72;
+uniform float coat_roughness : hint_range(0.01, 0.3) = 0.085;
+uniform float softbox_gain : hint_range(0.0, 4.0) = 0.78;
 uniform float albedo_gain : hint_range(0.5, 2.0) = 0.98;
-uniform float fill_glow : hint_range(0.0, 0.2) = 0.006;
+uniform float fill_glow : hint_range(0.0, 0.2) = 0.002;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.96, 0.88);
 uniform float ceiling_y = 1.31;
 
@@ -49,12 +49,12 @@ void fragment() {
 			float local_x = gx < 0.49 ? gx : gx - 0.98;
 			vec2 d = vec2(abs(local_x) - 0.39, abs(hit.y) - 0.205);
 			float sd = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
-			pane = (1.0 - smoothstep(-0.022, 0.048, sd)) * upward;
+			pane = (1.0 - smoothstep(-0.040, 0.105, sd)) * upward;
 		}
 	}
 	float fresnel = pow(1.0 - clamp(dot(n_world, v_world), 0.0, 1.0), 3.0);
 	float rim = pow(1.0 - clamp(dot(n_world, v_world), 0.0, 1.0), 4.0);
 	// 场馆 LED 的冷蓝边缘反光，让暗部球面不再是一块纯色塑料。
 	vec3 arena_fill = vec3(0.10, 0.16, 0.27) * rim * 0.22;
-	EMISSION = softbox_tint * (soft * 0.30 + pane * 0.92) * softbox_gain * (1.0 + 0.18 * fresnel) + arena_fill + base_color * albedo_gain * fill_glow;
+	EMISSION = softbox_tint * (soft * 0.38 + pane * 0.48) * softbox_gain * (1.0 + 0.18 * fresnel) + arena_fill + base_color * albedo_gain * fill_glow;
 }
