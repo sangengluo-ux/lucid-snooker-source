@@ -29,7 +29,8 @@ jobs:
           $paths = @(
             (Join-Path $root 'Install-LucidTestAgent.ps1'),
             (Join-Path $root 'Lucid-TestAgent.ps1'),
-            (Join-Path $root 'Uninstall-LucidTestAgent.ps1')
+            (Join-Path $root 'Uninstall-LucidTestAgent.ps1'),
+            (Join-Path $root 'New-LucidVisualReport.ps1')
           )
 
           foreach ($path in $paths) {
@@ -47,6 +48,22 @@ jobs:
             }
             Write-Host "POWERSHELL_PARSE_OK $([IO.Path]::GetFileName($path))"
           }
+
+          $reportBuilderPath = Join-Path $root 'New-LucidVisualReport.ps1'
+          $reportBuilder = Get-Content -LiteralPath $reportBuilderPath -Raw
+
+          if ($reportBuilder -match '(?i)\b(Invoke-WebRequest|Invoke-RestMethod|Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item)\b') {
+            throw 'Report builder contains a network, process-execution, dynamic-code, or deletion primitive.'
+          }
+          if ($reportBuilder -match '(?i)api\.github\.com|raw\.githubusercontent\.com|\bEOS\b|project\.godot|update_service') {
+            throw 'Report builder contains a forbidden network, EOS, project, or updater reference.'
+          }
+          foreach ($requiredMarker in @('D:\\Godot\\test\\LucidSnookerTestAgent\\runs', 'ReparsePoint', 'Get-FileHash', 'System.Drawing', 'READY_FOR_VISUAL_REVIEW')) {
+            if ($reportBuilder -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Report builder is missing required safety or evidence marker: $requiredMarker"
+            }
+          }
+          Write-Host 'REPORT_BUILDER_STATIC_SAFETY_OK'
 
           $agentPath = Join-Path $root 'Lucid-TestAgent.ps1'
           $installerPath = Join-Path $root 'Install-LucidTestAgent.ps1'
