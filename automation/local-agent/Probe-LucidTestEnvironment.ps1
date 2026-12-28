@@ -32,12 +32,12 @@ foreach ($commandName in @('godot.exe', 'godot_console.exe')) {
 foreach ($root in $SearchRoots) {
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
     $queue = New-Object System.Collections.Queue
-    $queue.Enqueue(@($root, 0))
+    $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 })
     $visited = 0
     while ($queue.Count -gt 0 -and $visited -lt 250) {
         $item = $queue.Dequeue()
-        $dir = [string]$item[0]
-        $depth = [int]$item[1]
+        $dir = [string]$item.Path
+        $depth = [int]$item.Depth
         $visited++
         try {
             foreach ($file in Get-ChildItem -LiteralPath $dir -File -Filter 'Godot*.exe' -ErrorAction SilentlyContinue) {
@@ -45,7 +45,7 @@ foreach ($root in $SearchRoots) {
             }
             if ($depth -lt 3) {
                 foreach ($child in Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue) {
-                    $queue.Enqueue(@($child.FullName, $depth + 1))
+                    $queue.Enqueue([pscustomobject]@{ Path = $child.FullName; Depth = ($depth + 1) })
                 }
             }
         } catch { }
