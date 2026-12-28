@@ -62,12 +62,12 @@ func _ready() -> void :
 		var resin: = ShaderMaterial.new()
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
-		resin.set_shader_parameter("resin_roughness", 0.085)
-		resin.set_shader_parameter("coat_amount", 0.90)
-		resin.set_shader_parameter("coat_roughness", 0.04)
-		resin.set_shader_parameter("softbox_gain", 1.18)
+		resin.set_shader_parameter("resin_roughness", 0.105)
+		resin.set_shader_parameter("coat_amount", 0.82)
+		resin.set_shader_parameter("coat_roughness", 0.06)
+		resin.set_shader_parameter("softbox_gain", 1.02)
 		resin.set_shader_parameter("albedo_gain", 0.98)
-		resin.set_shader_parameter("fill_glow", 0.006)
+		resin.set_shader_parameter("fill_glow", 0.003)
 		ball_materials.append(resin)
 	shadow_material.shader = CONTACT_SHADOW
 	guides = Node3D.new()
