@@ -1,0 +1,84 @@
+name: Local Test Agent Static Safety Check
+
+on:
+  push:
+    branches:
+      - automation/local-test-agent
+    paths:
+      - 'automation/local-agent/**'
+      - 'automation/queue/current.json'
+      - '.github/workflows/local-agent-static-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-static-check:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout tool branch
+        uses: actions/checkout@v4
+
+      - name: Parse PowerShell and verify safety invariants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
+          $paths = @(
+            (Join-Path $root 'Install-LucidTestAgent.ps1'),
+            (Join-Path $root 'Lucid-TestAgent.ps1'),
+            (Join-Path $root 'Uninstall-LucidTestAgent.ps1')
+          )
+
+          foreach ($path in $paths) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Required script missing: $path"
+            }
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $path, [ref]$tokens, [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Host $_.Message }
+              throw "PowerShell parse failed: $path"
+            }
+            Write-Host "POWERSHELL_PARSE_OK $([IO.Path]::GetFileName($path))"
+          }
+
+          $agentPath = Join-Path $root 'Lucid-TestAgent.ps1'
+          $installerPath = Join-Path $root 'Install-LucidTestAgent.ps1'
+          $agent = Get-Content -LiteralPath $agentPath -Raw
+          $installer = Get-Content -LiteralPath $installerPath -Raw
+
+          if ($agent -match '(?i)Invoke-Expression|ScriptBlock::Create|Invoke-Command|Start-Process') {
+            throw 'Agent contains a dynamic or process-execution primitive.'
+          }
+          if ($agent -match '(?i)EOS|lucid-snooker-updates|update_service|D:\\Godot\\projects') {
+            throw 'Agent contains a forbidden game, EOS, or updater reference.'
+          }
+          if ($agent -notmatch [regex]::Escape("https://api.github.com/repos/") -or
+              $agent -notmatch [regex]::Escape("automation/queue/current.json")) {
+            throw 'Agent fixed GitHub queue endpoint is missing.'
+          }
+          if ($installer -notmatch 'WindowsBuiltInRole\]::Administrator' -or
+              $installer -notmatch 'New-ItemProperty.*PropertyType String') {
+            throw 'Installer user-level or registry-value checks are missing.'
+          }
+
+          $blob = (& git hash-object $agentPath).Trim()
+          $pin = [regex]::Match($installer, "\`$ExpectedBlobSha = '([0-9a-f]{40})'")
+          if (-not $pin.Success -or $pin.Groups[1].Value -ne $blob) {
+            throw "Installer's pinned agent blob SHA does not match the checked-out agent. actual=$blob"
+          }
+
+          $queuePath = Join-Path $env:GITHUB_WORKSPACE 'automation\queue\current.json'
+          $queue = Get-Content -LiteralPath $queuePath -Raw | ConvertFrom-Json
+          if ($queue.status -ne 'idle') {
+            throw 'Static-check branch must not accidentally queue a task.'
+          }
+
+          Write-Host "AGENT_BLOB_SHA_OK $blob"
+          Write-Host 'LOCAL_AGENT_STATIC_SAFETY_OK'
