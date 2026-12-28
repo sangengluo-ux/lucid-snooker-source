@@ -21,7 +21,7 @@ $RunValueName = 'LucidSnookerTestAgent'
 # Pinned immutable commit and expected Git blob SHA for the monitor-only agent.
 $AgentCommit = '0079a490cef6bdeefbd2e466cf6a3c9476239a16'
 $ExpectedBlobSha = 'c14bcaa3312dfc171b30925d5c9bc2a58f1861ea'
-$ApiUrl = 'https://api.github.com/repos/sangengluo-ux/lucid-snooker-source/contents/automation/local-agent/Lucid-TestAgent.ps1?ref=' + $AgentCommit
+$RawUrl = "https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/$AgentCommit/automation/local-agent/Lucid-TestAgent.ps1"
 
 $existing = $null
 $runValueProperty = $null
@@ -37,20 +37,43 @@ if ($existing -and $existing -notlike ('*' + $AgentPath + '*')) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 New-Item -ItemType Directory -Force -Path $InstallRoot, (Join-Path $InstallRoot 'inbox') | Out-Null
 
-Write-Host 'Retrieving the reviewed agent from its pinned Git commit...'
-$apiFile = Invoke-RestMethod -Uri $ApiUrl -Method Get -Headers @{
-    Accept = 'application/vnd.github+json'
-    'User-Agent' = 'LucidSnookerTestAgent-Installer/0.1'
-} -TimeoutSec 30
-
-if ([string]$apiFile.sha -ne $ExpectedBlobSha) {
-    throw 'The downloaded agent blob SHA does not match the reviewed version. Installation stopped.'
+Write-Host 'Retrieving the reviewed agent from its pinned raw Git commit...'
+# Use raw.githubusercontent.com to avoid the unauthenticated GitHub REST API rate limit.
+# Read bytes directly so the Git object hash is verified against the exact downloaded payload.
+$request = [Net.HttpWebRequest]::Create($RawUrl)
+$request.Method = 'GET'
+$request.UserAgent = 'LucidSnookerTestAgent-Installer/0.1'
+$request.Timeout = 30000
+$response = $null
+$memory = New-Object IO.MemoryStream
+try {
+    $response = $request.GetResponse()
+    if ([int]$response.StatusCode -ne 200) { throw "Agent download failed: HTTP $([int]$response.StatusCode)" }
+    $response.GetResponseStream().CopyTo($memory)
+    $bytes = $memory.ToArray()
+} finally {
+    if ($response) { $response.Close() }
+    $memory.Dispose()
 }
-if ([string]$apiFile.encoding -ne 'base64' -or [string]$apiFile.type -ne 'file') {
-    throw 'GitHub did not return the expected base64 file object. Installation stopped.'
+if ($bytes.Length -lt 1000 -or $bytes.Length -gt 200000) {
+    throw 'Downloaded agent size is outside the expected range. Installation stopped.'
 }
 
-$bytes = [Convert]::FromBase64String(([string]$apiFile.content -replace '\s', ''))
+# Git blob SHA-1 = SHA1(UTF8("blob <length>\\0") + exact file bytes).
+$header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
+$gitObject = New-Object byte[] ($header.Length + $bytes.Length)
+[Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
+[Buffer]::BlockCopy($bytes, 0, $gitObject, $header.Length, $bytes.Length)
+$sha1 = [Security.Cryptography.SHA1]::Create()
+try {
+    $actualBlobSha = ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant()
+} finally {
+    $sha1.Dispose()
+}
+if ($actualBlobSha -ne $ExpectedBlobSha) {
+    throw "Downloaded agent SHA mismatch. expected=$ExpectedBlobSha actual=$actualBlobSha. Installation stopped."
+}
+
 $agentText = [Text.Encoding]::UTF8.GetString($bytes)
 if ($agentText -notmatch 'Lucid Snooker Test Agent' -or
     $agentText -notmatch 'TASK_NOT_EXECUTED' -or
