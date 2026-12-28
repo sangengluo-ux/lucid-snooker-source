@@ -56,5 +56,7 @@ void fragment() {
 	float rim = pow(1.0 - clamp(dot(n_world, v_world), 0.0, 1.0), 4.0);
 	// 场馆 LED 的冷蓝边缘反光，让暗部球面不再是一块纯色塑料。
 	vec3 arena_fill = vec3(0.10, 0.16, 0.27) * rim * 0.22;
-	EMISSION = softbox_tint * (soft * 0.38 + pane * 0.48) * softbox_gain * (1.0 + 0.18 * fresnel) + arena_fill + base_color * albedo_gain * fill_glow;
+	// Let real overhead lights and the ReflectionProbe create ball highlights.
+	// The procedural rectangular softbox emission caused artificial white blocks.
+	EMISSION = arena_fill + base_color * albedo_gain * fill_glow;
 }
