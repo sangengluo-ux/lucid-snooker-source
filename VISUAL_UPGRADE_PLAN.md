@@ -30,6 +30,17 @@
 - Intent: broaden and calm the sharp plastic-like highlights while retaining readable polished-resin reflections.
 - Runtime validation is still required, especially for the white ball and darker red/blue balls under the default camera.
 
+## Stage 3 — screenshot-led material calibration
+
+Based on the first local runtime screenshots:
+- Reduced the synthetic hard pane highlight on ball resin and broadened its edge.
+- Raised ball base/clearcoat roughness and reduced clearcoat strength, softbox gain, and fill emission to reduce the plastic-like pin highlights.
+- Increased the ball sphere mesh from 64×40 to 96×64 segments to improve close-up silhouette and shading continuity.
+- Slightly restrained the baize green and reduced its self-emission so the cloth reads less neon under the broadcast lights.
+- No camera, gameplay, physics, EOS, networking, room-code, or updater changes.
+
+Runtime acceptance is still required. In particular, verify the white ball for faceting, red/blue ball highlight shape, felt color under the main broadcast camera, and frame-time impact of the denser sphere mesh.
+
 ## Required runtime validation before merge
 Open the project in its configured Godot version and inspect:
 1. Default broadcast camera: even illumination across the full baize, no washed-out white ball.
