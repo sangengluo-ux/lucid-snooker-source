@@ -368,7 +368,7 @@ func show_balls(balls: Array[Table.Ball]) -> void :
 			skin.material_override = ball_materials[ball.value]
 			skin.position.y = R + sin(PI * ball.cushion_time / 0.085) * ball.cushion_lift
 			# 吸袋和下沉阶段都关闭投影；袋口附近同时收缩接触阴影，避免俯视阴影越过台边。
-			skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if hide_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var contact_shadow: = node.get_child(1) as MeshInstance3D
 			if contact_shadow:
 				var shadow_scale: = 1.0
