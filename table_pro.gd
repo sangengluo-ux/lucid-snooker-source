@@ -124,6 +124,16 @@ static func prepare(root: Node3D) -> bool:
 				mat.set_shader_parameter("felt_ao", _image_texture("res://external-assets/texturecan-snooker-cloth/fabrics_0075_ao_1k.jpg"))
 			mats[kind] = mat
 		part.material_override = mats[kind]
+		if key == "RolledLip":
+			# 加厚袋唇：复用包边圈网格抬高加厚成圆润的黑色皮革包唇，贴合参考的立体模压袋口
+			var lip: = MeshInstance3D.new()
+			lip.name = "PocketLip"
+			lip.mesh = part.mesh
+			lip.material_override = mats[kind]
+			lip.position = Vector3(0.0, 0.006, 0.0)
+			lip.scale = Vector3(1.0, 1.75, 1.0)
+			lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(lip)
 		if kind == 3:
 			var shadow: = MeshInstance3D.new()
 			shadow.mesh = contact
