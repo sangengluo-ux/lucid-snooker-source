@@ -316,7 +316,7 @@ func _light_room() -> void :
 	var probe: = ReflectionProbe.new()
 	probe.position = Vector3(0.0, 1.05, 0.0)
 	probe.size = Vector3(4.8, 2.4, 3.0)
-	probe.intensity = 0.52
+	probe.intensity = 0.35
 	probe.max_distance = 8.0
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
