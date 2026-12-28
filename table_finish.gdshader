@@ -152,47 +152,43 @@ void fragment(){
 			spec=mix(spec,.14,fill);
 		}
 	}else if(kind==4){
-		// Triplanar grain follows the rolled crown and the vertical skirt without stretching.
+		// 袋口包角：由浅卡其皮革改为黑色缎面模压袋口（贴合参考游戏的黑塑袋腔观感）。
+		// 保留极轻的皮纹/模压细颗粒，主体用低明度冷黑 + 掠射缎面高光表达圆润倒角。
 		vec3 w=pow(abs(face),vec3(5.));
 		w/=max(.001,dot(w,vec3(1.)));
 		vec3 p=pos*4.2;
 		vec3 hide=texture(hide_grain,p.zy).rgb*w.x+texture(hide_grain,p.xz).rgb*w.y+texture(hide_grain,p.xy).rgb*w.z;
 		float grain=dot(hide,vec3(.33,.51,.16))-(OUTPUT_IS_SRGB?.497:.224);
-		// 袋口皮革：卡其色，纵向受光由上到下柔和衰减，皮纹起伏带出明暗层次
-		float shade=.86+.14*smoothstep(-.012,rail_top,pos.y);
-		c=vec3(.886,.842,.754)*shade*(1.+.43*grain);
+		float shade=.78+.22*smoothstep(-.012,rail_top,pos.y);
+		vec3 base=vec3(.048,.051,.058)*shade*(1.+.14*grain);
+		vec3 n=normalize(NORMAL);
+		vec3 v=normalize(VIEW);
+		float fres=pow(1.-clamp(dot(n,v),0.,1.),3.6);
+		float top=smoothstep(.45,.98,n.y);
+		base+=vec3(.032,.035,.041)*top*(.45+.55*shade);
+		base+=vec3(.050,.055,.063)*fres*.62;
+		// 保留原缝线走向，但压成同色压边线，不再出现亮色装饰线
 		bool mid=abs(q.x)<.2;
 		vec2 ext=mid?vec2(0.,sign(q.y)):sign(q)*.70710678;
 		vec2 center=mid?vec2(0.,sign(q.y)*.935):sign(q)*vec2(1.81844,.92294);
-		vec2 badge=vec2(dot(q-center,vec2(ext.y,-ext.x)), -pos.y-.022)/vec2(.041,.0131)+.5;
-		vec2 coord=(vec2(116.,425.)+badge*vec2(1320.,422.))/vec2(1536.,1278.);
-		vec3 stamp=texture(emblem,coord).rgb;
 		float arch=atan(q.y-center.y,q.x-center.x);
-		float sew=abs(pos.y-.014);
-		float aa=max(.00014,fwidth(pos.y)*.55);
-		float stitches=smoothstep(-.38,.06,cos(arch*74.));
-		float line=1.-smoothstep(.00068-aa,.00068+aa,sew);
+		float sew=smoothstep(-.2,.8,abs(pos.y-.014));
 		float skirt=smoothstep(.32,.72,dot(face.xz,ext))*(1.-smoothstep(.25,.64,abs(face.y)));
-		c*=1.-line*skirt*(.10+.30*stitches)*(1.-smoothstep(.001,.004,aa));
-		float ink=smoothstep(.04,.39,stamp.r-stamp.b);
-		if(dot(face.xz,ext)>.49 && max(abs(badge.x-.5),abs(badge.y-.5))<.5){
-			float bevel=clamp(dFdy(ink)*.7+dFdx(ink)*.3,-.5,.5);
-			c=mix(c,vec3(.32,.153,.075)*(1.+grain*.45),ink)*(1.-bevel);
-		}
-		float middle_fill=0.0;
-		if(mid){
-			// 中袋正对中央射灯：统一成底袋的暖皮革色，压掉上沿冷白高光，并给外侧布袋少量补光。
-			c*=vec3(.94,.88,.78);
-			float crown=smoothstep(.48,.86,abs(face.y));
-			c*=mix(vec3(1.0),vec3(.62,.53,.58),crown);
-			middle_fill=skirt*.06;
-		}
-		EMISSION=c*((1.-smoothstep(.004,rail_top,pos.y))*.16+middle_fill);
-		rough=clamp(.58-grain*.30,.42,.82);spec=.18;
-		if(mid){
-			rough=max(rough,.82);
-			spec=.06;
-		}
+		float seam=smoothstep(.0002,.0011,abs(pos.y-.014))*(1.-smoothstep(.0002,.0011,abs(pos.y-.014)));
+		base*=1.-skirt*sew*0.18;
+		c=base;
+		float middle_fill=mid?skirt*.02:.0;
+		EMISSION=c*.08+vec3(.014,.016,.019)*(fres*.6+top*.6)+base*middle_fill;
+		rough=clamp(.38+grain*.12,.28,.50);
+		spec=.46;
+		METALLIC=.0;
+	}else if(kind==9){
+		// 袋网：深炭灰细网，只在袋腔暗部隐约可见
+		c=vec3(.135,.142,.156)*(.66+.34*smoothstep(.005,.15,-pos.y));
+		EMISSION=c*.05;
+		rough=.64;
+		spec=.20;
+		METALLIC=.0;
 	}else if(kind==3){
 		// Approximate the broad arena softboxes on polished brass, also below the apron.
 		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
