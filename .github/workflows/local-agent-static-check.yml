@@ -59,9 +59,15 @@ jobs:
           if ($agent -match '(?i)EOS|lucid-snooker-updates|update_service|D:\\Godot\\projects') {
             throw 'Agent contains a forbidden game, EOS, or updater reference.'
           }
-          if ($agent -notmatch [regex]::Escape("https://api.github.com/repos/") -or
-              $agent -notmatch [regex]::Escape("automation/queue/current.json")) {
-            throw 'Agent fixed GitHub queue endpoint is missing.'
+          if ($agent -notmatch [regex]::Escape("https://raw.githubusercontent.com/") -or
+              $agent -notmatch [regex]::Escape("automation/queue/current.json") -or
+              $agent -match [regex]::Escape("api.github.com")) {
+            throw 'Agent must use only the fixed raw GitHub queue endpoint.'
+          }
+          if ($installer -notmatch [regex]::Escape("https://raw.githubusercontent.com/") -or
+              $installer -match [regex]::Escape("api.github.com") -or
+              $installer -notmatch 'SHA1') {
+            throw 'Installer must download the pinned agent from raw GitHub and verify its Git blob SHA locally.'
           }
           if ($installer -notmatch 'WindowsBuiltInRole\]::Administrator' -or
               $installer -notmatch 'New-ItemProperty.*PropertyType String') {
