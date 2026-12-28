@@ -62,7 +62,7 @@ func _ready() -> void :
 		var resin: = ShaderMaterial.new()
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
-		resin.set_shader_parameter("resin_roughness", 0.20)
+		resin.set_shader_parameter("resin_roughness", 0.24)
 		resin.set_shader_parameter("coat_amount", 0.22)
 		resin.set_shader_parameter("coat_roughness", 0.17)
 		resin.set_shader_parameter("softbox_gain", 0.78)
