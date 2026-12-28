@@ -35,6 +35,7 @@ func _ready() -> void :
 		ambience.position = Vector3(0.8, 1.7, side * 3.96)
 		ambience.light_color = Color("#d89a5a")
 		ambience.light_energy = 0.16
+		ambience.light_specular = 0.00
 		ambience.omni_range = 5.2
 		add_child(ambience)
 
