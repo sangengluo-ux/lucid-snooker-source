@@ -21,7 +21,7 @@ Last updated: 2026-12-29 (UTC)
 | v0.1 behavior | Monitor-only; polls every 300 seconds and records manifests | `automation/local-agent/Lucid-TestAgent.ps1` |
 | Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
-| Local evidence report builder | Branch prototype added; Windows PowerShell parsing and static safety checks passed; isolated runtime fixture validation pending | `automation/local-agent/New-LucidVisualReport.ps1`; commit `482e4b70b87fcdf3450f642e2049ac296f249ba1`; not installed or invoked by v0.1 |
+| Local evidence report builder | Branch prototype added; Windows PowerShell parsing, static safety checks, and isolated PNG/report integration fixture passed in GitHub Actions | `automation/local-agent/New-LucidVisualReport.ps1`; commit `902b520e7d8650d229e1b4d595acaef1d4d573b4`; successful Windows CI run `52385166048`; not installed or invoked by v0.1 |
 | Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
@@ -30,7 +30,7 @@ Last updated: 2026-12-29 (UTC)
 
 ## Current v0.2 progress checkpoint
 
-The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow is still pending; do not count it as passed until its run finishes successfully.
+The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow passed in GitHub Actions run 52385166048: four PowerShell scripts parsed, the report builder passed static safety checks, and a disposable A/B PNG fixture generated a valid one-pair report. This is CI evidence only, not runtime acceptance on the user's PC.
 
 The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. Source staging, deterministic Godot capture, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
  
