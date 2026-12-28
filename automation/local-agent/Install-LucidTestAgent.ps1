@@ -24,7 +24,7 @@ $ExpectedBlobSha = 'c14bcaa3312dfc171b30925d5c9bc2a58f1861ea'
 $ApiUrl = 'https://api.github.com/repos/sangengluo-ux/lucid-snooker-source/contents/automation/local-agent/Lucid-TestAgent.ps1?ref=' + $AgentCommit
 
 $existing = (Get-ItemProperty -Path $RunKey -Name $RunValueName -ErrorAction SilentlyContinue).$RunValueName
-if ($existing -and $existing -notlike '*LucidSnookerTestAgent*') {
+if ($existing -and $existing -notlike ('*' + $AgentPath + '*')) {
     throw "A different startup command already uses $RunValueName. No registry value was overwritten."
 }
 
