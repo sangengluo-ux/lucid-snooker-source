@@ -13,7 +13,7 @@ Game branch permitted for future test runners: `visual/broadcast-ultra`
 
 ## v0.1 behavior
 
-The agent polls one fixed GitHub Contents API file every five minutes:
+The agent polls one fixed raw GitHub file every five minutes:
 
 `automation/queue/current.json` on `automation/local-test-agent`.
 
@@ -33,7 +33,7 @@ The agent is deliberately **monitor-only**. It detects and records a task, then 
 2. Startup registration is limited to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key. This starts after that Windows user signs in (not before login).
 3. Repository, branch, API path, and polling interval are constants in the local agent. Queue data cannot override network destinations.
 4. No `Invoke-Expression`, dynamic scriptblock execution, arbitrary shell command fields, remote PowerShell execution, or remote executable download.
-5. Only one JSON manifest is read over HTTPS. Schema, allowed source repository/branch, commit SHA formats, task type, stage range, and instruction path format are checked.
+5. Only one small JSON manifest is read over HTTPS from the fixed raw.githubusercontent.com URL. The agent avoids the unauthenticated GitHub REST API rate limit. Schema, allowed source repository/branch, commit SHA formats, task type, stage range, and instruction path format are checked.
 6. No GitHub token, EOS key, or other credential is stored by v0.1. The queue is public read-only.
 7. The agent never accesses the formal game directory, never invokes the updater, never publishes a release, and never changes `main`.
 8. It is single-instance, rotates its local log near 2 MB, and checks a local stop marker at least every ten seconds.
@@ -41,7 +41,7 @@ The agent is deliberately **monitor-only**. It detects and records a task, then 
 ## Installer properties
 
 - The installer refuses to run when the current PowerShell process is elevated.
-- It downloads the monitor agent from a pinned immutable Git commit through the GitHub Contents API.
+- It downloads the monitor agent from a pinned immutable Git commit through a pinned raw.githubusercontent.com URL.
 - It verifies the exact Git blob SHA before writing the local script.
 - It installs only under `%LOCALAPPDATA%\LucidSnookerTestAgent`.
 - It adds or updates only its dedicated value in the current user's Run registry key; it refuses to overwrite a conflicting value.
