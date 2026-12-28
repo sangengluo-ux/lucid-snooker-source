@@ -19,18 +19,18 @@ Last updated: 2026-12-29 (UTC)
 | Local Test Agent | v0.1 installed on the user's Windows account | User-confirmed install output and process/log verification |
 | Queue connectivity | Verified | User-confirmed HTTPS read of `automation/queue/current.json` |
 | v0.1 behavior | Monitor-only; polls every 300 seconds and records manifests | `automation/local-agent/Lucid-TestAgent.ps1` |
-| Local preflight | Completed on 2026-12-29; project/test roots exist, Godot 4.7.2 executables found, display 2048×1152, D: free 506.8 GB | User-provided preflight console output; Godot `--version` probe still returned `unavailable` and needs a direct check |
+| Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 
 ## Current task
 
-Design and implement v0.2 in gated stages. The first-stage preflight script is now published. It must be run and validated locally before source staging begins. It does not launch the game, modify project files, access credentials, or upload anything. Full visual capture remains disabled until a deterministic capture harness and safety checks are reviewed.
+Design and implement v0.2 in gated stages. The first-stage preflight script has been run successfully. A later version-query attempt produced no visible output, so runtime version confirmation is non-blocking and deferred. The preflight script is being adjusted to avoid launching Godot even for a version probe. It does not launch the game, modify project files, access credentials, or upload anything. Full visual capture remains disabled until a deterministic capture harness and safety checks are reviewed.
 
 ## Next milestones
 
-1. **v0.2-preflight:** script published and successfully executed. Godot binary locations were found, but version output needs confirmation. It writes only its own diagnostic JSON under the agent's LocalAppData folder.
+1. **v0.2-preflight:** script published and successfully executed. Godot binary locations were found. The path indicates 4.7.2, but the runtime version has not been confirmed. Future preflight probes will not launch the Godot executable.
 2. **v0.2-source staging:** fetch only explicitly approved immutable visual-branch commits; verify commit IDs and allowed file changes; stage A/B copies only below `D:\\Godot\\test\\`.
 3. **v0.2 deterministic capture:** add a dedicated, opt-in visual test harness with fixed scene, camera, resolution, and capture points. Must not depend on arbitrary queue commands or interact with EOS/networking.
 4. **v0.2 report packaging:** generate screenshots, pixel metrics, logs, and a Markdown report locally.
@@ -38,4 +38,4 @@ Design and implement v0.2 in gated stages. The first-stage preflight script is n
 
 ## Current operator action
 
-Next action: verify the Godot console executable's version response, then continue designing the test-only rendering harness. No game launch or project changes are required. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
+No further local command is required now. Continue static design of the test-only rendering harness; a runtime version query can be revisited later without blocking source-staging design. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
