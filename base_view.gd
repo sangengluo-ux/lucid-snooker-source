@@ -62,12 +62,12 @@ func _ready() -> void :
 		var resin: = ShaderMaterial.new()
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
-		resin.set_shader_parameter("resin_roughness", 0.105)
-		resin.set_shader_parameter("coat_amount", 0.82)
-		resin.set_shader_parameter("coat_roughness", 0.06)
-		resin.set_shader_parameter("softbox_gain", 1.02)
+		resin.set_shader_parameter("resin_roughness", 0.14)
+		resin.set_shader_parameter("coat_amount", 0.72)
+		resin.set_shader_parameter("coat_roughness", 0.085)
+		resin.set_shader_parameter("softbox_gain", 0.78)
 		resin.set_shader_parameter("albedo_gain", 0.98)
-		resin.set_shader_parameter("fill_glow", 0.003)
+		resin.set_shader_parameter("fill_glow", 0.002)
 		ball_materials.append(resin)
 	shadow_material.shader = CONTACT_SHADOW
 	guides = Node3D.new()
@@ -344,8 +344,8 @@ func show_balls(balls: Array[Table.Ball]) -> void :
 		var sphere: = SphereMesh.new()
 		sphere.radius = R
 		sphere.height = R * 2.0
-		sphere.radial_segments = 64
-		sphere.rings = 40
+		sphere.radial_segments = 96
+		sphere.rings = 64
 		_mesh(holder, Vector3.UP * R, sphere, ball_materials[0])
 		var shadow: = PlaneMesh.new()
 		shadow.size = Vector2.ONE * R * 3.6
