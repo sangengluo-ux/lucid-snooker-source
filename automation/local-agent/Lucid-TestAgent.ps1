@@ -42,7 +42,7 @@ function Save-AgentState([string]$TaskId) {
 
 function Get-QueueManifest {
     $cacheBust = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $url = '{0}?v={1}' -f $QueueUrl, $cacheBust
+    $url = '{0}&v={1}' -f $QueueUrl, $cacheBust
     $response = Invoke-RestMethod -Uri $url -Method Get -Headers @{
         Accept = 'application/vnd.github+json'
         'Cache-Control' = 'no-cache'
@@ -103,22 +103,18 @@ try {
         }
         # Check for the local stop marker every ten seconds, including between polls.
         $slept = 0
+        $stopRequested = $false
         while ($slept -lt $PollSeconds) {
             if (Test-Path -LiteralPath $StopFile -PathType Leaf) {
                 Remove-Item -LiteralPath $StopFile -Force -ErrorAction SilentlyContinue
                 Write-AgentLog 'AGENT_STOP requested_by_user'
+                $stopRequested = $true
                 break
             }
             Start-Sleep -Seconds 10
             $slept += 10
         }
-        if (-not (Test-Path -LiteralPath $StopFile -PathType Leaf) -and $slept -ge $PollSeconds) {
-            continue
-        }
-        if (Test-Path -LiteralPath $StopFile -PathType Leaf) {
-            Remove-Item -LiteralPath $StopFile -Force -ErrorAction SilentlyContinue
-            break
-        }
+        if ($stopRequested) { break }
     }
 } finally {
     try { $Mutex.ReleaseMutex() } catch { }
