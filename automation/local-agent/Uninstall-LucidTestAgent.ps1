@@ -20,7 +20,7 @@ if (Test-Path -LiteralPath $InstallRoot -PathType Container) {
     # Ask the monitor to exit cleanly.
     $stopFile = Join-Path $InstallRoot 'stop.request'
     Set-Content -LiteralPath $stopFile -Value 'stop' -Encoding ASCII
-    Start-Sleep -Seconds 3
+    Start-Sleep -Seconds 12
 
     # Stop only PowerShell processes whose command line includes this exact installed script.
     try {
