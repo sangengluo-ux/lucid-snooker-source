@@ -1,21 +1,23 @@
 extends CanvasLayer
 signal continued
-const METRICS = ["Total Points", "Balls Potted", "Pot Success", "Long Pot Success", "Safety Success", "Highest Break"]
+const UI: = preload("res://ui_theme.gd")
+const METRICS = ["总得分", "进球数", "进球成功率", "远台成功率", "防守成功率", "最高单杆"]
 const INK = Color("#171c27")
 @onready var sheet: Control = $Shield / Sheet
 var go: = Button.new()
 var labels: = []
 var fields: = [[], []]
 var scores: = []
+var names: = []
 var outcome: Label
 var format_text: Label
 var stage: Label
 var shown: = false
 var unlocked: = false
 var action: = false
-var normal: = SystemFont.new()
-var heavy: = SystemFont.new()
-var digits: = SystemFont.new()
+var normal: = UI.sans(500)
+var heavy: = UI.sans(700)
+var digits: = UI.mono(700)
 
 func place(c: Control, x: float, y: float, w: float, h: float) -> void :
 	sheet.add_child(c)
@@ -53,21 +55,15 @@ func caption(txt: String, x: float, y: float, w: float, h: float, px: int, align
 
 func _ready():
 	hide()
-	normal.font_names = PackedStringArray(["Segoe UI", "Microsoft YaHei"])
-	normal.font_weight = 400
-	heavy.font_names = normal.font_names
-	heavy.font_weight = 700
-	digits.font_names = PackedStringArray(["Consolas", "Cascadia Mono"])
-	digits.font_weight = 400
 	band(0, 0, 1, 1, [Color("#fffdf7"), Color("#f8f9fa")])
 	band(0, 0, 1, 0.254, [Color("#ffca13"), Color("#fffdf7")])
-	caption("Match Stats", 0.056, 0.012, 0.56, 0.091, 53, 0, 1)
-	stage = caption("Final", 0.058, 0.098, 0.45, 0.059, 28, 0, 1)
+	caption("比赛数据", 0.056, 0.012, 0.56, 0.091, 53, 0, 1)
+	stage = caption("最终结果", 0.058, 0.098, 0.45, 0.059, 28, 0, 1)
 	format_text = caption("", 0.53, 0.05, 0.41, 0.073, 30, 2, 2)
 	for i in 2:
 		var color = Color("#cb2834") if i == 0 else Color("#1262b6")
 		band(0.059 if i == 0 else 0.931, 0.213, 0.009, 0.067, [color, color])
-		caption("玩家" if i == 0 else "AI 对手", 0.082 if i == 0 else 0.68, 0.195, 0.238, 0.1, 36, i * 2, 1)
+		names.append(caption("锤锤" if i == 0 else "AI 对手", 0.082 if i == 0 else 0.68, 0.195, 0.238, 0.1, 36, i * 2, 1))
 		scores.append(caption("", 0.34 + i * 0.19, 0.17, 0.13, 0.118, 74, 1, 2))
 	band(0.498, 0.203, 0.004, 0.066, [Color("#c89e49"), Color("#edd298")])
 	outcome = caption("", 0.34, 0.277, 0.32, 0.053, 23, 1, 1)
@@ -104,14 +100,19 @@ func rescale():
 		item[0].add_theme_font_size_override("font_size", maxi(9, roundi(item[1] * scale_factor)))
 	go.add_theme_font_size_override("font_size", maxi(10, roundi(27 * scale_factor)))
 
-func present(stats, wins: Vector2i, best: int, round_name: String = "Final", winner_name: String = ""):
+func present(stats, wins: Vector2i, best: int, round_name: String = "Final", winner_name: String = "", home_name: String = "锤锤", away_name: String = "AI 对手"):
 	if shown: return
 	shown = true
 	unlocked = false
 	action = false
-	stage.text = round_name
-	format_text.text = "Best of %d" % best
-	outcome.text = ("%s 胜" % winner_name) if winner_name != "" else ("玩家 胜" if wins.x > wins.y else "AI 对手 胜")
+	names[0].text = home_name if home_name != "" else "锤锤"
+	names[1].text = away_name if away_name != "" else "AI 对手"
+	stage.text = "最终结果" if round_name == "Final" else round_name
+	format_text.text = "%d 局 %d 胜" % [best, best / 2 + 1]
+	if winner_name != "":
+		outcome.text = "%s 胜" % winner_name
+	else:
+		outcome.text = "%s 胜" % (home_name if wins.x > wins.y else away_name)
 	for i in 2:
 		scores[i].text = str(wins[i])
 		var v = stats.values(i)

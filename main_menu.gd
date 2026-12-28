@@ -6,21 +6,44 @@ signal online_requested
 
 const Opponent: = preload("res://computer_player.gd")
 const EventType: = preload("res://event_type.gd")
+const UI: = preload("res://ui_theme.gd")
 
 const TITLE: = "露西德斯诺克"
-const INSTRUCTIONS: = [
-	"网络对战：主菜单选择“网络对战”，房主创建房间后把 6 位房间码发给朋友，朋友输入房间码加入。", 
-	"观察：W 起身锁定瞄向和力度，左键拖动绕台，滚轮向指针位置缩放。", 
-	"瞄准：鼠标指向。入位后 ← / → 微调，↑ / ↓ 调镜头高度。", 
-	"加塞：按住 Alt 并用左键点击或拖动白球选点，也可拖动右侧击球点圆盘；E 调扎杆高度，C 回中。",
-	"Z 对侧瞄准，F 取消拉杆，R 立即重开。",
-	"出杆：设置里可切换“鼠标推送”和“滚轮+空格”。鼠标推送为按住左键向后拉杆再前送；滚轮模式为滚轮调力度、空格出杆。",
-	"白球落袋：在 D 区移动鼠标定位，点击左键或按 Enter 确认。", 
-	"对手犯规：Enter 接手，F 让对手从当前球位重打，G 复位到犯规前让对手重解（仅在判 Miss 时）。", 
-	"自由球：接手且被斯诺克时，从顶部指定一颗球；彩球为球 on 时可用顶部菜单声明本球颜色，自由球按本球分值计分。", 
-	"规则：按世锦赛规则计分与罚分；连续三次复位后仍未先碰球 on，本局判负；仅剩黑球时首次得分或犯规即结束（平分重摆黑球抽签）。", 
-	"对战及单人标准练习：红彩交替，最后按黄绿棕蓝粉黑清彩。", 
-	"个人球型：自由练习、清彩和蛇彩模式中，进袋球保留在袋里。"
+const RULE_SECTIONS: = [
+	{
+		"title": "观察与瞄准", 
+		"items": [
+			{"keys": ["W"], "label": "起身观察", "text": "按 W 起身锁定瞄向和力度；按住左键拖动绕台，滚轮向指针位置缩放。"}, 
+			{"keys": ["鼠标", "← →", "↑ ↓"], "label": "瞄准", "text": "鼠标指向瞄准；入位后 ← / → 微调方向，↑ / ↓ 调镜头高度。"}, 
+			{"keys": ["Z", "F", "R"], "label": "对侧与重摆", "text": "Z 对侧瞄准，F 取消拉杆，R 立即重摆。"}, 
+		], 
+	}, 
+	{
+		"title": "加塞与出杆", 
+		"items": [
+			{"keys": ["Alt", "左键"], "label": "加塞", "text": "按住 Alt 并用左键点击或拖动白球选点，也可拖动右侧击球点圆盘。"}, 
+			{"keys": ["E", "C"], "label": "扎杆 / 回中", "text": "E 调扎杆高度，C 将击球点回中。"}, 
+			{"keys": ["设置"], "label": "出杆方式", "text": "设置里可切换“鼠标推送”和“滚轮+空格”。鼠标推送为按住左键向后拉杆再前送；滚轮模式为滚轮调力度、空格出杆。"}, 
+		], 
+	}, 
+	{
+		"title": "白球与犯规处理", 
+		"items": [
+			{"keys": ["D 区", "左键", "Enter"], "label": "白球落袋", "text": "在 D 区移动鼠标定位，点击左键或按 Enter 确认。"}, 
+			{"keys": ["Enter", "F", "G"], "label": "对手犯规", "text": "Enter 接手；F 让对手从当前球位重打；G 复位到犯规前让对手重解（仅在判 Miss 时）。"}, 
+			{"keys": ["自由球"], "label": "自由球", "text": "接手且被斯诺克时，从顶部指定一颗球；彩球为球 on 时可用顶部菜单声明本球颜色，自由球按本球分值计分。"}, 
+		], 
+	}, 
+	{
+		"title": "计分规则与模式", 
+		"items": [
+			{"keys": ["规则"], "label": "世锦赛计分", "text": "按世锦赛规则计分与罚分；红彩交替，最后按黄、绿、棕、蓝、粉、黑清彩。"}, 
+			{"keys": ["Miss"], "label": "未击中与判负", "text": "未先碰球 on 判犯规并罚分；可以打到本球却未击中判 Foul and a Miss，需要复位重解；连续三次复位后仍未先碰球 on，本局判负。"}, 
+			{"keys": ["黑球"], "label": "黑球阶段", "text": "仅剩黑球时首次得分或犯规即结束（平分重摆黑球抽签）。"}, 
+			{"keys": ["个人球型"], "label": "个人球型", "text": "自由练习、清彩和蛇彩模式中，进袋球保留在袋里。"}, 
+			{"keys": ["网络对战"], "label": "网络对战", "text": "主菜单选择“网络对战”，房主创建房间后把 6 位房间码发给朋友，朋友输入房间码加入。"}, 
+		], 
+	}, 
 ]
 
 var main: Control
@@ -82,7 +105,7 @@ func _ready() -> void :
 	add_child(secondary)
 	secondary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel: = PanelContainer.new()
-	panel.custom_minimum_size.x = 610
+	panel.custom_minimum_size.x = 860
 	panel.add_theme_stylebox_override("panel", _panel())
 	secondary.add_child(panel)
 	prepare = VBoxContainer.new()
@@ -98,8 +121,8 @@ func _ready() -> void :
 	prepare.alignment = BoxContainer.ALIGNMENT_CENTER
 	secondary_dim.draw.connect(_paint_setup)
 	secondary_dim.resized.connect(secondary_dim.queue_redraw)
-	_label(prepare, "赛前准备", 30, Color("#f2e8dc"))
-	_label(prepare, "难度等级", 16, Color("#c9dacd"))
+	_label(prepare, "赛前准备", 30, UI.IVORY)
+	_label(prepare, "难度等级", 15, Color("#c9dacd"))
 	difficulty = OptionButton.new()
 	for item in Opponent.LEVEL_NAMES:
 		difficulty.add_item(item)
@@ -118,7 +141,7 @@ func _ready() -> void :
 		if difficulty_note != null:
 			difficulty_note.text = Opponent.LEVEL_NOTES[clampi(index, 0, Opponent.LEVEL_NOTES.size() - 1)]
 	)
-	_label(prepare, "对手", 16, Color("#c9dacd"))
+	_label(prepare, "对手", 15, Color("#c9dacd"))
 	opponent_select = OptionButton.new()
 	for opponent_name in Opponent.NAMES:
 		opponent_select.add_item(opponent_name)
@@ -131,7 +154,7 @@ func _ready() -> void :
 	var opening_column: = VBoxContainer.new()
 	opening_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match_options.add_child(opening_column)
-	_label(opening_column, "首局开球 · 后续轮换", 16, Color("#c9dacd"))
+	_label(opening_column, "首局开球 · 后续轮换", 15, Color("#c9dacd"))
 	opening_player = OptionButton.new()
 	opening_player.add_item("玩家先开")
 	opening_player.add_item("对手先开")
@@ -140,7 +163,7 @@ func _ready() -> void :
 	var frames_column: = VBoxContainer.new()
 	frames_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match_options.add_child(frames_column)
-	_label(frames_column, "比赛局数", 16, Color("#c9dacd"))
+	_label(frames_column, "比赛局数", 15, Color("#c9dacd"))
 	frame_count = OptionButton.new()
 	for count in range(1, 36, 2):
 		frame_count.add_item("%d 局 %d 胜" % [count, count / 2 + 1], count)
@@ -150,38 +173,134 @@ func _ready() -> void :
 	actions.add_theme_constant_override("separation", 14)
 	prepare.add_child(actions)
 	_button(actions, "返回主菜单", _show_cover)
-	start_button = _button(actions, "开球", func() -> void : start_game.emit(0, difficulty.selected))
+	start_button = _button(actions, "开球", func() -> void : start_game.emit(0, difficulty.selected), "primary", 17)
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var action: = _panel()
-	action.bg_color = Color("#13675e")
-	action.border_color = Color("#b18055")
-	action.content_margin_top = 3
-	action.content_margin_bottom = 3
-	start_button.add_theme_stylebox_override("normal", action)
-	var hover: = action.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#1e8978")
-	start_button.add_theme_stylebox_override("hover", hover)
-	_label(prepare, "游戏原创内容归锤锤所有，侵权必究", 15, Color("#b9a991"))
+	_label(prepare, "游戏原创内容归锤锤所有，侵权必究", 14, Color("#b9a991"))
 	help = VBoxContainer.new()
-	help.add_theme_constant_override("separation", 6)
+	help.add_theme_constant_override("separation", 12)
 	panel.add_child(help)
-	_label(help, "规则与键位", 29, Color("#f0d2a0"))
-	for line in INSTRUCTIONS:
-		_label(help, line, 17, Color("#dbe5ed"))
+	var help_head: = HBoxContainer.new()
+	help_head.add_theme_constant_override("separation", 12)
+	help.add_child(help_head)
+	var title_column: = VBoxContainer.new()
+	title_column.add_theme_constant_override("separation", 2)
+	title_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_head.add_child(title_column)
+	_label(title_column, "规则与键位", 30, Color("#f0d2a0"))
+	_label(title_column, "世锦赛规则  ·  操作与计分说明", 13, UI.MUTED)
+	var close_hint: = HBoxContainer.new()
+	close_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_hint.add_theme_constant_override("separation", 6)
+	help_head.add_child(close_hint)
+	close_hint.add_child(_hint_label("返回"))
+	close_hint.add_child(UI.make_keycap("ESC"))
+	var rule_scroll: = ScrollContainer.new()
+	rule_scroll.custom_minimum_size = Vector2(0, 512)
+	rule_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rule_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	help.add_child(rule_scroll)
+	var rules_body: = VBoxContainer.new()
+	rules_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules_body.add_theme_constant_override("separation", 12)
+	rule_scroll.add_child(rules_body)
+	for section in RULE_SECTIONS:
+		rules_body.add_child(_rule_card(section))
+	var credits: = HBoxContainer.new()
+	credits.add_theme_constant_override("separation", 16)
+	help.add_child(credits)
 	var music_credit: = LinkButton.new()
-	music_credit.text = "配乐 Lobby Time · Kevin MacLeod (Incompetech) · CC BY 4.0"
+	music_credit.text = "配乐 Lobby Time · Kevin MacLeod · CC BY 4.0"
 	music_credit.uri = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054"
-	help.add_child(music_credit)
+	music_credit.add_theme_font_override("font", UI.sans(500))
+	music_credit.add_theme_font_size_override("font_size", 12)
+	music_credit.add_theme_color_override("font_color", UI.DIM)
+	music_credit.add_theme_color_override("font_hover_color", UI.GOLD)
+	credits.add_child(music_credit)
 	var sfx_credit: = LinkButton.new()
 	sfx_credit.text = "球台音效 Iain McCurdy · KVV_Audio · 署名与许可"
 	sfx_credit.uri = "https://github.com/sangengluo-ux/lucid-snooker-updates/blob/main/AUDIO_CREDITS.md"
-	help.add_child(sfx_credit)
+	sfx_credit.add_theme_font_override("font", UI.sans(500))
+	sfx_credit.add_theme_font_size_override("font_size", 12)
+	sfx_credit.add_theme_color_override("font_color", UI.DIM)
+	sfx_credit.add_theme_color_override("font_hover_color", UI.GOLD)
+	credits.add_child(sfx_credit)
 	var help_actions: = HBoxContainer.new()
+	help_actions.add_theme_constant_override("separation", 12)
 	help.add_child(help_actions)
 	_button(help_actions, "返回主菜单", _show_cover)
 	music_button = _button(help_actions, "音乐 开", func() -> void : music_toggle_requested.emit())
 	_build_version_tag()
 	_show_cover()
+
+func _hint_label(text: String) -> Label:
+	var label: = Label.new()
+	label.text = text
+	label.add_theme_font_override("font", UI.sans(500))
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_color_override("font_color", UI.DIM)
+	return label
+
+func _rule_card(section: Dictionary) -> PanelContainer:
+	var card: = PanelContainer.new()
+	var style: = UI.flat(Color("#0f2531cc"), Color("#ffffff12"), 12, 1, 18.0, 14.0)
+	card.add_theme_stylebox_override("panel", style)
+	var column: = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 11)
+	card.add_child(column)
+	var head: = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 9)
+	column.add_child(head)
+	var accent: = ColorRect.new()
+	accent.color = UI.GOLD
+	accent.custom_minimum_size = Vector2(3, 15)
+	accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(accent)
+	var title: = Label.new()
+	title.text = str(section["title"])
+	title.add_theme_font_override("font", UI.sans(650))
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", UI.GOLD)
+	head.add_child(title)
+	for item in section["items"]:
+		column.add_child(_rule_row(item))
+	return card
+
+func _rule_row(item: Dictionary) -> HBoxContainer:
+	var row: = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var keys_column: = VBoxContainer.new()
+	keys_column.custom_minimum_size.x = 176
+	keys_column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(keys_column)
+	var keys_row: = HBoxContainer.new()
+	keys_row.add_theme_constant_override("separation", 5)
+	keys_column.add_child(keys_row)
+	for key in item["keys"]:
+		var cap: = UI.make_keycap(str(key))
+		cap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		keys_row.add_child(cap)
+	var text_column: = VBoxContainer.new()
+	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_column.add_theme_constant_override("separation", 3)
+	row.add_child(text_column)
+	var label_text: String = str(item.get("label", ""))
+	if label_text != "":
+		var label: = Label.new()
+		label.text = label_text
+		label.add_theme_font_override("font", UI.sans(600))
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_color", Color("#e2c488"))
+		text_column.add_child(label)
+	var body: = Label.new()
+	body.text = str(item["text"])
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_override("font", UI.sans(500))
+	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_color_override("font_color", Color("#dbe5ed"))
+	body.add_theme_constant_override("line_spacing", 3)
+	text_column.add_child(body)
+	return row
 
 func _build_version_tag() -> void :
 	version_tag = PanelContainer.new()
@@ -219,24 +338,34 @@ func _cover_hit(title: String, row: int, callback: Callable) -> void :
 	var button: = Button.new()
 	button.text = title
 	button.tooltip_text = title
+	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(callback)
-	button.add_theme_font_override("font", cover_font)
+	button.add_theme_font_override("font", UI.sans(600))
 	button.add_theme_font_size_override("font_size", 23)
+	var normal_bg: = Color("#05192266")
+	var hover_bg: = Color("#083042e6")
+	var normal_border: = Color("#f0e6c43b")
+	var hover_border: = Color("#edce86")
+	var style: = StyleBoxFlat.new()
+	style.bg_color = normal_bg
+	style.border_color = normal_border
+	style.border_width_bottom = 2
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	for state in ["normal", "hover", "focus", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, style)
 	button.add_theme_color_override("font_color", Color("#f6f7f5"))
 	button.add_theme_color_override("font_hover_color", Color("#ffe6aa"))
 	button.add_theme_color_override("font_focus_color", Color("#ffe6aa"))
-	var normal: = StyleBoxFlat.new()
-	normal.bg_color = Color("#05192250")
-	normal.border_color = Color("#f0e6c43b")
-	normal.border_width_bottom = 2
-	button.add_theme_stylebox_override("normal", normal)
-	var hover: = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#d5aa5326")
-	hover.border_color = Color("#edce86")
-	hover.border_width_left = 3
-	for state in ["hover", "focus", "pressed"]:
-		button.add_theme_stylebox_override(state, hover)
+	button.add_theme_color_override("font_pressed_color", Color("#ffe6aa"))
+	button.mouse_entered.connect( func() -> void :
+		UI._tween_prop(button, style, "bg_color", hover_bg, UI.T_HOVER)
+		UI._tween_prop(button, style, "border_color", hover_border, UI.T_HOVER))
+	button.mouse_exited.connect( func() -> void :
+		UI._tween_prop(button, style, "bg_color", normal_bg, 0.14)
+		UI._tween_prop(button, style, "border_color", normal_border, 0.14))
 	main.add_child(button)
 	button.anchor_left = 0.683 if theme_id != 1 else 0.074
 	button.anchor_right = button.anchor_left + 0.242
@@ -311,11 +440,9 @@ func _label(parent: Control, value: String, font_size: int, color: Color) -> voi
 	label.add_theme_color_override("font_color", color)
 	parent.add_child(label)
 
-func _button(parent: Control, title: String, callback: Callable) -> Button:
-	var button: = Button.new()
-	button.text = title
+func _button(parent: Control, title: String, callback: Callable, kind: String = "secondary", font_size: int = 17) -> Button:
+	var button: = UI.make_button(title, kind, font_size, 42.0)
 	button.pressed.connect(callback)
-	_style(button)
 	parent.add_child(button)
 	return button
 
@@ -328,36 +455,15 @@ func _paint_setup():
 	secondary_dim.draw_string(f, Vector2(x, sz.y * 0.18), "露西德", HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz.x * 0.05), Color.WHITE)
 	secondary_dim.draw_string(cover_font, Vector2(x, sz.y * 0.229), "LUCID SNOOKER", HORIZONTAL_ALIGNMENT_LEFT, -1, int(sz.x * 0.016), Color("#f2d69a"))
 
-func _style(button: Button) -> void :
-	var surface: = StyleBoxFlat.new()
-	surface.bg_color = Color("#10303a")
-	surface.content_margin_left = 15
-	surface.content_margin_right = 15
-	surface.border_color = Color("#42636a")
-	surface.border_width_bottom = 2
-	button.add_theme_stylebox_override("normal", surface)
-	var edge: = surface.duplicate() as StyleBoxFlat
-	edge.bg_color = Color("#17454b")
-	edge.border_color = Color("#e0c896")
-	for style in ["focus", "pressed", "hover"]: button.add_theme_stylebox_override(style, edge)
-	button.custom_minimum_size.y = 42
-	button.add_theme_font_override("font", cover_font)
-	button.add_theme_font_size_override("font_size", 21)
-	button.add_theme_color_override("font_color", Color("#faeddd"))
-	button.add_theme_color_override("font_hover_color", Color("#ffd7a1"))
-	button.add_theme_color_override("font_focus_color", Color("#ffd7a1"))
+func _style(button: OptionButton) -> void :
+	UI.style_option(button, "secondary", 17, 42.0)
 
 func _panel() -> StyleBoxFlat:
-	var style: = StyleBoxFlat.new()
-	style.bg_color = Color("#061c24cf")
-	style.border_color = Color("#bca67760")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(7)
-	style.content_margin_left = 30
-	style.content_margin_right = 30
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
-	return style
+	return UI.panel(Color("#061c24e6"), Color("#bca67766"), 14)
 
 func play_intro(_audio) -> void :
 	main.show()
+	main.modulate.a = 0.0
+	var tw: = create_tween()
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(main, "modulate:a", 1.0, 0.28)

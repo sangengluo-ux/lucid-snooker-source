@@ -14,6 +14,7 @@ const OnlineLobbyScript: = preload("res://online_lobby.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const MatchAudio: = preload("res://match_audio.gd")
 const Director: = preload("res://camera_director.gd")
+const UI: = preload("res://ui_theme.gd")
 const PREVIEW_POWER: = 0.6
 const AI_STROKE_TIME: = 0.24
 const DRILLS: = ["标准球局", "直球入袋", "反角薄球", "一库走位", "自由练习", "杆法对比", "清彩", "蛇彩", "中袋斜入"]
@@ -56,7 +57,7 @@ var camera: Camera3D
 var status_label: Label
 var score_label: Label
 var controls_label: Label
-var strength: ProgressBar
+var strength
 var strength_title: Label
 var drill_select: OptionButton
 var reverse_button: Button
@@ -142,8 +143,8 @@ var blocker_raise: = 0.0
 var ai_stroke: = 0.0
 var cinematic: = true
 var quick_shot: = false
-var camera_mode_button: Button
-var broadcast_button: Button
+var camera_mode_button
+var broadcast_button
 var broadcast_view: = true
 var camera_attributes: CameraAttributesPractical
 var shot_view: = false
@@ -151,12 +152,14 @@ var shot_view_blend: = 1.0
 var shot_view_from: = Transform3D.IDENTITY
 var shot_view_fov: = 50.0
 var sound: = MatchAudio.new()
-var music_button: Button
-var cue_path_button: Button
-var aim_guide_button: Button
-var stroke_mode_button: Button
+var music_button
+var cue_path_button
+var aim_guide_button
+var stroke_mode_button: Control
 var stroke_mode: = 0
 var settings_button: Button
+var _status_seen: = ""
+var _status_tween: Tween
 var settings_panel: Control
 var settings_open: = false
 var show_cue_path: = true
@@ -1749,6 +1752,7 @@ func _shot_speed(power: float) -> float:
 
 func _process(delta: float) -> void :
 	_update_spin_hud()
+	_watch_status_message()
 	if online_active and awaiting_online_state and not shot_in_progress and not pending_state.is_empty():
 		var buffered: Dictionary = pending_state
 		pending_state = {}
@@ -1760,9 +1764,9 @@ func _process(delta: float) -> void :
 			gameplay_ui.hide()
 			if online_active:
 				var winner_name: String = online_host_name if rules.winner == 0 else online_guest_name
-				final_panel.present(stats, frame_wins, match_frames, "网络对战", winner_name)
+				final_panel.present(stats, frame_wins, match_frames, "网络对战", winner_name, online_host_name, online_guest_name)
 			else:
-				final_panel.present(stats, frame_wins, match_frames)
+				final_panel.present(stats, frame_wins, match_frames, "最终结果", "", "锤锤", rules.opponent_name)
 		return
 	if waiting_offer: return
 	if pending_offer:
@@ -2601,6 +2605,27 @@ func _refresh_hud() -> void :
 		scoreboard.state(-1, 0, 0, 0)
 		score_label.text = "进球  %d / %d      杆数  %d" % [score, model.balls.size() - 1, shots]
 
+func _watch_status_message() -> void :
+	if status_label == null:
+		return
+	var text_now: = status_label.text
+	if text_now == _status_seen:
+		return
+	_status_seen = text_now
+	var tint: = IVORY
+	if text_now.contains("判负") or text_now.contains("犯规") or text_now.contains("Miss") or text_now.contains("miss") or text_now.contains("警告"):
+		tint = UI.WARN
+	elif text_now.contains("自由球") or text_now.contains("超分"):
+		tint = UI.CYAN
+	status_label.add_theme_color_override("font_color", tint)
+	if _status_tween != null and _status_tween.is_valid():
+		_status_tween.kill()
+	if status_label.visible:
+		status_label.modulate.a = 0.0
+		_status_tween = create_tween()
+		_status_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_status_tween.tween_property(status_label, "modulate:a", 1.0, UI.T_PANEL)
+
 func _build_focus_overlay(parent: Control) -> void :
 	var overlay: = ColorRect.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2632,13 +2657,27 @@ func _build_hud() -> void :
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_focus_overlay(screen)
 
-	var header: = _hud_panel(screen, false, 68)
-	var heading: = VBoxContainer.new()
+	var header: = _hud_panel(screen, false, 56)
+	var heading: = HBoxContainer.new()
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	heading.add_theme_constant_override("separation", 3)
+	heading.add_theme_constant_override("separation", 10)
 	header.add_child(heading)
+	var brand_cn: = _label(heading, "露西德", 15, UI.GOLD)
+	brand_cn.add_theme_font_override("font", UI.sans(650))
+	brand_cn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var brand_en: = _label(heading, "LUCID", 11, UI.DIM)
+	brand_en.add_theme_font_override("font", UI.mono(700))
+	brand_en.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var brand_divider: = ColorRect.new()
+	brand_divider.color = Color("#ffffff2b")
+	brand_divider.custom_minimum_size = Vector2(1, 16)
+	brand_divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heading.add_child(brand_divider)
 	status_label = _label(heading, "", 17, IVORY)
+	status_label.add_theme_font_override("font", UI.sans(600))
+	status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	status_label.hide()
 
 	var buttons: = HBoxContainer.new()
@@ -2649,39 +2688,40 @@ func _build_hud() -> void :
 	drill_select = OptionButton.new()
 	drill_select.focus_mode = Control.FOCUS_NONE
 	drill_select.custom_minimum_size = Vector2(154, 40)
-	_style_button(drill_select)
+	UI.style_option(drill_select, "hud", 15, 40)
 	for drill_name in DRILLS:
 		drill_select.add_item(drill_name)
 	drill_select.item_selected.connect(_choose_drill)
 	buttons.add_child(drill_select)
 	free_select = OptionButton.new()
 	free_select.focus_mode = Control.FOCUS_NONE
-	_style_button(free_select)
+	UI.style_option(free_select, "hud", 15, 40)
 	free_select.item_selected.connect(_nominate_free)
 	buttons.add_child(free_select)
 	on_select = OptionButton.new()
 	on_select.focus_mode = Control.FOCUS_NONE
-	_style_button(on_select)
+	UI.style_option(on_select, "hud", 15, 40)
 	on_select.custom_minimum_size = Vector2(218, 40)
 	on_select.item_selected.connect(_on_on_colour_selected)
 	on_select.visible = false
 	buttons.add_child(on_select)
-	settings_button = _button(buttons, "设置  ESC", _toggle_settings)
+	settings_button = _button(buttons, "设置  ESC", _toggle_settings, "hud")
 
-	var footer: = _hud_panel(screen, true, 126)
+	var footer: = _hud_panel(screen, true, 40)
 	var meters: = VBoxContainer.new()
 	meters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meters.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meters.add_theme_constant_override("separation", 8)
 	footer.add_child(meters)
-	controls_label = _label(meters, "", 16, MUTED)
+	controls_label = _label(meters, "", 15, MUTED)
 	score_label = _label(footer, "", 15, GOLD)
-	score_label.modulate.a = 0.82
+	score_label.add_theme_font_override("font", UI.sans(600))
 	score_label.custom_minimum_size.x = 275
 	var spacer: = Control.new()
 	spacer.custom_minimum_size.x = 78
 	footer.add_child(spacer)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	score_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_build_tip_panel(screen)
 	_build_power_meter(screen)
 	scoreboard = Scoreboard.new()
@@ -2704,18 +2744,25 @@ func _build_hud() -> void :
 	decision_panel = decision
 	screen.add_child(decision)
 	decision.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	decision.offset_left = -280
-	decision.offset_right = 280
-	decision.offset_top = -205
-	decision.offset_bottom = -143
-	decision.add_theme_stylebox_override("panel", _style(Color("#111d2bef"), Color("#53657b"), 5))
+	decision.offset_left = -300
+	decision.offset_right = 300
+	decision.offset_top = -208
+	decision.offset_bottom = -146
+	var decision_style: = UI.flat(Color("#0b1d28f2"), Color("#c9a86a66"), 12, 1, 12.0, 8.0)
+	decision_style.shadow_color = Color("#00000059")
+	decision_style.shadow_size = 14
+	decision_style.shadow_offset = Vector2(0, 4)
+	decision.add_theme_stylebox_override("panel", decision_style)
 	var rule_panel: = HBoxContainer.new()
 	rule_panel.alignment = BoxContainer.ALIGNMENT_CENTER
-	rule_panel.add_theme_constant_override("separation", 8)
+	rule_panel.add_theme_constant_override("separation", 10)
 	decision.add_child(rule_panel)
-	_button(rule_panel, "接手  Enter", func() -> void : _handle_foul(false))
+	var accept_button: = _button(rule_panel, "接手  Enter", func() -> void : _handle_foul(false), "primary")
+	accept_button.custom_minimum_size.x = 132
 	replay_button = _button(rule_panel, "让对手重打  F", _handle_retry)
+	replay_button.custom_minimum_size.x = 152
 	restore_button = _button(rule_panel, "复位重解  G", _handle_miss)
+	restore_button.custom_minimum_size.x = 132
 	_build_settings_panel(screen)
 	menu = MainMenu.new()
 	canvas.add_child(menu)
@@ -2731,7 +2778,7 @@ func _build_settings_panel(screen: Control) -> void :
 
 	var dim: = ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.01, 0.025, 0.035, 0.68)
+	dim.color = Color(0.008, 0.02, 0.03, 0.7)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_panel.add_child(dim)
 
@@ -2741,42 +2788,124 @@ func _build_settings_panel(screen: Control) -> void :
 	settings_panel.add_child(center)
 
 	var panel: = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(610, 0)
-	panel.add_theme_stylebox_override("panel", _style(Color("#10202beF"), Color("#6f8f8866"), 16))
+	panel.custom_minimum_size = Vector2(840, 0)
+	panel.add_theme_stylebox_override("panel", UI.panel(Color("#0b1d28f4"), Color("#c9a86a55"), 18))
 	center.add_child(panel)
 
 	var column: = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 14)
 	panel.add_child(column)
-	_label(column, "设置 / 暂停", 26, IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(column, "ESC 关闭面板并继续比赛", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	var grid: = GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	column.add_child(grid)
+	var head: = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	column.add_child(head)
+	var title_box: = VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 2)
+	head.add_child(title_box)
+	var title_label: = _label(title_box, "设置 / 暂停", 26, UI.IVORY)
+	title_label.add_theme_font_override("font", UI.sans(700))
+	_label(title_box, "比赛已暂停  ·  修改立即生效", 13, UI.MUTED)
+	var esc_hint: = HBoxContainer.new()
+	esc_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	esc_hint.add_theme_constant_override("separation", 6)
+	head.add_child(esc_hint)
+	var esc_text: = _label(esc_hint, "关闭并继续", 13, UI.MUTED)
+	esc_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	esc_hint.add_child(UI.make_keycap("ESC"))
 
-	view_button = _settings_button(grid, "入位  W", func() -> void : _run_settings_action(_toggle_wide))
-	reverse_button = _settings_button(grid, "对侧  Z", func() -> void : _run_settings_action(_reverse_view))
-	reset_button = _settings_button(grid, "重摆  R", func() -> void : _run_settings_action(_reset_action))
-	camera_mode_button = _settings_button(grid, "运镜 慢", _toggle_camera_mode)
-	stroke_mode_button = _settings_button(grid, _stroke_mode_button_text(), _toggle_stroke_mode)
-	music_button = _settings_button(grid, "音乐 开", _toggle_music)
-	aim_guide_button = _settings_button(grid, _aim_guide_button_text(), _toggle_aim_guide)
-	cue_path_button = _settings_button(grid, _cue_path_button_text(), _toggle_cue_path)
-	broadcast_button = _settings_button(grid, _broadcast_button_text(), _toggle_broadcast)
-	_settings_button(grid, "键位说明", _open_rules_from_settings)
-	_settings_button(grid, "返回主菜单", func() -> void : _run_settings_action(_open_menu))
+	var rule_line: = ColorRect.new()
+	rule_line.color = Color("#c9a86a33")
+	rule_line.custom_minimum_size.y = 1
+	rule_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(rule_line)
 
-	var resume: = _button(column, "继续比赛  ESC", _close_settings)
-	resume.custom_minimum_size = Vector2(0, 46)
+	var columns: = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	column.add_child(columns)
+	var left: = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 8)
+	columns.add_child(left)
+	var right: = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	columns.add_child(right)
+
+	# 画面与运镜
+	var view_group: = _settings_group(left, "画面与运镜")
+	view_button = _settings_action_row(view_group, "入位  W", func() -> void : _run_settings_action(_toggle_wide))
+	reverse_button = _settings_action_row(view_group, "对侧  Z", func() -> void : _run_settings_action(_reverse_view))
+	camera_mode_button = UI.make_toggle_row("慢速运镜", cinematic, _toggle_camera_mode, "开：电影感慢速走位 · 关：快速切换")
+	view_group.add_child(camera_mode_button)
+	broadcast_button = UI.make_toggle_row("转播画面", broadcast_view, _toggle_broadcast, "自动切换的电视转播机位")
+	view_group.add_child(broadcast_button)
+
+	# 辅助线
+	var line_group: = _settings_group(left, "辅助线")
+	aim_guide_button = UI.make_toggle_row("瞄准线", show_aim_guide, _toggle_aim_guide, "白球去向与碰撞辅助线")
+	line_group.add_child(aim_guide_button)
+	cue_path_button = UI.make_toggle_row("回球线", show_cue_path, _toggle_cue_path, "击球后的预测走位路线")
+	line_group.add_child(cue_path_button)
+
+	# 出杆与操作
+	var stroke_group: = _settings_group(right, "出杆与操作")
+	var stroke_row: = HBoxContainer.new()
+	stroke_row.add_theme_constant_override("separation", 10)
+	stroke_row.custom_minimum_size.y = 46
+	stroke_group.add_child(stroke_row)
+	var stroke_label: = _label(stroke_row, "出杆方式", 15, UI.IVORY)
+	stroke_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stroke_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stroke_mode_button = UI.make_segmented(["鼠标推送", "滚轮 + 空格"], stroke_mode, _set_stroke_mode)
+	stroke_mode_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stroke_row.add_child(stroke_mode_button)
+	_settings_action_row(stroke_group, "键位说明", _open_rules_from_settings)
+
+	# 声音与其他
+	var other_group: = _settings_group(right, "声音与其他")
+	music_button = UI.make_toggle_row("音乐", sound.music_enabled, _toggle_music, "大厅与对局背景音乐")
+	other_group.add_child(music_button)
+	reset_button = _settings_action_row(other_group, "重摆  R", func() -> void : _run_settings_action(_reset_action))
+	_settings_action_row(other_group, "返回主菜单", func() -> void : _run_settings_action(_open_menu))
+
+	var resume: = UI.make_button("继续比赛", "primary", 17, 46)
+	resume.pressed.connect(_close_settings)
+	column.add_child(resume)
 	settings_panel.hide()
 
-func _settings_button(parent: Control, text: String, callback: Callable) -> Button:
-	var button: = _button(parent, text, callback)
-	button.custom_minimum_size = Vector2(270, 42)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _settings_group(parent: Control, title: String) -> VBoxContainer:
+	if parent.get_child_count() > 0:
+		var gap: = Control.new()
+		gap.custom_minimum_size.y = 6
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(gap)
+	var group: = VBoxContainer.new()
+	group.add_theme_constant_override("separation", 6)
+	parent.add_child(group)
+	var head: = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	group.add_child(head)
+	var accent: = ColorRect.new()
+	accent.color = UI.GOLD
+	accent.custom_minimum_size = Vector2(3, 13)
+	accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(accent)
+	var label: = _label(head, title, 13, UI.GOLD)
+	label.add_theme_font_override("font", UI.sans(650))
+	var rows: = VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
+	group.add_child(rows)
+	return rows
+
+func _settings_action_row(parent: Control, text: String, callback: Callable) -> Button:
+	var button: = Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(callback)
+	UI.decorate_row(button, 15, 44.0)
+	parent.add_child(button)
 	return button
 
 func _run_settings_action(action: Callable) -> void :
@@ -2813,25 +2942,22 @@ func _close_settings() -> void :
 
 func _toggle_camera_mode() -> void :
 	cinematic = not cinematic
-	camera_mode_button.text = "运镜 慢" if cinematic else "运镜 快"
+	if camera_mode_button != null:
+		camera_mode_button.set_on(cinematic)
 	if not cinematic:
 		quick_shot = true
 
 func _toggle_music() -> void :
 	sound.set_music_enabled( not sound.music_enabled)
-	var label: = "音乐 开" if sound.music_enabled else "音乐 关"
-	music_button.text = label
-	menu.music_button.text = label
+	if music_button != null:
+		music_button.set_on(sound.music_enabled)
+	if menu != null and menu.music_button != null:
+		menu.music_button.text = "音乐 开" if sound.music_enabled else "音乐 关"
 
-func _aim_guide_button_text() -> String:
-	return "瞄准线 开" if show_aim_guide else "瞄准线 关"
-
-func _stroke_mode_button_text() -> String:
-	return "出杆方式 滚轮+空格" if stroke_mode == 1 else "出杆方式 鼠标推送"
-
-func _toggle_stroke_mode() -> void :
-	stroke_mode = 1 - stroke_mode
-	stroke_mode_button.text = _stroke_mode_button_text()
+func _set_stroke_mode(index: int) -> void :
+	stroke_mode = clampi(index, 0, 1)
+	if stroke_mode_button != null:
+		stroke_mode_button.set_selected(stroke_mode)
 	library.store_value("view", "stroke_mode", stroke_mode)
 	_cancel_charge()
 	alt_spin_held = false
@@ -2843,12 +2969,13 @@ func _toggle_stroke_mode() -> void :
 	selected_power = PREVIEW_POWER if stroke_mode == 1 else -1.0
 	_sync_pointer()
 
-func _cue_path_button_text() -> String:
-	return "回球线 开" if show_cue_path else "回球线 关"
+func _toggle_stroke_mode() -> void :
+	_set_stroke_mode(1 - stroke_mode)
 
 func _toggle_aim_guide() -> void :
 	show_aim_guide = not show_aim_guide
-	aim_guide_button.text = _aim_guide_button_text()
+	if aim_guide_button != null:
+		aim_guide_button.set_on(show_aim_guide)
 	library.store_value("view", "aim_guide", show_aim_guide)
 	table_view.set_aim_assist_enabled(show_aim_guide)
 	if show_aim_guide:
@@ -2859,7 +2986,8 @@ func _toggle_aim_guide() -> void :
 
 func _toggle_cue_path() -> void :
 	show_cue_path = not show_cue_path
-	cue_path_button.text = _cue_path_button_text()
+	if cue_path_button != null:
+		cue_path_button.set_on(show_cue_path)
 	library.store_value("view", "cue_path", show_cue_path)
 	if show_cue_path:
 		preview_power = -1.0
@@ -2872,12 +3000,12 @@ func _load_cue_path_setting() -> void :
 	show_cue_path = bool(library.data.get_value("view", "cue_path", true))
 	show_aim_guide = bool(library.data.get_value("view", "aim_guide", true))
 	stroke_mode = clampi(int(library.data.get_value("view", "stroke_mode", 0)), 0, 1)
-	if cue_path_button:
-		cue_path_button.text = _cue_path_button_text()
-	if aim_guide_button:
-		aim_guide_button.text = _aim_guide_button_text()
-	if stroke_mode_button:
-		stroke_mode_button.text = _stroke_mode_button_text()
+	if cue_path_button != null:
+		cue_path_button.set_on(show_cue_path)
+	if aim_guide_button != null:
+		aim_guide_button.set_on(show_aim_guide)
+	if stroke_mode_button != null:
+		stroke_mode_button.set_selected(stroke_mode)
 	if table_view:
 		table_view.set_aim_assist_enabled(show_aim_guide)
 		if not show_cue_path:
@@ -2885,17 +3013,15 @@ func _load_cue_path_setting() -> void :
 		if not show_aim_guide:
 			table_view.hide_aim_guides()
 
-func _broadcast_button_text() -> String:
-	return "转播画面 开" if broadcast_view else "转播画面 关"
-
 func _load_broadcast_setting() -> void :
 	broadcast_view = bool(library.data.get_value("view", "broadcast", true))
-	if broadcast_button:
-		broadcast_button.text = _broadcast_button_text()
+	if broadcast_button != null:
+		broadcast_button.set_on(broadcast_view)
 
 func _toggle_broadcast() -> void :
 	broadcast_view = not broadcast_view
-	broadcast_button.text = _broadcast_button_text()
+	if broadcast_button != null:
+		broadcast_button.set_on(broadcast_view)
 	library.store_value("view", "broadcast", broadcast_view)
 	_update_camera()
 
@@ -2922,38 +3048,26 @@ func _build_power_meter(screen: Control) -> void :
 	var panel: = PanelContainer.new()
 	screen.add_child(panel)
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.offset_left = 28
-	panel.offset_right = 330
-	panel.offset_top = -184
-	panel.offset_bottom = -132
+	panel.offset_left = 27
+	panel.offset_right = 337
+	panel.offset_top = -202
+	panel.offset_bottom = -140
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", _style(Color("#0b1720d9"), Color("#71918a55"), 12))
+	panel.add_theme_stylebox_override("panel", UI.glass(12, 14.0, 8.0))
 	var column: = VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 7)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 	var header: = HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(header)
-	strength_title = _label(header, "拉杆 / 出杆力度", 14, IVORY)
+	strength_title = _label(header, "拉杆 / 出杆力度", 13, UI.MUTED)
 	strength_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	power_value = _label(header, "—", 15, GOLD)
+	power_value = _label(header, "—", 16, UI.GOLD)
+	power_value.add_theme_font_override("font", UI.mono(700))
 	power_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	strength = ProgressBar.new()
-	strength.custom_minimum_size = Vector2(0, 14)
+	strength = UI.PowerMeter.new()
 	strength.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strength.fill_mode = ProgressBar.FILL_BEGIN_TO_END
-	strength.show_percentage = false
-	strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var front: = _style(GOLD, Color.TRANSPARENT, 7)
-	var back: = _style(Color("#263e58"), Color.TRANSPARENT, 7)
-	for style in [front, back]:
-		style.content_margin_left = 0
-		style.content_margin_right = 0
-		style.content_margin_top = 0
-		style.content_margin_bottom = 0
-	strength.add_theme_stylebox_override("background", back)
-	strength.add_theme_stylebox_override("fill", front)
 	column.add_child(strength)
 
 func _build_tip_panel(screen: Control) -> void :
@@ -2978,13 +3092,14 @@ func _build_tip_panel(screen: Control) -> void :
 	tip_panel.offset_right = -27
 	tip_panel.offset_top = 126
 	tip_panel.offset_bottom = 430
-	var background: = _style(Color("#19252de8"), Color("#42515c"), 12)
-	background.content_margin_top = 11
-	background.content_margin_bottom = 11
+	var background: = UI.glass(12, 16.0, 10.0)
 	tip_panel.add_theme_stylebox_override("panel", background)
 	var column: = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
 	tip_panel.add_child(column)
-	_label(column, "击球点 / 加塞", 16, IVORY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tip_title: = _label(column, "击球点 / 加塞", 15, UI.IVORY)
+	tip_title.add_theme_font_override("font", UI.sans(650))
+	tip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip_label = _label(column, "中杆", 15, GOLD)
 	tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip_control = CueTip.new()
@@ -2992,7 +3107,8 @@ func _build_tip_panel(screen: Control) -> void :
 	column.add_child(tip_control)
 	elevation_button = _button(column, "扎杆 E   ·   关", _cycle_elevation)
 	_label(column, "Alt + 左键拖动白球选点", 13, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(column, "也可拖动圆盘 · C 回中", 13, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tip_hint: = _label(column, "也可拖动圆盘 · C 回中", 13, MUTED)
+	tip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _tip_changed(offset: Vector2) -> void :
 	tip = offset
@@ -3036,10 +3152,14 @@ func _hud_panel(parent: Control, bottom: bool, height: int) -> HBoxContainer:
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE if bottom else Control.PRESET_TOP_WIDE)
 	panel.offset_left = 27
 	panel.offset_right = -27
-	panel.offset_top = - height if bottom else 20
-	panel.offset_bottom = -89 if bottom else height
+	if bottom:
+		panel.offset_bottom = -89
+		panel.offset_top = -89 - height
+	else:
+		panel.offset_top = 16
+		panel.offset_bottom = 16 + height
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	panel.add_theme_stylebox_override("panel", UI.glass(14, 14.0, 8.0))
 	var row: = HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 18)
@@ -3049,38 +3169,23 @@ func _hud_panel(parent: Control, bottom: bool, height: int) -> HBoxContainer:
 func _label(parent: Control, text: String, size: int, color: Color) -> Label:
 	var label: = Label.new()
 	label.text = text
+	label.add_theme_font_override("font", UI.sans(550))
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color("#101619"))
-	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_outline_color", Color("#0b1418cc"))
+	label.add_theme_constant_override("outline_size", 3)
 	parent.add_child(label)
 	return label
 
-func _button(parent: Control, title: String, callback: Callable) -> Button:
-	var button: = Button.new()
-	button.text = title
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(94, 40)
-	_style_button(button)
+func _button(parent: Control, title: String, callback: Callable, kind: String = "secondary") -> Button:
+	var button: = UI.make_button(title, kind, 15, 40.0)
+	button.custom_minimum_size.x = 94
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
 
-func _style_button(button: Button) -> void :
-	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", _style(Color("#2b4561"), Color("#7090b6"), 4))
-	button.add_theme_stylebox_override("pressed", _style(Color("#142233"), Color(GOLD, 0.65), 4))
-	button.add_theme_color_override("font_color", IVORY)
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_outline_color", Color("#101619"))
-	button.add_theme_constant_override("outline_size", 4)
+func _style_button(button: Control) -> void :
+	UI.apply_button(button, "hud", 15)
 
 func _style(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style: = StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	return style
+	return UI.flat(fill, border, radius, 1, 18.0, 8.0)
