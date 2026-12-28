@@ -66,7 +66,7 @@ func _ready() -> void :
 		resin.set_shader_parameter("coat_amount", 0.22)
 		resin.set_shader_parameter("coat_roughness", 0.17)
 		resin.set_shader_parameter("softbox_gain", 0.78)
-		resin.set_shader_parameter("albedo_gain", 0.94)
+		resin.set_shader_parameter("albedo_gain", 0.98)
 		resin.set_shader_parameter("fill_glow", 0.002)
 		ball_materials.append(resin)
 	shadow_material.shader = CONTACT_SHADOW
