@@ -4,7 +4,7 @@ const FILE: = "res://assets/table_ultra_data.bin"
 const Finish: = preload("res://table_finish.gdshader")
 const Physics: = preload("res://table_physics.gd")
 const RAIL_TOP: = 0.039018
-const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 5, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
+const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 12, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
 
 static func load_table() -> Node3D:
 

@@ -35,32 +35,42 @@ void fragment(){
 	float spec=.18;
 	vec3 c=vec3(.1);
 	if(kind==1 || kind==5){
-		float nap=detail(uv*vec2(880.,1340.))*.138+detail(uv*vec2(1750.,600.))*.085;
-		nap+=detail(uv*vec2(112.,181.))*.052+noise2(uv*vec2(14.,28.))*.025;
+		// 细密短绒：主体改为高频微绒粒，压掉大块斑驳噪点；长条方向纤维带出顺毛感。
+		float nap=detail(uv*vec2(1500.,2200.))*.070+detail(uv*vec2(2800.,960.))*.040;
 		if(kind==5){
 			vec3 weights=pow(abs(face),vec3(3.0));
 			weights/=max(dot(weights,vec3(1.)),.001);
-			nap=nap*weights.y+.158*(weights.x*detail(pos.zy*1150.)+weights.z*detail(pos.xy*1150.));
+			float side_nap=detail(pos.zy*1450.)*.085+detail(pos.xy*1450.)*.085+detail(pos.zy*2900.)*.038+detail(pos.xy*2900.)*.038;
+			float top_nap=detail(uv*vec2(1150.,1800.))*.075+detail(uv*vec2(640.,2300.))*.048;
+			nap=weights.y*top_nap+(1.-weights.y)*side_nap*.62;
+			nap+=detail(vec2(pos.x*95.+pos.z*30.,pos.y*1400.))*.030;
+		}else{
+			nap+=detail(vec2(uv.x*190.,uv.y*1650.))*.042+detail(vec2(uv.x*70.,uv.y*720.))*.032;
+			nap+=detail(vec2(uv.x*36.,uv.y*320.))*.020;
 		}
-		// 台呢：更深的森林绿底 + 可读的短绒方向纹理 + 贴图法线，
-		// 在不改动任何灯光能量的前提下接近 PCOL 的台呢质感。
-		float nap_visible=detail(uv*vec2(360.,560.))*.085+detail(uv*vec2(760.,240.))*.05+noise2(uv*vec2(150.,180.))*.05+noise2(uv*vec2(310.,270.))*.04+noise2(uv*vec2(520.,60.))*.022+noise2(uv*vec2(38.,64.))*.016;
-		nap+=nap_visible;
 		// 转播灯光下的台呢：偏祖母绿的深色底，近灯区更亮、远库边自然压暗，避免整块荧光绿。
-		c=vec3(.085,.168,.115)*(1.+nap*1.34);
+		c=vec3(.085,.168,.115)*(1.+nap*1.12);
+		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
+		vec3 nrm=normalize(NORMAL);
+		vec3 vdir3=normalize(VIEW);
+		float vel=pow(1.-clamp(abs(dot(nrm,vdir3)),0.,1.),2.25);
+		vec2 vflat=normalize(vdir3.xz+vec2(.0001));
+		float napf=dot(vflat,normalize(vec2(1.0,.16)));
+		float sheen=vel*(.58+.42*napf);
+		c*=1.+sheen*(kind==1?.30:.34);
 		vec2 felt_uv=q*2.7;
 		if(kind==1){
 			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
 			c*=.935+.105*light_pool;
 			c*=.965+.035*smoothstep(-.004,.048,edge);
-			c*=1.+.024*detail(q*vec2(6.,68.));
+			c*=1.+.022*detail(q*vec2(6.,68.));
 			c*=.955+.045*smoothstep(.043,.092,d);
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
 			float felt_luma=dot(felt_tex,vec3(.299,.587,.114));
-			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.18);
-			c*=.99+.46*smoothstep(.08,.36,felt_luma);
+			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.20);
+			c*=.99+.40*smoothstep(.08,.36,felt_luma);
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
-			c*=mix(1.,felt_ao_value,.12);
+			c*=mix(1.,felt_ao_value,.10);
 			EMISSION=c*(.138+.102*light_pool)*vec3(.96,1.,.96);
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
@@ -73,9 +83,26 @@ void fragment(){
 				vec3 thread=mix(vec3(.68,.018,.033),vec3(.80,.565,.187),smoothstep(.10,.49,ink.g));
 				c=mix(c,thread*(.93+.07*ink.r)*(1.+nap+.13*stitch),coverage);
 			}
-			// 库边内侧只补少量绿色反弹光，保留受光渐变；贴台面处留一条窄接触暗带，避免大块死黑。
-			float contact_band=smoothstep(0.0, rail_top*0.14, pos.y);
-			c*=mix(0.42, 1.0, contact_band);
+			// 库边：贴台面处留接触暗带
+			float contact_band=smoothstep(0.0, rail_top*0.16, pos.y);
+			c*=mix(0.40, 1.0, contact_band);
+			// 库鼻圆角高光：立面靠顶一圈 + 顶面靠库鼻一条柔和亮带，模拟包布圆边受光
+			float top_face=smoothstep(.55,.90,face.y);
+			float wall_face=1.-smoothstep(.35,.75,abs(face.y));
+			bool end_rail=abs(q.x)>1.80;
+			float across=end_rail?abs(q.x):abs(q.y);
+			float half_len=end_rail?1.7845:.889;
+			float from_nose=across-half_len;
+			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
+			c*=1.+wall_face*bevel*.20*smoothstep(.40,.98,pos.y/rail_top);
+			c*=1.+top_face*bevel*.22;
+			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
+			float from_back=.0545-from_nose;
+			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
+			c*=1.-seam*.45;
+			// 库背上缘给一点柔和倒角亮线，衔接木框更自然
+			float lip=(1.-smoothstep(.006,.016,abs(from_back-.006)))*(1.-top_face*.6);
+			c*=1.+lip*.06;
 			c*=.92+.08*smoothstep(0.0, rail_top, pos.y);
 			EMISSION=c*(0.12+0.10*smoothstep(0.0, rail_top, pos.y))*vec3(.96,1.,.96);
 		}
@@ -87,6 +114,8 @@ void fragment(){
 			rough=mix(.82,.97,felt_rough_tex);
 			NORMAL_MAP=texture(felt_normal,felt_uv).rgb;
 			NORMAL_MAP_DEPTH=.64;
+		}else{
+			rough=.93;spec=.055;
 		}
 	}else if(kind==2){
 		vec3 fn=normalize(face);
@@ -97,40 +126,56 @@ void fragment(){
 			across=pos.y;
 			along=(abs(fn.x)>abs(fn.z))?pos.z:pos.x;
 		}
-		// 贴边顺纹：纹理沿库边/裙板长度延伸，只做极小的起伏
-		float wave=noise2(vec2(along*1.6,across*7.))*.0038+noise2(vec2(along*7.5,across*3.))*.0013;
+		// 贴边顺纹：纹理沿库边/裙板长度延伸，加入缓慢的纹路游走与大尺度山水纹，避免平面条纹感
+		float drift=noise2(vec2(along*1.15,across*8.))*.55+noise2(vec2(along*3.2,across*16.))*.25;
+		float wave=noise2(vec2(along*1.6,across*7.))*.0042+noise2(vec2(along*7.5,across*3.))*.0014+drift*.0048;
 		float y=across+wave;
-		float band=detail(vec2(along*2.4,y*210.));
-		float stripe=detail(vec2(along*5.8,y*650.));
-		float pores=detail(vec2(along*24.,y*1780.));
-		float grain=band*.27+stripe*.22+pores*.12;
-		c=vec3(.22,.125,.082)*(1.+grain*1.42)+vec3(.034,.010,.005)*band;
+		float band=detail(vec2(along*2.2,y*195.));
+		float stripe=detail(vec2(along*5.2,y*620.));
+		float pores=detail(vec2(along*24.,y*1750.));
+		float figure=detail(vec2(along*1.15,y*50.+drift*2.6));
+		float grain=band*.23+stripe*.19+pores*.12+figure*.17;
+		c=vec3(.22,.125,.082)*(1.+grain*1.32)+vec3(.034,.010,.005)*(band+.5*figure);
 		float burl=noise2(vec2(along*2.6,y*58.));
 		float veins=detail(vec2(along*3.6,y*330.+burl*3.));
 		c+=vec3(.072,.033,.015)*(burl+.45*veins);
-		rough=.25+.06*grain;spec=.24;
+		// 色相在深枣红与暖棕之间轻微游走
+		c*=mix(vec3(.95,.90,.86),vec3(1.06,1.01,.96),.5+.5*noise2(vec2(along*.8,y*26.)));
+		rough=.24+.07*grain;spec=.26;
 		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 		float fres=pow(1.-clamp(abs(dot(normalize(NORMAL),VIEW)),0.,1.),4.);
+		float clear=pow(1.-clamp(abs(dot(normalize(NORMAL),VIEW)),0.,1.),5.5);
 		vec2 lamp=abs(pos.xz+ray.xz*((1.34-pos.y)/max(.001,ray.y)));
 		float pane=(1.-smoothstep(1.32,1.62,lamp.x))*(1.-smoothstep(.26,.43,lamp.y))*step(.01,ray.y);
 		pane*=.55+.45*smoothstep(.008,.055,min(abs(lamp.x-.49),lamp.y));
 		float strip=exp(-abs(ray.y-.22)*20.)*(.57+.43*cos(along*3.3));
 		float sheen=exp(-abs(ray.y-.58)*5.);
-		// 红木以深暖红棕为主，只保留克制的暖色漆面高光，避免白光/环境蓝光把木色冲淡发灰。
-		EMISSION=(vec3(.95,.86,.72)*(.048*pane+.026*strip+.007*sheen)+vec3(.028,.013,.008)*fres)*(.90+.2*grain);
+		// 清漆层：在原有灯箱倒影上加一档随视角收紧的镜面反光 + 掠射天光，漆面有层次但不过亮
+		float lacquer=.90+.20*(.5+.5*noise2(vec2(along*1.7,y*44.)));
+		EMISSION=(vec3(.95,.86,.72)*(.049*pane*lacquer+.026*strip*lacquer+.008*sheen)+vec3(.028,.016,.010)*fres+vec3(.075,.070,.065)*clear*.20)*(.88+.24*grain);
 		// 背光面与台座侧壁用木色本身做少量回光，保持红木色而不是一片死黑。
 		EMISSION+=c*(.025+.26*vert+.06*fres)*(.82+.36*grain);
 		float aa=max(.0001,fwidth(pos.y)*.55);
 		float rib=abs(pos.y+.012);
-		float trim=(1.-smoothstep(.001,.003+aa,rib))*smoothstep(.55,.86,vert)*min(1.,.002/aa);
+		float trim_zone=smoothstep(.55,.86,vert);
+		float trim_groove=(1.-smoothstep(.0021,.0048+aa,rib))*trim_zone*min(1.,.0026/aa);
+		float trim=(1.-smoothstep(.0005,.0015+aa,rib))*trim_zone*min(1.,.0016/aa);
+		float eaa=max(.0001,fwidth(edge));
 		float rail=abs(edge+.108);
-		float wire=(1.-smoothstep(.0005,.0016+fwidth(edge)*.6,rail))*min(1.,.0014/max(.0001,fwidth(edge)))*smoothstep(.75,.97,fn.y);
+		float wire_zone=smoothstep(.75,.97,fn.y);
+		float wire_groove=(1.-smoothstep(.0013,.0030+fwidth(edge)*.7,rail))*min(1.,.0020/eaa)*wire_zone;
+		float wire=(1.-smoothstep(.00035,.0011+fwidth(edge)*.5,rail))*min(1.,.0012/eaa)*wire_zone;
 		float inner_edge=abs(edge);
-		float inlay=(1.-smoothstep(.00032,.00095+fwidth(edge)*.5,inner_edge))*min(1.,.001/max(.0001,fwidth(edge)))*smoothstep(.72,.96,fn.y);
+		float inlay=(1.-smoothstep(.00032,.00095+fwidth(edge)*.5,inner_edge))*min(1.,.001/eaa)*smoothstep(.72,.96,fn.y);
 		float gilt=max(trim,wire);
-		c=mix(c,vec3(.69,.473,.232),gilt);
-		c=mix(c,vec3(.72,.69,.62),inlay);
-		EMISSION+=vec3(.33,.233,.11)*gilt+vec3(.10,.10,.09)*inlay+vec3(.045,.022,.012)*exp(-abs(ray.y+.06)*24.)*vert;
+		// 金线嵌入处先压一条细槽暗影，再让金线中心起一道倒角高光、两侧收暗，不再是生硬平涂亮条
+		float groove=max(trim_groove*(1.-trim),wire_groove*(1.-wire));
+		c*=1.-groove*.45;
+		float ridge=max((1.-smoothstep(0.0,.00072+aa,rib))*trim_zone,(1.-smoothstep(0.0,.00055+fwidth(edge)*.5,rail))*wire_zone);
+		c=mix(c,vec3(.46,.31,.15)+vec3(.25,.20,.115)*ridge*(1.-inlay),gilt);
+		c=mix(c,vec3(.52,.50,.44),inlay*.85);
+		rough=mix(rough,.40,gilt);spec=mix(spec,.32,gilt);
+		EMISSION+=gilt*(vec3(.105,.074,.036)+vec3(.130,.098,.048)*ridge)+vec3(.048,.048,.042)*inlay+vec3(.045,.022,.012)*exp(-abs(ray.y+.06)*24.)*vert;
 		if(pos.y<-.095){c*=.82;EMISSION*=.78;}
 		if(pos.y<-.036){
 			c*=.90+.10*(1.-smoothstep(-.071,-.046,pos.y));
@@ -165,12 +210,21 @@ void fragment(){
 		vec3 v=normalize(VIEW);
 		float fres=pow(1.-clamp(dot(n,v),0.,1.),3.6);
 		float top=smoothstep(.45,.98,n.y);
-		base+=vec3(.032,.035,.041)*top*(.45+.55*shade);
-		base+=vec3(.050,.055,.063)*fres*.62;
+		base+=vec3(.020,.022,.026)*top*(.45+.55*shade);
+		base+=vec3(.032,.035,.041)*fres*.50;
 		// 保留原缝线走向，但压成同色压边线，不再出现亮色装饰线
 		bool mid=abs(q.x)<.2;
 		vec2 ext=mid?vec2(0.,sign(q.y)):sign(q)*.70710678;
-		vec2 center=mid?vec2(0.,sign(q.y)*.935):sign(q)*vec2(1.81844,.92294);
+		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q)*vec2(1.7845,.889);
+		vec2 rv=q-center;
+		// 朝袋腔内侧的面 + 越往下的袋壁越暗，补出真实袋腔的内侧阴影
+		float facing_hole=dot(normalize(face.xz+vec2(1e-5)),normalize(rv+vec2(1e-5)));
+		float inner=1.-smoothstep(-.25,.30,facing_hole);
+		float depth=smoothstep(.010,-.085,pos.y);
+		base*=1.-.58*max(inner*.85,depth);
+		// 袋唇上缘一圈细亮边，提示厚度与倒角
+		float rimtop=(1.-smoothstep(0.0,.006,abs(pos.y-rail_top)))*top;
+		base+=vec3(.030,.032,.038)*rimtop;
 		float arch=atan(q.y-center.y,q.x-center.x);
 		float sew=smoothstep(-.2,.8,abs(pos.y-.014));
 		float skirt=smoothstep(.32,.72,dot(face.xz,ext))*(1.-smoothstep(.25,.64,abs(face.y)));
@@ -178,9 +232,34 @@ void fragment(){
 		base*=1.-skirt*sew*0.18;
 		c=base;
 		float middle_fill=mid?skirt*.02:.0;
-		EMISSION=c*.08+vec3(.014,.016,.019)*(fres*.6+top*.6)+base*middle_fill;
-		rough=clamp(.38+grain*.12,.28,.50);
-		spec=.46;
+		EMISSION=c*.08+vec3(.007,.008,.010)*(fres*.5+top*.35)+base*middle_fill+vec3(.010,.011,.013)*rimtop;
+		rough=clamp(.54+grain*.14,.42,.72);
+		spec=.20;
+		METALLIC=.0;
+	}else if(kind==12){
+		// 袋口包边圈（RolledLip）：做成黑色圆润包唇，有厚度高光、内侧阴影与包边过渡
+		vec3 n=normalize(NORMAL);
+		vec3 v=normalize(VIEW);
+		bool mid=abs(q.x)<.2;
+		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):vec2(sign(q.x)*1.7845,sign(q.y)*.889);
+		vec2 rv=q-center;
+		float facing_hole=dot(normalize(n.xz+vec2(1e-5)),normalize(rv+vec2(1e-5)));
+		float inner=1.-smoothstep(-.35,.15,facing_hole);
+		float top=smoothstep(.35,.90,n.y);
+		float grain=detail(vec2(q.x*1900.,q.y*1900.));
+		float fres=pow(1.-clamp(dot(n,v),0.,1.),3.0);
+		vec3 base=vec3(.028,.030,.035)*(1.+.10*grain);
+		// 圆唇顶部受光带 + 缎面掠射（保持深色皮革包边，不发白发银）
+		base+=vec3(.014,.015,.018)*top*.70;
+		base+=vec3(.020,.022,.027)*fres*.40;
+		// 朝向袋洞的一侧压暗，形成袋唇内侧阴影
+		base*=1.-inner*.60;
+		// 底部贴台呢处一圈接触阴影
+		base*=mix(.55,1.,smoothstep(-.002,.006,pos.y));
+		c=base;
+		EMISSION=c*.05+vec3(.004,.005,.006)*(top*.3+fres*.25)*(1.-inner*.5);
+		rough=clamp(.58+grain*.10,.46,.72);
+		spec=.16;
 		METALLIC=.0;
 	}else if(kind==9){
 		// 袋网：深炭灰细网，只在袋腔暗部隐约可见
