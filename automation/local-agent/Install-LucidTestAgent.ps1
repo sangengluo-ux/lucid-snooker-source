@@ -19,8 +19,8 @@ $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $RunValueName = 'LucidSnookerTestAgent'
 
 # Pinned immutable commit and expected Git blob SHA for the monitor-only agent.
-$AgentCommit = '0079a490cef6bdeefbd2e466cf6a3c9476239a16'
-$ExpectedBlobSha = 'c14bcaa3312dfc171b30925d5c9bc2a58f1861ea'
+$AgentCommit = '230c1ca33f54ba567461a8cafeb5aafecb80cfe1'
+$ExpectedBlobSha = 'b040e4d68a8d1a8abd1b8148bfbd18f671f504a7'
 $RawUrl = "https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/$AgentCommit/automation/local-agent/Lucid-TestAgent.ps1"
 
 $existing = $null
