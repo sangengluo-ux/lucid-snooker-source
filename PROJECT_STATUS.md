@@ -19,16 +19,17 @@ Last updated: 2026-12-29 (UTC)
 | Local Test Agent | v0.1 installed on the user's Windows account | User-confirmed install output and process/log verification |
 | Queue connectivity | Verified | User-confirmed HTTPS read of `automation/queue/current.json` |
 | v0.1 behavior | Monitor-only; polls every 300 seconds and records manifests | `automation/local-agent/Lucid-TestAgent.ps1` |
+| v0.2 preflight probe | Published, awaiting local execution/validation | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 
 ## Current task
 
-Design and implement v0.2 in gated stages. The first stage is local environment discovery and runner preflight. It must not launch the game, modify project files, access credentials, or upload anything. Full visual capture remains disabled until a deterministic capture harness and safety checks are reviewed.
+Design and implement v0.2 in gated stages. The first-stage preflight script is now published. It must be run and validated locally before source staging begins. It does not launch the game, modify project files, access credentials, or upload anything. Full visual capture remains disabled until a deterministic capture harness and safety checks are reviewed.
 
 ## Next milestones
 
-1. **v0.2-preflight:** collect Godot executable/version, project/test paths, display dimensions, available disk space, and existing test-copy inventory. Read-only except for writing its own local diagnostic report.
+1. **v0.2-preflight:** script published; awaiting a local run to confirm Godot discovery and paths. It writes only its own diagnostic JSON under the agent's LocalAppData folder.
 2. **v0.2-source staging:** fetch only explicitly approved immutable visual-branch commits; verify commit IDs and allowed file changes; stage A/B copies only below `D:\\Godot\\test\\`.
 3. **v0.2 deterministic capture:** add a dedicated, opt-in visual test harness with fixed scene, camera, resolution, and capture points. Must not depend on arbitrary queue commands or interact with EOS/networking.
 4. **v0.2 report packaging:** generate screenshots, pixel metrics, logs, and a Markdown report locally.
@@ -36,4 +37,4 @@ Design and implement v0.2 in gated stages. The first stage is local environment 
 
 ## Current operator action
 
-No action is needed until a reviewed preflight probe is published. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
+Next action: run the published preflight probe after its download/hash verification instructions are issued. No game launch or project changes are required. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
