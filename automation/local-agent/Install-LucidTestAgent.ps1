@@ -23,7 +23,12 @@ $AgentCommit = '0079a490cef6bdeefbd2e466cf6a3c9476239a16'
 $ExpectedBlobSha = 'c14bcaa3312dfc171b30925d5c9bc2a58f1861ea'
 $ApiUrl = 'https://api.github.com/repos/sangengluo-ux/lucid-snooker-source/contents/automation/local-agent/Lucid-TestAgent.ps1?ref=' + $AgentCommit
 
-$existing = (Get-ItemProperty -Path $RunKey -Name $RunValueName -ErrorAction SilentlyContinue).$RunValueName
+$existing = $null
+if (Test-Path -LiteralPath $RunKey) {
+    $runProperties = Get-ItemProperty -Path $RunKey
+    $runValueProperty = $runProperties.PSObject.Properties[$RunValueName]
+    if ($null -ne $runValueProperty) { $existing = [string]$runValueProperty.Value }
+}
 if ($existing -and $existing -notlike ('*' + $AgentPath + '*')) {
     throw "A different startup command already uses $RunValueName. No registry value was overwritten."
 }
