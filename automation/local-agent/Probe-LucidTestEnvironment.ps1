@@ -95,12 +95,20 @@ $MainScene = $null
 if ($ProjectExists) {
     $configPath = Join-Path $ProjectRoot 'project.godot'
     if (Test-Path -LiteralPath $configPath -PathType Leaf) {
-        $config = Get-Content -LiteralPath $configPath -Raw
-        $m = [regex]::Match($config, '(?m)^config/version="([^"]+)"')
-        if ($m.Success) { $ProjectVersion = $m.Groups[1].Value }
-        $m = [regex]::Match($config, '(?m)^run/main_scene="([^"]+)"')
-        if ($m.Success) { $MainScene = $m.Groups[1].Value }
-        Remove-Variable config -ErrorAction SilentlyContinue
+        # Read only the two non-sensitive settings needed for preflight, then stop
+        # before later project sections (including plugin credentials/autoload settings).
+        $reader = [IO.File]::OpenText($configPath)
+        try {
+            while (($line = $reader.ReadLine()) -ne $null) {
+                $m = [regex]::Match($line, '^config/version="([^"]+)"')
+                if ($m.Success) { $ProjectVersion = $m.Groups[1].Value }
+                $m = [regex]::Match($line, '^run/main_scene="([^"]+)"')
+                if ($m.Success) { $MainScene = $m.Groups[1].Value }
+                if ($ProjectVersion -and $MainScene) { break }
+            }
+        } finally {
+            $reader.Dispose()
+        }
     }
 }
 
