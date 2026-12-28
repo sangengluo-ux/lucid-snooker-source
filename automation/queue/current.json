@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "status": "idle",
+  "task_id": null,
+  "task_type": null,
+  "stage": null,
+  "source_repository": "sangengluo-ux/lucid-snooker-source",
+  "source_branch": "visual/broadcast-ultra",
+  "a_commit": null,
+  "b_commit": null,
+  "instructions_path": null,
+  "note": "No task queued. Stage 26 is already reported; wait for a separately reviewed task."
+}
