@@ -286,7 +286,7 @@ func _light_room() -> void :
 	key.rotation_degrees = Vector3(-65, -32, 0)
 	key.light_color = Color("#ffe2bd")
 	key.light_energy = 0.16
-	key.light_specular = 0.7
+	key.light_specular = 0.0
 	key.shadow_enabled = true
 	key.shadow_bias = 0.003
 	key.shadow_normal_bias = 0.012
@@ -295,6 +295,7 @@ func _light_room() -> void :
 	fill.rotation_degrees = Vector3(-36, 135, 0)
 	fill.light_color = Color("#8a6a52")
 	fill.light_energy = 0.19
+	fill.light_specular = 0.0
 	add_child(fill)
 	for x in [-1.04, 0.0, 1.04]:
 		var lamp: = SpotLight3D.new()
@@ -303,7 +304,7 @@ func _light_room() -> void :
 		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
 		lamp.light_energy = 1.00
-		lamp.light_specular = 0.00
+		lamp.light_specular = 0.40
 		lamp.spot_range = 5.5
 		lamp.spot_angle = 58.0
 		lamp.spot_angle_attenuation = 0.46
