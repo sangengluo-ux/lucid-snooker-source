@@ -151,8 +151,9 @@ try {
 $AgentVersion = 'unknown'
 $AgentScript = Join-Path $AgentRoot 'Lucid-TestAgent.ps1'
 if (Test-Path -LiteralPath $AgentScript -PathType Leaf) {
-    $agentText = Get-Content -LiteralPath $AgentScript -TotalCount 3
-    if ($agentText -match 'v0\.([0-9]+)') { $AgentVersion = '0.' + $Matches[1] }
+    $agentText = [string]::Join("`n", [string[]](Get-Content -LiteralPath $AgentScript -TotalCount 3))
+    $agentMatch = [regex]::Match($agentText, 'v0\.([0-9]+)')
+    if ($agentMatch.Success) { $AgentVersion = '0.' + $agentMatch.Groups[1].Value }
 }
 
 $Report = [pscustomobject]@{
