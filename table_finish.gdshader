@@ -52,7 +52,7 @@ void fragment(){
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.098,.176,.108)*(1.+nap*1.55);
+		c=vec3(.088,.158,.098)*(1.+nap*1.55);
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);
@@ -75,7 +75,7 @@ void fragment(){
 			c*=1.+(felt_luma-.126)*2.6;
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
 			c*=mix(1.,felt_ao_value,.06);
-			EMISSION=c*(.160+.112*light_pool)*vec3(.97,1.,.97);
+			EMISSION=c*(.112+.078*light_pool)*vec3(.97,1.,.97);
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
 			vec2 mark=vec2(-sign(pos.x)*pos.z/.112,(abs(pos.x)-1.812)/(.112*422./1320.))+.5;
@@ -239,7 +239,7 @@ void fragment(){
 		// 包布顶面：与台呢/库边同一色系与绒毛颗粒，袋口外缘鼓起、洞口边压暗
 		float napd=detail(q*vec2(1650.,2450.))*.070+detail(q*vec2(2450.,2450.))*.055+detail(vec2(q.x*600.,q.y*1650.))*.035;
 		float crown=smoothstep(.082,.100,rlen)*(1.-smoothstep(.114,.134,rlen));
-		vec3 cloth=vec3(.098,.176,.108)*(1.+napd*1.5);
+		vec3 cloth=vec3(.088,.158,.098)*(1.+napd*1.5);
 		cloth*=mix(.50,1.,smoothstep(.068,.094,rlen));
 		cloth*=.88+.24*crown;
 		// 球台外侧的牛皮拱边（pocket leather）：只在朝球台外侧的一段露出，做带衬垫的鼓面卷边
@@ -260,7 +260,7 @@ void fragment(){
 		// 立面：内侧（朝台面）是包布绿袋角，朝球台外侧的裙边才是牛皮
 		float hy=clamp(pos.y/rail_top,0.,1.);
 		float bulge=sin(hy*3.14159265);
-		vec3 clothw=vec3(.094,.169,.104)*(1.+napd*1.3);
+		vec3 clothw=vec3(.085,.151,.093)*(1.+napd*1.3);
 		clothw*=mix(.58,1.,smoothstep(0.,.28,hy));
 		clothw*=.88+.16*bulge;
 		vec3 side_col=leather*(.62+.30*smoothstep(0.,.60,hy)+.16*bulge);
