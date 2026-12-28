@@ -74,7 +74,22 @@ jobs:
             throw 'Installer user-level or registry-value checks are missing.'
           }
 
-          $blob = (& git hash-object $agentPath).Trim()
+          # Reproduce the installer's Git blob SHA-1 calculation in Windows PowerShell 5.1.
+          $bytes = [IO.File]::ReadAllBytes($agentPath)
+          $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
+          $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
+          [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
+          [Buffer]::BlockCopy($bytes, 0, $gitObject, $header.Length, $bytes.Length)
+          $sha1 = [Security.Cryptography.SHA1]::Create()
+          try {
+            $blob = ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha1.Dispose()
+          }
+          $gitBlob = (& git hash-object $agentPath).Trim()
+          if ($blob -ne $gitBlob) {
+            throw "PowerShell Git blob hash differs from git hash-object. powershell=$blob git=$gitBlob"
+          }
           $pin = [regex]::Match($installer, "\`$ExpectedBlobSha = '([0-9a-f]{40})'")
           if (-not $pin.Success -or $pin.Groups[1].Value -ne $blob) {
             throw "Installer's pinned agent blob SHA does not match the checked-out agent. actual=$blob"
