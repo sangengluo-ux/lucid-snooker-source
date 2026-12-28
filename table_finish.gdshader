@@ -66,7 +66,8 @@ void fragment(){
 			c*=.935+.105*light_pool;
 			c*=.965+.035*smoothstep(-.004,.048,edge);
 			c*=1.+.022*detail(q*vec2(6.,68.));
-			c*=.955+.045*smoothstep(.043,.092,d);
+			// 袋口边缘收一圈柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
+			c*=mix(.62,1.,smoothstep(.008,.088,d));
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
 			float felt_luma=dot(felt_tex,vec3(.299,.587,.114));
 			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.20);
@@ -207,51 +208,49 @@ void fragment(){
 			spec=mix(spec,.14,fill);
 		}
 	}else if(kind==4){
-		// 袋口包角：由浅卡其皮革改为黑色缎面模压袋口（贴合参考游戏的黑塑袋腔观感）。
-		// 保留极轻的皮纹/模压细颗粒，主体用低明度冷黑 + 掠射缎面高光表达圆润倒角。
+		// 袋口包角：参考实拍的黑色模压皮革盖板。顶面用半径剖面塑形：
+		// 外圈哑光炭黑面板 + 靠袋洞一圈圆润凸起的黑色包唇（峰顶受光、内外沿收暗），
+		// 袋喉内部近黑哑光并关掉镜面反射，不再出现灰塑料板感或银色反光条。
 		vec3 w=pow(abs(face),vec3(5.));
 		w/=max(.001,dot(w,vec3(1.)));
-		vec3 p=pos*4.2;
-		vec3 hide=texture(hide_grain,p.zy).rgb*w.x+texture(hide_grain,p.xz).rgb*w.y+texture(hide_grain,p.xy).rgb*w.z;
+		vec3 pp=pos*4.2;
+		vec3 hide=texture(hide_grain,pp.zy).rgb*w.x+texture(hide_grain,pp.xz).rgb*w.y+texture(hide_grain,pp.xy).rgb*w.z;
 		float grain=dot(hide,vec3(.33,.51,.16))-(OUTPUT_IS_SRGB?.497:.224);
-		float shade=.78+.22*smoothstep(-.012,rail_top,pos.y);
-		vec3 base=vec3(.048,.051,.058)*shade*(1.+.14*grain);
 		vec3 n=normalize(NORMAL);
 		vec3 v=normalize(VIEW);
-		float fres=pow(1.-clamp(dot(n,v),0.,1.),3.6);
-		float top=smoothstep(.25,.75,n.y);
-		base+=vec3(.020,.022,.026)*top*(.45+.55*shade);
-		base+=vec3(.032,.035,.041)*fres*.50;
-		// 保留原缝线走向，但压成同色压边线，不再出现亮色装饰线
+		float top=smoothstep(.55,.90,abs(face.y));
 		bool mid=abs(q.x)<.2;
 		vec2 ext=mid?vec2(0.,sign(q.y)):sign(q)*.70710678;
-		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q)*vec2(1.7845,.889);
+		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q.x)*vec2(1.7845,.889);
 		vec2 rv=q-center;
-		// 朝袋腔内侧的面 + 越往下的袋壁越暗，补出真实袋腔的内侧阴影
+		float rlen=length(rv);
 		float facing_hole=dot(normalize(face.xz+vec2(1e-5)),normalize(rv+vec2(1e-5)));
-		float inner=1.-smoothstep(-.25,.30,facing_hole);
-		float depth=smoothstep(.010,-.085,pos.y);
-		base*=1.-.58*max(inner*.85,depth);
-		// 袋唇上缘一圈细亮边，提示厚度与倒角
-		float rimtop=(1.-smoothstep(0.0,.006,abs(pos.y-rail_top)))*top;
-		base+=vec3(.030,.032,.038)*rimtop;
-		// 包角外沿落一圈柔和倒角高光，弱化平直切边与折面感
-		float outer_d=mid?(1.021-abs(q.y)):min(1.911-abs(q.x),1.021-abs(q.y));
-		float outer_bev=(1.-smoothstep(0.0,.018,max(0.,outer_d)))*top;
-		base+=vec3(.016,.018,.021)*outer_bev;
-		float arch=atan(q.y-center.y,q.x-center.x);
-		float sew=smoothstep(-.2,.8,abs(pos.y-.014));
-		float skirt=smoothstep(.32,.72,dot(face.xz,ext))*(1.-smoothstep(.25,.64,abs(face.y)));
-		float seam=smoothstep(.0002,.0011,abs(pos.y-.014))*(1.-smoothstep(.0002,.0011,abs(pos.y-.014)));
-		base*=1.-skirt*sew*0.18;
-		c=base;
-		float middle_fill=mid?skirt*.02:.0;
-		EMISSION=c*.08+vec3(.007,.008,.010)*(fres*.5+top*.35)+base*middle_fill+vec3(.010,.011,.013)*rimtop;
-		rough=clamp(.54+grain*.14,.42,.72);
-		spec=.20;
+		float inner=1.-smoothstep(-.25,.20,facing_hole);
+		float depth=smoothstep(.012,-.060,pos.y);
+		// ---- 盖板/包角一体：哑光炭黑面板 + 靠袋洞一圈圆润凸起的黑色包唇 ----
+		float plate_w=smoothstep(.045,.052,rlen);
+		vec3 panel=vec3(.0242,.0254,.0282)*(1.+.08*grain);
+		panel*=1.-.24*smoothstep(.108,.132,rlen);           // 靠木框外缘压暗，显出凹陷
+		panel*=mix(.60,1.,smoothstep(.002,.030,pos.y));      // 靠台呢下端压暗
+		panel*=1.-.44*exp(-pow((rlen-.082)/.0075,2.));      // 包唇根部接触阴影
+		// ---- 圆润包唇环：r 0.052(内沿) → 0.076(根部)，中间鼓起受光 ----
+		float rim_u=clamp((rlen-.052)/.022,0.,1.);
+		float rim_zone=1.-smoothstep(.070,.078,rlen);
+		float prof=sin(rim_u*3.14159265);
+		float side=.5+.5*dot(normalize(rv+vec2(1e-5)),normalize(-center));
+		vec3 rim_col=vec3(.0330,.0345,.0382)*(1.+.06*grain);
+		rim_col*=mix(.30,1.,prof);
+		rim_col+=vec3(.0260,.0274,.0306)*pow(prof,3.)*(.50+.50*side);
+		vec3 plate_col=mix(panel,rim_col,rim_zone);
+		// ---- 袋喉内壁：近黑哑光 ----
+		vec3 cav=vec3(.0078,.0082,.0094)*(1.-.55*smoothstep(.010,-.045,pos.y));
+		c=mix(cav,plate_col,plate_w);
+		EMISSION=c*1.05+vec3(.0026,.0029,.0034)*(top*.5);
+		rough=mix(.92,mix(.68,clamp(.58+grain*.10,.50,.74),rim_zone),plate_w);
+		spec=mix(.0,mix(.14,.07,rim_zone),plate_w);
 		METALLIC=.0;
 	}else if(kind==12){
-		// 袋口包边圈（RolledLip）：做成黑色圆润包唇，有厚度高光、内侧阴影与包边过渡
+		// 袋口包边圈（RolledLip）：哑光黑皮革圆唇，峰顶柔和高光、下沿暗、朝袋洞一侧压暗
 		vec3 n=normalize(NORMAL);
 		vec3 v=normalize(VIEW);
 		bool mid=abs(q.x)<.2;
@@ -259,21 +258,20 @@ void fragment(){
 		vec2 rv=q-center;
 		float facing_hole=dot(normalize(n.xz+vec2(1e-5)),normalize(rv+vec2(1e-5)));
 		float inner=1.-smoothstep(-.35,.15,facing_hole);
-		float top=smoothstep(.35,.90,n.y);
+		float top=smoothstep(.30,.90,n.y);
 		float grain=detail(vec2(q.x*1900.,q.y*1900.));
-		float fres=pow(1.-clamp(dot(n,v),0.,1.),3.0);
-		vec3 base=vec3(.028,.030,.035)*(1.+.10*grain);
-		// 圆唇顶部受光带 + 缎面掠射：模压袋唇的圆润倒角高光
-		base+=vec3(.042,.044,.050)*top*.85;
-		base+=vec3(.036,.039,.046)*fres*.55;
-		// 朝向袋洞的一侧压暗，形成袋唇内侧阴影
-		base*=1.-inner*.62;
-		// 底部贴台呢处一圈接触阴影
-		base*=mix(.55,1.,smoothstep(-.002,.008,pos.y));
+		float fres=pow(1.-clamp(dot(n,v),0.,1.),4.0);
+		vec3 base=vec3(.0290,.0302,.0334)*(1.+.07*grain);
+		// 圆唇顶部受光带：柔和的缎面高光，和更暗的盖板拉开层次
+		base+=vec3(.0255,.0268,.0296)*top;
+		base+=vec3(.0080,.0086,.0100)*fres;
+		// 朝向袋洞的一侧压暗 + 下沿接触阴影
+		base*=1.-inner*(1.-top*.82)*.74;
+		base*=mix(.52,1.,smoothstep(-.002,.007,pos.y));
 		c=base;
-		EMISSION=c*.06+vec3(.010,.011,.013)*(top*.45+fres*.35)*(1.-inner*.5);
-		rough=clamp(.34+grain*.10,.26,.48);
-		spec=.42;
+		EMISSION=c*1.05+vec3(.0030,.0033,.0038)*top;
+		rough=clamp(.52+grain*.10,.44,.68);
+		spec=mix(.16,mix(.10,.20,top),1.-inner*(1.-top*.82));
 		METALLIC=.0;
 	}else if(kind==9){
 		// 袋网：深炭灰细网，只在袋腔暗部隐约可见

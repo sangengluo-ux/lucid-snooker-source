@@ -130,8 +130,8 @@ static func prepare(root: Node3D) -> bool:
 			lip.name = "PocketLip"
 			lip.mesh = part.mesh
 			lip.material_override = mats[kind]
-			lip.position = Vector3(0.0, 0.006, 0.0)
-			lip.scale = Vector3(1.0, 1.75, 1.0)
+			lip.position = Vector3(0.0, 0.0085, 0.0)
+			lip.scale = Vector3(1.0, 1.65, 1.0)
 			lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(lip)
 		if kind == 3:
