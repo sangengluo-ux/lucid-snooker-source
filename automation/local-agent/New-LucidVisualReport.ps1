@@ -144,7 +144,12 @@ try {
     if (-not (Test-Path -LiteralPath $ExpectedRunsRoot -PathType Container)) {
         throw "Agent-owned runs root does not exist: $ExpectedRunsRoot"
     }
-    Assert-NotReparsePoint $ExpectedRunsRoot
+    foreach ($protectedPath in @('D:\Godot', 'D:\Godot\test', 'D:\Godot\test\LucidSnookerTestAgent', $ExpectedRunsRoot)) {
+        if (-not (Test-Path -LiteralPath $protectedPath -PathType Container)) {
+            throw "Required agent-owned path component is missing: $protectedPath"
+        }
+        Assert-NotReparsePoint $protectedPath
+    }
     $resolvedRoot = (Resolve-Path -LiteralPath $ExpectedRunsRoot).Path.TrimEnd('\')
     $resolvedRun = (Resolve-Path -LiteralPath $RunDirectory).Path.TrimEnd('\')
 
@@ -183,6 +188,15 @@ try {
     if ([string]$manifest.a_commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid A commit SHA in run manifest.' }
     if ([string]$manifest.b_commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid B commit SHA in run manifest.' }
     if ([string]$manifest.a_commit -ceq [string]$manifest.b_commit) { throw 'A and B commits must be different for an A/B run.' }
+
+    foreach ($sidePath in @('A', 'B')) {
+        $sideRoot = Join-Path $resolvedRun $sidePath
+        if (Test-Path -LiteralPath $sideRoot -PathType Container) { Assert-NotReparsePoint $sideRoot }
+        foreach ($childName in @('captures', 'logs')) {
+            $childPath = Join-Path $sideRoot $childName
+            if (Test-Path -LiteralPath $childPath -PathType Container) { Assert-NotReparsePoint $childPath }
+        }
+    }
 
     Add-Type -AssemblyName System.Drawing
     $aCapture = Get-ImageEvidence (Join-Path $resolvedRun 'A\captures') 'A/captures'
@@ -269,6 +283,7 @@ try {
         problems = @($problems)
         interpretation = 'Evidence inventory only. This report does not evaluate image quality, pixel regions, frame rate, game correctness, EOS behavior, or test pass/fail.'
         safety = [pscustomobject]@{
+            scope = 'This report-builder execution only; earlier workflow steps are not represented.'
             godot_launched = $false
             game_source_modified = $false
             network_accessed = $false
