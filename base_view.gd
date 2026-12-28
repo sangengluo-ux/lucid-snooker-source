@@ -308,6 +308,9 @@ func _light_room() -> void :
 		lamp.spot_angle = 58.0
 		lamp.spot_angle_attenuation = 0.46
 		lamp.shadow_enabled = true
+		# Broadcast soft-source tuning: soften the hard CG shadow edge without adding more lights.
+		lamp.light_size = 0.085
+		lamp.shadow_blur = 1.0
 		lamp.shadow_bias = 0.0035
 		lamp.shadow_normal_bias = 0.014
 	var probe: = ReflectionProbe.new()
