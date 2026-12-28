@@ -21,6 +21,15 @@
 - Kept light count, energy, color, range, cone angle, positions, shadow biases, environment, materials, and gameplay untouched.
 - This is a controlled first pass, not a claim that the lighting is fully calibrated.
 
+## Implemented in this branch
+
+### Stage 2 — restrained ball-resin highlights
+- Slightly increased the base resin roughness and clearcoat roughness.
+- Reduced clearcoat strength, simulated softbox reflection gain, and fill emission.
+- Kept ball colors, mesh resolution, reflection probe, lighting, and all gameplay systems unchanged.
+- Intent: broaden and calm the sharp plastic-like highlights while retaining readable polished-resin reflections.
+- Runtime validation is still required, especially for the white ball and darker red/blue balls under the default camera.
+
 ## Required runtime validation before merge
 Open the project in its configured Godot version and inspect:
 1. Default broadcast camera: even illumination across the full baize, no washed-out white ball.
