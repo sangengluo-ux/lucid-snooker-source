@@ -26,7 +26,7 @@ void fragment() {
 
 	ALBEDO = base_color * albedo_gain;
 	ROUGHNESS = resin_roughness;
-	SPECULAR = 0.00;
+	SPECULAR = 0.22;
 	METALLIC = 0.0;
 	CLEARCOAT = coat_amount;
 	CLEARCOAT_ROUGHNESS = coat_roughness;
