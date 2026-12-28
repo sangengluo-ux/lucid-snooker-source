@@ -24,6 +24,7 @@ $ExpectedBlobSha = 'c14bcaa3312dfc171b30925d5c9bc2a58f1861ea'
 $ApiUrl = 'https://api.github.com/repos/sangengluo-ux/lucid-snooker-source/contents/automation/local-agent/Lucid-TestAgent.ps1?ref=' + $AgentCommit
 
 $existing = $null
+$runValueProperty = $null
 if (Test-Path -LiteralPath $RunKey) {
     $runProperties = Get-ItemProperty -Path $RunKey
     $runValueProperty = $runProperties.PSObject.Properties[$RunValueName]
@@ -62,7 +63,11 @@ Unblock-File -LiteralPath $AgentPath -ErrorAction SilentlyContinue
 $powerShellExe = Join-Path $PSHOME 'powershell.exe'
 $runCommand = '"' + $powerShellExe + '" -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' + $AgentPath + '"'
 New-Item -Path $RunKey -Force | Out-Null
-Set-ItemProperty -Path $RunKey -Name $RunValueName -Value $runCommand -Type String
+if ($null -eq $runValueProperty) {
+    New-ItemProperty -Path $RunKey -Name $RunValueName -Value $runCommand -PropertyType String -Force | Out-Null
+} else {
+    Set-ItemProperty -Path $RunKey -Name $RunValueName -Value $runCommand
+}
 
 $log = Join-Path $InstallRoot 'install.log'
 Add-Content -LiteralPath $log -Value ('{0} INSTALLED version=0.1 mode=MONITOR_ONLY agent_blob={1}' -f [DateTime]::UtcNow.ToString('o'), $ExpectedBlobSha) -Encoding UTF8
