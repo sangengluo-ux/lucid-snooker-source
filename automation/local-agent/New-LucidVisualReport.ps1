@@ -281,7 +281,7 @@ try {
             b = @($bLogs.files)
         }
         problems = @($problems)
-        interpretation = 'Evidence inventory only. This report does not evaluate image quality, pixel regions, frame rate, game correctness, EOS behavior, or test pass/fail.'
+        interpretation = 'Evidence inventory only. This report does not evaluate image quality, pixel regions, frame rate, game correctness, online subsystem behavior, or test pass/fail.'
         safety = [pscustomobject]@{
             scope = 'This report-builder execution only; earlier workflow steps are not represented.'
             godot_launched = $false
