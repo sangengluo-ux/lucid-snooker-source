@@ -53,9 +53,9 @@ jobs:
           }
 
           $installer = Get-Content -LiteralPath (Join-Path $root 'Install-LucidTestAgentV02.ps1') -Raw
-          $manifestCommitMatch = [regex]::Match($installer, "(?m)^\$ManifestCommit\s*=\s*'([0-9a-f]{40})'")
-          $manifestBlobMatch = [regex]::Match($installer, "(?m)^\$ManifestBlobSha\s*=\s*'([0-9a-f]{40})'")
-          $payloadCommitMatch = [regex]::Match($installer, "(?m)^\$ExpectedPayloadCommit\s*=\s*'([0-9a-f]{40})'")
+          $manifestCommitMatch = [regex]::Match($installer, '(?m)^\$ManifestCommit\s*=\s*''([0-9a-f]{40})''')
+          $manifestBlobMatch = [regex]::Match($installer, '(?m)^\$ManifestBlobSha\s*=\s*''([0-9a-f]{40})''')
+          $payloadCommitMatch = [regex]::Match($installer, '(?m)^\$ExpectedPayloadCommit\s*=\s*''([0-9a-f]{40})''')
           if (-not $manifestCommitMatch.Success -or -not $manifestBlobMatch.Success -or -not $payloadCommitMatch.Success) {
             throw 'Installer is missing immutable manifest or payload pins.'
           }
