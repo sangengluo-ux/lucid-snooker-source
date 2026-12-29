@@ -66,8 +66,14 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var capture_dir := "user://"
+	var capture_arg_seen := false
 	for user_arg in OS.get_cmdline_user_args():
 		if user_arg.begins_with("--capture-output="):
+			if capture_arg_seen:
+				push_error("VISUAL_HARNESS_CAPTURE_FAILED: duplicate capture output arguments")
+				get_tree().quit(7)
+				return
+			capture_arg_seen = true
 			var requested_dir := user_arg.substr("--capture-output=".length())
 			var normalized_dir := requested_dir.replace("\\", "/")
 			var allowed_root := "D:/Godot/test/LucidSnookerTestAgent/runs/"
@@ -84,6 +90,11 @@ func _ready() -> void:
 				return
 
 	var output_path := capture_dir.path_join(CAPTURE_NAME) if capture_dir != "user://" else "user://" + CAPTURE_NAME
+	var metadata_path := capture_dir.path_join("capture-metadata.json") if capture_dir != "user://" else "user://capture-metadata.json"
+	if FileAccess.file_exists(output_path) or FileAccess.file_exists(metadata_path):
+		push_error("VISUAL_HARNESS_CAPTURE_FAILED: refusing to overwrite existing capture artifacts")
+		get_tree().quit(8)
+		return
 	var err := image.save_png(output_path)
 	if err != OK:
 		push_error("VISUAL_HARNESS_CAPTURE_FAILED: save_png error " + str(err))
@@ -142,7 +153,6 @@ func _ready() -> void:
 		"viewport_width": get_viewport().size.x,
 		"viewport_height": get_viewport().size.y
 	}
-	var metadata_path := capture_dir.path_join("capture-metadata.json") if capture_dir != "user://" else "user://capture-metadata.json"
 	var file := FileAccess.open(metadata_path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(metadata, "\t"))
