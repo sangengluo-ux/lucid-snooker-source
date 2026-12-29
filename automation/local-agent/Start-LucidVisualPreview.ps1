@@ -132,6 +132,32 @@ try {
         }
     }
 
+    # Godot does not import source assets merely because a project is launched.
+    # Import the isolated stage first, then require the GLB's generated scene cache.
+    $ImportLogPath = Join-Path $RunDirectory 'godot-resource-import.log'
+    Write-Host 'Importing Godot project resources before preview launch...'
+    $importArguments = '--headless --editor --path "' + $StageA + '" --import --log-file "' + $ImportLogPath + '"'
+    $importProcess = Start-Process -FilePath $GodotPath -ArgumentList $importArguments -WorkingDirectory $StageA -PassThru -Wait
+    if ($null -eq $importProcess -or $importProcess.ExitCode -ne 0) {
+        $importExitCode = if ($null -eq $importProcess) { 'NO_PROCESS' } else { [string]$importProcess.ExitCode }
+        $importTail = if (Test-Path -LiteralPath $ImportLogPath -PathType Leaf) {
+            (Get-Content -LiteralPath $ImportLogPath -Tail 40 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+        } else {
+            'Godot did not create the expected import log.'
+        }
+        throw ("Godot resource import failed. Exit code: " + $importExitCode + ". Log: " + $ImportLogPath + [Environment]::NewLine + $importTail)
+    }
+
+    $importedRoot = Join-Path $StageA '.godot\imported'
+    if (-not (Test-Path -LiteralPath $importedRoot -PathType Container)) {
+        throw "Godot import completed without creating the imported-resource cache: $importedRoot"
+    }
+    $cameraScene = @(Get-ChildItem -LiteralPath $importedRoot -Filter 'broadcast_camera*.scn' -File -ErrorAction SilentlyContinue)
+    if ($cameraScene.Count -lt 1) {
+        throw "Godot import did not produce the required broadcast_camera scene. Inspect: $ImportLogPath"
+    }
+    Write-Host ('GODOT_RESOURCE_IMPORT_OK broadcast_camera=' + $cameraScene[0].Name)
+
     Assert-NoKnownGameRunning -Phase 'immediately before Godot launch'
 
     $launchArguments = '--path "' + $StageA + '" --windowed --resolution 1920x1080 -- --preview'
