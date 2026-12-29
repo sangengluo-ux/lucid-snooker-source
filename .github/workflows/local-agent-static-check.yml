@@ -45,6 +45,7 @@ jobs:
             (Join-Path $root 'Lucid-RunControl.ps1'),
             (Join-Path $root 'Lucid-TestAgent-Control.ps1'),
             (Join-Path $root 'Install-LucidTestAgentV02.ps1'),
+            (Join-Path $root 'Upgrade-LucidTestAgentV022.ps1'),
             (Join-Path $root 'Start-LucidVisualPreview.ps1')
           )
 
@@ -180,12 +181,22 @@ jobs:
           if ($installerText -notmatch 'stagingFull\.StartsWith\(\$installPrefix' -or $installerText -notmatch 'v02-staging-\[0-9a-f\]') {
             throw 'V0.2.2 installer temporary cleanup is not restricted to its owned staging directory.'
           }
-          foreach ($upgradeMarker in @('$LegacyManifestCommit', '$LegacyManifestBlobSha', 'Legacy V0.2.1 file hash mismatch', 'only Stage-LucidVisualAB.ps1', 'Existing desktop shortcut names and targets will be preserved.')) {
-            if ($installerText -notmatch [regex]::Escape($upgradeMarker)) {
-              throw "V0.2.2 installer is missing its narrowly scoped legacy-upgrade safeguard: $upgradeMarker"
+          Write-Host 'V02_INSTALLER_STATIC_SAFETY_OK'
+
+          $upgradePath = Join-Path $root 'Upgrade-LucidTestAgentV022.ps1'
+          $upgradeText = Get-Content -LiteralPath $upgradePath -Raw
+          if ($upgradeText -match '(?i)Invoke-Expression|ScriptBlock::Create|Invoke-RestMethod|api\.github\.com|Start-Process|Stop-Process|EOS|update_service|practice\.tscn|online\.gd') {
+            throw 'V0.2.2 upgrade helper contains a prohibited dynamic-code, REST API, process, or protected-game primitive.'
+          }
+          foreach ($upgradeMarker in @('$LegacyManifestCommit', '$LegacyManifestBlobSha', 'Legacy V0.2.1 file failed hash verification', 'only Stage-LucidVisualAB.ps1', 'File]::Replace', 'ReparsePoint', 'Get-GitBlobSha1', 'V02_UPGRADE_OK', 'raw.githubusercontent.com')) {
+            if ($upgradeText -notmatch [regex]::Escape($upgradeMarker)) {
+              throw "V0.2.2 upgrade helper is missing a required validation or rollback safeguard: $upgradeMarker"
             }
           }
-          Write-Host 'V02_INSTALLER_STATIC_SAFETY_OK'
+          if ($upgradeText -notmatch '\$full\.StartsWith\(\$prefix' -or $upgradeText -notmatch 'v02-staging-\[0-9a-f\]') {
+            throw 'V0.2.2 upgrade cleanup is not restricted to its owned staging directory.'
+          }
+          Write-Host 'V02_UPGRADE_HELPER_STATIC_SAFETY_OK'
 
           $previewLauncherPath = Join-Path $root 'Start-LucidVisualPreview.ps1'
           $previewLauncher = Get-Content -LiteralPath $previewLauncherPath -Raw
