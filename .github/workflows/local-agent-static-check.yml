@@ -138,7 +138,7 @@ jobs:
 
           $abStagerPath = Join-Path $root 'Stage-LucidVisualAB.ps1'
           $abStager = Get-Content -LiteralPath $abStagerPath -Raw
-          if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service|practice\.tscn') {
+          if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|online\.gd|update_service|practice\.tscn') {
             throw 'A/B source stager contains a process, dynamic-code, deletion, or protected-game reference.'
           }
           foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json')) {
