@@ -346,6 +346,7 @@ jobs:
           $runRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs'
           New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
           $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
+          New-Item -ItemType Directory -Path $fixtureRun | Out-Null
           $stagerPath = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent\Stage-LucidVisualAB.ps1'
           try {
             & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
