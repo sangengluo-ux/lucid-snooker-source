@@ -65,12 +65,16 @@ func _ready() -> void:
 		"camera_fov": camera.fov,
 		"fixed_shader_time": FIXED_SHADER_TIME,
 		"warmup_frames": 24,
-		"capture_file": CAPTURE_NAME
+		"capture_file": CAPTURE_NAME,
+		"user_data_dir": OS.get_user_data_dir(),
+		"viewport_width": get_viewport().size.x,
+		"viewport_height": get_viewport().size.y
 	}
 	var file := FileAccess.open("user://capture-metadata.json", FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(metadata, "\t"))
 		file.close()
 	print("VISUAL_HARNESS_CAPTURE_CREATED=", output_path)
+	print("VISUAL_HARNESS_USER_DATA_DIR=", OS.get_user_data_dir())
 	print("VISUAL_HARNESS_METADATA=user://capture-metadata.json")
 	get_tree().quit(0)
