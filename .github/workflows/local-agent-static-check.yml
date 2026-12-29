@@ -697,8 +697,21 @@ jobs:
 
           $queuePath = Join-Path $env:GITHUB_WORKSPACE 'automation\queue\current.json'
           $queue = Get-Content -LiteralPath $queuePath -Raw | ConvertFrom-Json
-          if ($queue.status -ne 'idle') {
-            throw 'Static-check branch must not accidentally queue a task.'
+          if ([string]$queue.status -eq 'queued') {
+            if ([int]$queue.schema_version -ne 1 -or
+                [string]$queue.task_id -cne 'stage28-clearcoat-roughness-ab-20261229' -or
+                [string]$queue.task_type -cne 'visual_ab' -or
+                [int]$queue.stage -ne 28 -or
+                [string]$queue.source_repository -cne 'sangengluo-ux/lucid-snooker-source' -or
+                [string]$queue.source_branch -cne 'visual/broadcast-ultra' -or
+                [string]$queue.a_commit -cne '8b0666291d563073992bad4fa454220266b0c8af' -or
+                [string]$queue.b_commit -cne 'd4c9cd7e14c3c4fc786738fb5774dedbf080968a' -or
+                [string]$queue.instructions_path -cne 'visual_audit/STAGE28_INSTRUCTIONS.md') {
+              throw 'Queued task does not match the single reviewed Stage 28 visual A/B task.'
+            }
+            Write-Host 'REVIEWED_STAGE28_QUEUE_MANIFEST_OK'
+          } elseif ([string]$queue.status -ne 'idle') {
+            throw "Queue status is neither idle nor the single reviewed Stage 28 task: $($queue.status)"
           }
 
           Write-Host "AGENT_BLOB_SHA_OK $blob"
