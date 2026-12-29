@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lucid-snooker-v02-validation
+  cancel-in-progress: true
+
 jobs:
   powershell-static-check:
     runs-on: windows-latest
