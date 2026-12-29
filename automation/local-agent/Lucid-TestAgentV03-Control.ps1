@@ -186,6 +186,7 @@ $hint.Size = New-Object System.Drawing.Size(678, 42)
 $hint.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($hint)
 
+# V03_USER_START_CONFIRMATION: explicit interactive opt-in is mandatory.
 $startButton.Add_Click({
     if ($null -ne (Get-AgentProcess)) {
         Update-Panel
