@@ -65,7 +65,25 @@ func _ready() -> void:
 		push_error("VISUAL_HARNESS_CAPTURE_FAILED: viewport image is empty")
 		get_tree().quit(2)
 		return
-	var output_path := "user://" + CAPTURE_NAME
+	var capture_dir := "user://"
+	for user_arg in OS.get_cmdline_user_args():
+		if user_arg.begins_with("--capture-output="):
+			var requested_dir := user_arg.substr("--capture-output=".length())
+			var normalized_dir := requested_dir.replace("\\", "/")
+			var allowed_root := "D:/Godot/test/LucidSnookerTestAgent/runs/"
+			var valid_suffix := normalized_dir.ends_with("/A/captures") or normalized_dir.ends_with("/B/captures")
+			if not normalized_dir.begins_with(allowed_root) or not valid_suffix or normalized_dir.contains("/../") or normalized_dir.contains("/./"):
+				push_error("VISUAL_HARNESS_CAPTURE_FAILED: capture output path rejected")
+				get_tree().quit(5)
+				return
+			capture_dir = requested_dir
+			var dir_error := DirAccess.make_dir_recursive_absolute(capture_dir)
+			if dir_error != OK and dir_error != ERR_ALREADY_EXISTS:
+				push_error("VISUAL_HARNESS_CAPTURE_FAILED: capture directory could not be created")
+				get_tree().quit(6)
+				return
+
+	var output_path := capture_dir.path_join(CAPTURE_NAME) if capture_dir != "user://" else "user://" + CAPTURE_NAME
 	var err := image.save_png(output_path)
 	if err != OK:
 		push_error("VISUAL_HARNESS_CAPTURE_FAILED: save_png error " + str(err))
@@ -119,14 +137,18 @@ func _ready() -> void:
 		"ball_regions": ball_regions,
 		"capture_file": CAPTURE_NAME,
 		"user_data_dir": OS.get_user_data_dir(),
+		"capture_output_mode": "direct_agent_run_folder" if capture_dir != "user://" else "user_data",
+		"capture_output_dir": capture_dir,
 		"viewport_width": get_viewport().size.x,
 		"viewport_height": get_viewport().size.y
 	}
-	var file := FileAccess.open("user://capture-metadata.json", FileAccess.WRITE)
+	var metadata_path := capture_dir.path_join("capture-metadata.json") if capture_dir != "user://" else "user://capture-metadata.json"
+	var file := FileAccess.open(metadata_path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(metadata, "\t"))
 		file.close()
 	print("VISUAL_HARNESS_CAPTURE_CREATED=", output_path)
 	print("VISUAL_HARNESS_USER_DATA_DIR=", OS.get_user_data_dir())
-	print("VISUAL_HARNESS_METADATA=user://capture-metadata.json")
+	print("VISUAL_HARNESS_CAPTURE_DIR=", capture_dir)
+	print("VISUAL_HARNESS_METADATA=", metadata_path)
 	get_tree().quit(0)
