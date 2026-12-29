@@ -188,7 +188,7 @@ jobs:
           if ($upgradeText -match '(?i)Invoke-Expression|ScriptBlock::Create|Invoke-RestMethod|api\.github\.com|Start-Process|Stop-Process|EOS|update_service|practice\.tscn|online\.gd') {
             throw 'V0.2.2 upgrade helper contains a prohibited dynamic-code, REST API, process, or protected-game primitive.'
           }
-          foreach ($upgradeMarker in @('$LegacyManifestCommit', '$LegacyManifestBlobSha', 'Legacy V0.2.1 file failed hash verification', 'only Stage-LucidVisualAB.ps1', 'File]::Replace', 'ReparsePoint', 'Get-GitBlobSha1', 'V02_UPGRADE_OK', 'raw.githubusercontent.com')) {
+          foreach ($upgradeMarker in @('$LegacyManifestCommit', '$LegacyManifestBlobSha', 'Installed V0.2.1 file failed hash verification', 'only Stage-LucidVisualAB.ps1', 'File]::Replace', 'ReparsePoint', 'Get-GitBlobSha1', 'V02_UPGRADE_OK', 'raw.githubusercontent.com')) {
             if ($upgradeText -notmatch [regex]::Escape($upgradeMarker)) {
               throw "V0.2.2 upgrade helper is missing a required validation or rollback safeguard: $upgradeMarker"
             }
