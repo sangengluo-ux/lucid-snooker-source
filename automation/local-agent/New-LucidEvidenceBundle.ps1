@@ -1,0 +1,180 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$RunDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
+$RunPath = [IO.Path]::GetFullPath($RunDirectory)
+$Prefix = $OwnedRoot.TrimEnd('\') + '\'
+
+function Assert-OwnedPath([string]$Path, [bool]$MustExist = $true) {
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $full.StartsWith($Prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Evidence path is outside the fixed agent-owned runs root: $Path"
+    }
+    if ($MustExist -and -not (Test-Path -LiteralPath $full)) {
+        throw "Required evidence path is missing: $Path"
+    }
+    $cursor = $full
+    while ($cursor.StartsWith($Prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        if (Test-Path -LiteralPath $cursor) {
+            $item = Get-Item -LiteralPath $cursor -Force
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "Evidence path reparse point rejected: $cursor"
+            }
+        }
+        $parent = Split-Path -Parent $cursor
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cursor) { break }
+        $cursor = $parent
+    }
+    return $full
+}
+
+function New-BallContactSheet([string]$ImagePath, [string]$MetadataPath, [string]$OutputPath, [string]$Label) {
+    $image = $null
+    $canvas = $null
+    $graphics = $null
+    $font = $null
+    $brush = $null
+    $frameBrush = $null
+    try {
+        $image = [System.Drawing.Bitmap]::FromFile($ImagePath)
+        $metadata = Get-Content -LiteralPath $MetadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($image.Width -ne 1920 -or $image.Height -ne 1080 -or $metadata.ball_regions.Count -ne 22) {
+            throw "Contact sheet input contract failed for group $Label."
+        }
+
+        $columns = 4
+        $rows = 6
+        $cellWidth = 168
+        $cellHeight = 168
+        $canvas = New-Object System.Drawing.Bitmap ($columns * $cellWidth), ($rows * $cellHeight)
+        $graphics = [System.Drawing.Graphics]::FromImage($canvas)
+        $graphics.Clear([System.Drawing.Color]::FromArgb(24, 28, 35))
+        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $font = New-Object System.Drawing.Font('Arial', 9, [System.Drawing.FontStyle]::Bold)
+        $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+        $frameBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(42, 48, 58))
+
+        for ($i = 0; $i -lt 22; $i++) {
+            $region = $metadata.ball_regions[$i]
+            $radius = [Math]::Max(3.0, [double]$region.radius_pixels)
+            $side = [int][Math]::Ceiling($radius * 3.0)
+            $left = [int][Math]::Floor([double]$region.screen_x - ($side / 2.0))
+            $top = [int][Math]::Floor([double]$region.screen_y - ($side / 2.0))
+            $left = [Math]::Max(0, [Math]::Min($image.Width - $side, $left))
+            $top = [Math]::Max(0, [Math]::Min($image.Height - $side, $top))
+            $side = [Math]::Min($side, [Math]::Min($image.Width - $left, $image.Height - $top))
+            if ($side -lt 3) { throw "Ball ROI $i is too small for contact sheet." }
+
+            $column = $i % $columns
+            $row = [Math]::Floor($i / $columns)
+            $x = $column * $cellWidth
+            $y = $row * $cellHeight
+            $graphics.FillRectangle($frameBrush, $x + 5, $y + 5, $cellWidth - 10, $cellHeight - 10)
+
+            $sourceRect = New-Object System.Drawing.Rectangle($left, $top, $side, $side)
+            $destRect = New-Object System.Drawing.Rectangle($x + 15, $y + 12, $cellWidth - 30, 126)
+            $graphics.DrawImage($image, $destRect, $sourceRect, [System.Drawing.GraphicsUnit]::Pixel)
+            $caption = 'Ball {0} | value {1}' -f [int]$region.index, [int]$region.value
+            $graphics.DrawString($caption, $font, $brush, [single]($x + 13), [single]($y + 142))
+        }
+
+        $canvas.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        if ($frameBrush) { $frameBrush.Dispose() }
+        if ($brush) { $brush.Dispose() }
+        if ($font) { $font.Dispose() }
+        if ($graphics) { $graphics.Dispose() }
+        if ($canvas) { $canvas.Dispose() }
+        if ($image) { $image.Dispose() }
+    }
+}
+
+$RunPath = Assert-OwnedPath $RunPath
+$reportRoot = Join-Path $RunPath 'report'
+$bundleRoot = Join-Path $reportRoot 'evidence-bundle'
+$zipPath = Join-Path $reportRoot 'evidence-bundle.zip'
+if (!(Test-Path -LiteralPath $reportRoot -PathType Container)) { throw 'Completed report folder is missing.' }
+if (Test-Path -LiteralPath $bundleRoot) { throw 'Evidence bundle folder already exists; refusing overwrite.' }
+if (Test-Path -LiteralPath $zipPath) { throw 'Evidence bundle ZIP already exists; refusing overwrite.' }
+New-Item -ItemType Directory -Path $bundleRoot | Out-Null
+
+$copied = New-Object System.Collections.Generic.List[object]
+function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
+    $source = Assert-OwnedPath (Join-Path $RunPath $SourceRelative)
+    $destination = Join-Path $bundleRoot $BundleRelative
+    $parent = Split-Path -Parent $destination
+    if (!(Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    if (Test-Path -LiteralPath $destination) { throw "Duplicate evidence destination: $BundleRelative" }
+    Copy-Item -LiteralPath $source -Destination $destination
+    $item = Get-Item -LiteralPath $destination
+    if ($item.Length -le 0 -or $item.Length -gt 209715200) { throw "Evidence file size outside safe limit: $BundleRelative" }
+    $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    $copied.Add([pscustomobject]@{
+        path = ($BundleRelative -replace '\\','/')
+        bytes = [int64]$item.Length
+        sha256 = $hash
+    })
+}
+
+foreach ($required in @('manifest.json','ab-stage-manifest.json')) {
+    Add-EvidenceFile -SourceRelative $required -BundleRelative $required
+}
+foreach ($group in @('A','B')) {
+    Add-EvidenceFile -SourceRelative "$group/captures/lucid_visual_capture.png" -BundleRelative "$group/captures/lucid_visual_capture.png"
+    Add-EvidenceFile -SourceRelative "$group/captures/capture-metadata.json" -BundleRelative "$group/captures/capture-metadata.json"
+    Add-EvidenceFile -SourceRelative "$group/source-stage-manifest.json" -BundleRelative "$group/source-stage-manifest.json"
+    Add-EvidenceFile -SourceRelative "$group/harness-determinism-patch.json" -BundleRelative "$group/harness-determinism-patch.json"
+
+    $logRoot = Join-Path $RunPath "$group\logs"
+    if (Test-Path -LiteralPath $logRoot -PathType Container) {
+        $null = Assert-OwnedPath $logRoot
+        foreach ($log in @(Get-ChildItem -LiteralPath $logRoot -File -Force)) {
+            $null = Assert-OwnedPath $log.FullName
+            Add-EvidenceFile -SourceRelative "$group/logs/$($log.Name)" -BundleRelative "$group/logs/$($log.Name)"
+        }
+    }
+
+    $imagePath = Join-Path $RunPath "$group\captures\lucid_visual_capture.png"
+    $metadataPath = Join-Path $RunPath "$group\captures\capture-metadata.json"
+    $sheetPath = Join-Path $bundleRoot "$group-ball-contact-sheet.png"
+    New-BallContactSheet -ImagePath $imagePath -MetadataPath $metadataPath -OutputPath $sheetPath -Label $group
+    $sheetItem = Get-Item -LiteralPath $sheetPath
+    $sheetHash = (Get-FileHash -LiteralPath $sheetPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $copied.Add([pscustomobject]@{
+        path = "$group-ball-contact-sheet.png"
+        bytes = [int64]$sheetItem.Length
+        sha256 = $sheetHash
+    })
+}
+foreach ($reportFile in @('REPORT.md','report.json','pixel-audit.json')) {
+    Add-EvidenceFile -SourceRelative "report/$reportFile" -BundleRelative "report/$reportFile"
+}
+
+$bundleManifest = [ordered]@{
+    schema = 'lucid-snooker-evidence-bundle-v1'
+    task_id = (Split-Path -Leaf $RunPath)
+    created_utc = [DateTime]::UtcNow.ToString('o')
+    repository = 'sangengluo-ux/lucid-snooker-source'
+    report_status = 'READY_FOR_VISUAL_REVIEW'
+    original_capture_dimensions = '1920x1080'
+    contents = $copied.ToArray()
+}
+$bundleManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $bundleRoot 'evidence-manifest.json') -Encoding UTF8
+
+Compress-Archive -LiteralPath (Join-Path $bundleRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
+$zipItem = Get-Item -LiteralPath $zipPath
+$zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Write-Output "EVIDENCE_BUNDLE_CREATED=$zipPath"
+Write-Output "EVIDENCE_BUNDLE_BYTES=$($zipItem.Length)"
+Write-Output "EVIDENCE_BUNDLE_SHA256=$zipHash"
+Write-Output "EVIDENCE_BUNDLE_FILES=$($copied.Count + 1)"
