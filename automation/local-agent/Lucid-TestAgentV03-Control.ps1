@@ -44,8 +44,8 @@ function Get-AgentProcess {
 
 function Get-FriendlyTaskStatus([string]$RawStatus, [bool]$AgentRunning, [bool]$Paused) {
     switch ($RawStatus) {
-        'STAGING' { return '正在准备 A/B 测试副本并校验源码。' }
-        'CAPTURING' { return '正在运行 A/B 测试，采集截图、性能数据和日志。' }
+        'STAGING' { if (-not $AgentRunning) { return '代理已停止：A/B 源码准备未确认完成，材料已保留。' }; return '正在准备 A/B 测试副本并校验源码。' }
+        'CAPTURING' { if (-not $AgentRunning) { return '代理已停止：A/B 采集未确认完成，材料已保留。' }; return '正在运行 A/B 测试，采集截图、性能数据和日志。' }
         'CAPTURED_UPLOAD_PENDING' { if (-not $AgentRunning) { return '采集已完成，但代理已停止；GitHub 上传尚未确认，材料已保留。' }; return '采集已完成，正在打包并上传 GitHub 报告。' }
         'COMPLETED' { return '全部完成：测试报告和证据已成功上传 GitHub。' }
         'DEFERRED_GAME_RUNNING' { return '检测到游戏或其他 Godot 正在运行，任务已安全延后。' }
@@ -136,6 +136,7 @@ function Update-Panel {
         'COMPLETED' { $phaseStatus.ForeColor = [System.Drawing.Color]::ForestGreen }
         'CAPTURE_FAILED_PRESERVED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
         'RETRY_LIMIT_REACHED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
+        { if (-not $running -and $rawStatus -in @('STAGING','CAPTURING')) { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick } }
         'PAUSED_BY_USER' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
         'DEFERRED_GAME_RUNNING' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
         default { $phaseStatus.ForeColor = [System.Drawing.Color]::FromArgb(45, 78, 116) }
