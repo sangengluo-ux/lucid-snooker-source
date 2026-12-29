@@ -234,6 +234,7 @@ try {
             width = [int]$meta.width
             height = [int]$meta.height
             camera_fov = [double]$meta.camera_fov
+            camera_position = @($meta.camera_position)
             mean_frame_ms = [double]$meta.performance.mean_frame_ms
             p95_frame_ms = [double]$meta.performance.p95_frame_ms
             mean_fps = [double]$meta.performance.mean_fps
@@ -247,7 +248,7 @@ try {
             $metadataProblems.Add('A/B camera FOV differs.')
         }
         for ($cameraIndex = 0; $cameraIndex -lt 3; $cameraIndex++) {
-            if ([Math]::Abs([double]$metaA.camera_position[$cameraIndex] - [double]$metaB.camera_position[$cameraIndex]) -gt 0.001) {
+            if ([Math]::Abs([double]$captureMetadata.A.camera_position[$cameraIndex] - [double]$captureMetadata.B.camera_position[$cameraIndex]) -gt 0.001) {
                 $metadataProblems.Add('A/B camera positions differ.')
                 break
             }
