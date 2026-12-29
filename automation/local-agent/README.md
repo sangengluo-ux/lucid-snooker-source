@@ -79,3 +79,10 @@ The Windows workflow validates PowerShell 5.1 parsing and safety checks, pause/s
 `--ci-smoke` is CI-only and disables costly effects in memory. The local A/B runner does not pass it: local runs keep the full Forward+ project, 24 warmup frames and 120 performance samples. `Lucid-RunControl.ps1` and `Lucid-TestAgent-Control.ps1` now implement and expose local pause/stop controls; the panel is parser/static-safety tested but not installed on the user's PC.
 
 Still not locally accepted: full Windows A/B capture, live game/fullscreen detection behavior, repeated-capture stability, automatic queue integration, desktop control/preview shortcuts, and report publishing. The installed v0.1 monitor remains unchanged and monitor-only. Do not treat CI success as approval for unattended capture.
+
+
+## V0.2.1 preview package
+
+The current package manifest is version 0.2.1 with 13 hash-pinned files. The side-by-side installer adds two desktop entries: the V0.2 control panel and an approved-baseline visual preview. The preview launches only visual A commit `8b0666291d563073992bad4fa454220266b0c8af`; diagnostic B is staged only and never opened. The preview uses the full-quality isolated harness and remains open until closed by the user, while its short startup warmup does not perform an A/B performance benchmark. Formal A/B captures remain in the agent-owned run directories.
+
+The V0.2.1 installer/preview package is not yet approved for installation until the current end-to-end CI run passes its manifest/blob verification and keep-open preview smoke test. It has not been installed or exercised on the user's PC. The existing v0.1 monitor and startup entry remain unchanged.
