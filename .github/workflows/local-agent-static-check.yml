@@ -181,8 +181,8 @@ jobs:
             Set-Content -LiteralPath (Join-Path $fixtureRoot 'B\logs\capture.log') -Value 'CI-only sample log B' -Encoding UTF8
 
             Add-Type -AssemblyName System.Drawing
-            $bmpA = [System.Drawing.Bitmap]::new(8, 8)
-            $bmpB = [System.Drawing.Bitmap]::new(8, 8)
+            $bmpA = [System.Drawing.Bitmap]::new(1920, 1080)
+            $bmpB = [System.Drawing.Bitmap]::new(1920, 1080)
             try {
               $bmpA.SetPixel(2, 2, [System.Drawing.Color]::FromArgb(255, 20, 40, 60))
               $bmpB.SetPixel(2, 2, [System.Drawing.Color]::FromArgb(255, 60, 40, 20))
@@ -192,6 +192,58 @@ jobs:
               $bmpA.Dispose()
               $bmpB.Dispose()
             }
+
+            $fixturePerformance = @(1..120 | ForEach-Object { 16.7 })
+            $fixtureBalls = @(0..21 | ForEach-Object {
+              [pscustomobject]@{
+                index = $_
+                value = if ($_ -eq 0) { 0 } elseif ($_ -le 15) { 1 } else { $_ - 14 }
+                screen_x = 960.0 + ($_ * 0.1)
+                screen_y = 540.0
+                radius_pixels = 10.0
+              }
+            })
+            foreach ($group in @('A', 'B')) {
+              $fixtureMetadata = [pscustomobject]@{
+                schema = 'lucid-visual-capture-v1'
+                status = 'CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED'
+                width = 1920
+                height = 1080
+                viewport_width = 1920
+                viewport_height = 1080
+                camera_position = @(0.0, 2.6, -4.6)
+                camera_fov = 45.0
+                fixed_shader_time = 0.0
+                performance_samples = $fixturePerformance
+                performance = [pscustomobject]@{
+                  sample_count = 120
+                  mean_frame_ms = 16.7
+                  p95_frame_ms = 17.5
+                  min_frame_ms = 15.0
+                  max_frame_ms = 22.0
+                  mean_fps = 59.9
+                  p95_fps = 57.1
+                }
+                ball_regions = $fixtureBalls
+                user_data_dir = 'C:\\CI\\LucidSnookerVisualHarness'
+              }
+              $fixtureMetadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $fixtureRoot ($group + '\\captures\\capture-metadata.json')) -Encoding UTF8
+            }
+            $fixtureReportFolder = Join-Path $fixtureRoot 'report'
+            New-Item -ItemType Directory -Force -Path $fixtureReportFolder | Out-Null
+            $fixturePixelAudit = [pscustomobject]@{
+              schema = 'lucid-pixel-audit-v1'
+              status = 'PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED'
+              width = 1920
+              height = 1080
+              mean_absolute_channel_difference = 0.5
+              changed_pixel_fraction_over_8 = 0.2
+              white_ball_clipped_fraction_a = 0.01
+              white_ball_clipped_fraction_b = 0.02
+              red_balls_mean_clipped_fraction_a = 0.005
+              red_balls_mean_clipped_fraction_b = 0.006
+            }
+            $fixturePixelAudit | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureReportFolder 'pixel-audit.json') -Encoding UTF8
 
             & $reportBuilderPath -RunDirectory $fixtureRoot
             $fixtureReportPath = Join-Path $fixtureRoot 'report\report.json'
