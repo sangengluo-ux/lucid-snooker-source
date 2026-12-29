@@ -33,6 +33,7 @@ jobs:
             (Join-Path $root 'New-LucidVisualReport.ps1'),
             (Join-Path $root 'Set-LucidHarnessDeterminism.ps1'),
             (Join-Path $root 'New-LucidVisualPixelAudit.ps1'),
+            (Join-Path $root 'Invoke-LucidVisualAB.ps1'),
             (Join-Path $root 'Stage-LucidVisualSource.ps1'),
             (Join-Path $root 'Stage-LucidVisualAB.ps1')
           )
@@ -462,6 +463,18 @@ jobs:
             }
           }
           Write-Host 'PIXEL_AUDIT_STATIC_SAFETY_OK'
+
+          $runnerPath = Join-Path $root 'Invoke-LucidVisualAB.ps1'
+          $runner = Get-Content -LiteralPath $runnerPath -Raw
+          if ($runner -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service|practice\.tscn|D:\\Godot\\projects') {
+            throw 'A/B capture runner contains network, dynamic-code, deletion, or protected-project references.'
+          }
+          foreach ($requiredMarker in @('D:\\Godot\\4.7.2\\Godot_v4.7.2-stable_win64.exe', 'ConfirmNonGamingSession', 'Test-GameActivity', 'DEFERRED_GAME_RUNNING', 'Stop-OwnedGodotProcess', 'StartTime', '--capture-output=', 'New-LucidVisualPixelAudit.ps1', 'New-LucidVisualReport.ps1')) {
+            if ($runner -notmatch [regex]::Escape($requiredMarker)) {
+              throw "A/B capture runner is missing a safety or execution marker: $requiredMarker"
+            }
+          }
+          Write-Host 'A_B_CAPTURE_RUNNER_STATIC_SAFETY_OK'
 
           Add-Type -AssemblyName System.Drawing
           Add-Type -Path $csPath -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
