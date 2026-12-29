@@ -60,8 +60,8 @@ Add-Type -AssemblyName System.Drawing
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Lucid Snooker — 自动测试控制台'
 $form.StartPosition = 'CenterScreen'
-$form.Size = New-Object System.Drawing.Size(700, 455)
-$form.MinimumSize = New-Object System.Drawing.Size(700, 455)
+$form.Size = New-Object System.Drawing.Size(700, 500)
+$form.MinimumSize = New-Object System.Drawing.Size(700, 500)
 $form.MaximizeBox = $false
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
 
@@ -130,6 +130,18 @@ $stopAgentButton = New-ControlButton '停止本地监控器' 24 254
 $openFolderButton = New-ControlButton '打开代理文件夹' 250 254
 $openLogButton = New-ControlButton '打开运行日志' 476 254
 
+$previewButton = New-ControlButton '启动画质预览' 24 310
+$previewButton.Add_Click({
+    $previewScript = Join-Path $PSScriptRoot 'Start-LucidVisualPreview.ps1'
+    $powerShellExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $previewScript -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $powerShellExe -PathType Leaf)) {
+        [System.Windows.Forms.MessageBox]::Show('预览启动脚本或 Windows PowerShell 5.1 不存在。', 'Lucid Snooker') | Out-Null
+    } else {
+        Start-Process -FilePath $powerShellExe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "' + $previewScript + '"') -WorkingDirectory $PSScriptRoot
+    }
+})
+
 $pauseButton.Add_Click({
     Set-ControlMarker 'pause.request' 'pause'
     Update-ControlStatus
@@ -160,7 +172,7 @@ $openLogButton.Add_Click({
 
 $footer = New-Object System.Windows.Forms.Label
 $footer.Text = '停止当前测试不会结束其他游戏，也不会修改正式工程。停止监控器与停止当前测试是两件不同的事。'
-$footer.Location = New-Object System.Drawing.Point(24, 320)
+$footer.Location = New-Object System.Drawing.Point(24, 375)
 $footer.Size = New-Object System.Drawing.Size(640, 48)
 $footer.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($footer)
