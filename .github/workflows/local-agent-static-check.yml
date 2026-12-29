@@ -6,6 +6,7 @@ on:
       - automation/local-test-agent
     paths:
       - 'automation/local-agent/**'
+      - '!automation/local-agent/reports/**'
       - 'automation/queue/current.json'
       - '.github/workflows/local-agent-static-check.yml'
   workflow_dispatch:
