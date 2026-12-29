@@ -102,7 +102,7 @@ jobs:
 
           $uploadPath = Join-Path $root 'Upload-LucidVisualEvidence.ps1'
           $uploadText = Get-Content -LiteralPath $uploadPath -Raw
-          if ($uploadText -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Remove-Item.*-Recurse|EOS|practice\.tscn|online\.gd|update_service|D:\Godot\projects') {
+          if ($uploadText -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Remove-Item.*-Recurse|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects') {
             throw 'Evidence uploader contains a dynamic-code, process-control, deletion, or protected-game primitive.'
           }
           foreach ($marker in @('git credential fill', 'gh auth token', 'raw.githubusercontent.com', 'api.github.com', 'automation/local-test-agent', 'Get-GitBlobSha1', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/', 'SHA256', 'GITHUB_EVIDENCE_UPLOAD_OK')) {
