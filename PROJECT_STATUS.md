@@ -22,7 +22,7 @@ Last updated: 2026-12-29 (UTC)
 | Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Local evidence report builder | Branch prototype added; Windows PowerShell parsing, static safety checks, and isolated PNG/report integration fixture passed in GitHub Actions | `automation/local-agent/New-LucidVisualReport.ps1`; commit `902b520e7d8650d229e1b4d595acaef1d4d573b4`; successful Windows CI run `52385166048`; not installed or invoked by v0.1 |
-| Automated game launch/capture | Blocked pending isolated harness | Static startup review found EOS-related autoloads, an EOS client-secret setting, and an updater autoload in the normal project configuration; normal project launch is prohibited for v0.2 capture |
+| Automated game launch/capture | Harness dependency audit completed; runtime still disabled | `automation/local-agent/VISUAL_HARNESS_DEPENDENCY_AUDIT.md` maps the `base_view.gd` visual entry point and its first-pass script/resource dependencies. A clean test-only project remains to be implemented and validated |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 | PC gaming protection | Updated per user preference: defer only while another game is detected; ordinary desktop use does not block tests; bounded test window, pause/resume and safe-stop required | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
@@ -32,7 +32,7 @@ Last updated: 2026-12-29 (UTC)
 
 The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow passed in GitHub Actions run 52385166048: four PowerShell scripts parsed, the report builder passed static safety checks, and a disposable A/B PNG fixture generated a valid one-pair report. This is CI evidence only, not runtime acceptance on the user's PC.
 
-The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. Source staging, deterministic Godot capture, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
+The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. A clean harness, source staging, deterministic Godot capture, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
  
 ## Current task
 
@@ -57,3 +57,10 @@ No further local command is required now. Continue static design of the test-onl
 Static review added `automation/local-agent/STARTUP_ISOLATION_SECURITY_REVIEW.md`. The normal project startup is not an acceptable automated-test entry point: `project.godot` declares EOS-related autoloads and `UpdateService`, and contains an EOS client-secret setting. No secret value is copied into the review. Do not launch the normal project for automated capture or preview, even from a copied folder.
 
 The next task is a clean, minimal test-harness dependency audit. The harness must not include the production project configuration, EOS addon/configuration, online manager, or updater. No runtime capture or preview is enabled until this isolation is demonstrated. The owner should rotate the EOS client secret because it is present in repository history.
+
+
+## Visual harness dependency audit — 2026-12-29
+
+Added `automation/local-agent/VISUAL_HARNESS_DEPENDENCY_AUDIT.md`. Static inspection identifies `base_view.gd` as a plausible isolated visual entry point: it builds the venue/table/light environment and exposes `show_balls()` for deterministic ball placement. The initial allowlist includes its direct scripts/shaders plus the Ultra table binary, arena models, venue/audience images, and cloth textures.
+
+This is not yet a complete transitive closure or runtime approval. Dynamic resource paths, all import sidecars, table binary path behavior, and a dedicated camera/test scene still need review. No harness was created or launched in this step.
