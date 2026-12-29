@@ -17,6 +17,24 @@ $StageScript = Join-Path $PSScriptRoot 'Stage-LucidVisualAB.ps1'
 $ApprovedCommitA = '8b0666291d563073992bad4fa454220266b0c8af'
 $DiagnosticCommitB = '40875e084f3d07d4ed460244544e011514aafb62'
 
+$BlockedProcessNames = @(
+    'cs2','csgo','valorant-win64-shipping','r5apex','apex_legends',
+    'fortniteclient-win64-shipping','overwatch','overwatch2','pubg','tslgame',
+    'eldenring','gta5','cyberpunk2077','witcher3','dota2','rocketleague',
+    'destiny2','helldivers2','starfield','baldursgate3','rainbowsix',
+    'rainbowsix_vulkan','escape_from_tarkov','thefinals','palworld'
+)
+
+function Assert-NoKnownGameRunning([string]$Phase) {
+    $runningGames = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $BlockedProcessNames -contains $_.ProcessName.ToLowerInvariant()
+    })
+    if ($runningGames.Count -gt 0) {
+        $names = ($runningGames | Select-Object -ExpandProperty ProcessName -Unique) -join ', '
+        throw "A known game process is running ($names) during $Phase. Preview cancelled; no game process was closed."
+    }
+}
+
 function Show-PreviewMessage([string]$Message, [string]$Title, [System.Windows.Forms.MessageBoxIcon]$Icon = [System.Windows.Forms.MessageBoxIcon]::Information) {
     [System.Windows.Forms.MessageBox]::Show($Message, $Title, [System.Windows.Forms.MessageBoxButtons]::OK, $Icon) | Out-Null
 }
@@ -47,20 +65,8 @@ try {
         throw "The immutable A/B source stager is missing: $StageScript"
     }
 
-    $blockedProcessNames = @(
-        'cs2','csgo','valorant-win64-shipping','r5apex','apex_legends',
-        'fortniteclient-win64-shipping','overwatch','overwatch2','pubg','tslgame',
-        'eldenring','gta5','cyberpunk2077','witcher3','dota2','rocketleague',
-        'destiny2','helldivers2','starfield','baldursgate3','rainbowsix',
-        'rainbowsix_vulkan','escape_from_tarkov','thefinals','palworld'
-    )
-    $runningGames = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $blockedProcessNames -contains $_.ProcessName.ToLowerInvariant()
-    })
-    if ($runningGames.Count -gt 0) {
-        $names = ($runningGames | Select-Object -ExpandProperty ProcessName -Unique) -join ', '
-        throw "A known game process is running ($names). Preview cancelled; no game process was closed."
-    }
+
+    Assert-NoKnownGameRunning -Phase 'before preview confirmation'
 
     $confirmationLines = @(
         'This opens the approved Lucid Snooker visual baseline in a separate Godot 4.7.2 window.',
@@ -125,6 +131,8 @@ try {
             throw "Preview staging is incomplete. Missing file: $requiredFile"
         }
     }
+
+    Assert-NoKnownGameRunning -Phase 'immediately before Godot launch'
 
     $launchArguments = '--path "' + $StageA + '" --windowed --resolution 1920x1080 -- --preview'
     $process = Start-Process -FilePath $GodotPath -ArgumentList $launchArguments -WorkingDirectory $StageA -PassThru
