@@ -201,18 +201,33 @@ function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless
 
 foreach ($group in @('A', 'B')) {
     $stageRoot = Join-Path $RunPath $group
+    if (-not (Test-Path -LiteralPath $stageRoot -PathType Container)) { throw "Stage folder missing for $group." }
+    $stageRootItem = Get-Item -LiteralPath $stageRoot -Force
+    if (($stageRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Stage folder reparse point rejected for $group." }
     $stageManifestPath = Join-Path $stageRoot 'source-stage-manifest.json'
     $patchRecordPath = Join-Path $stageRoot 'harness-determinism-patch.json'
     if (-not (Test-Path -LiteralPath $stageManifestPath -PathType Leaf) -or
         -not (Test-Path -LiteralPath $patchRecordPath -PathType Leaf)) {
         throw "Stage manifest or deterministic patch record missing for $group."
     }
+    foreach ($metadataFile in @($stageManifestPath, $patchRecordPath)) {
+        $metadataItem = Get-Item -LiteralPath $metadataFile -Force
+        if (($metadataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Stage metadata reparse point rejected: $metadataFile" }
+    }
+    $projectPath = Join-Path $stageRoot 'project.godot'
+    $projectText = Get-Content -LiteralPath $projectPath -Raw -Encoding UTF8
+    if ($projectText -match '(?im)^\[autoload\]|EOS|Online|UpdateService|practice\.tscn' -or
+        $projectText -notmatch 'run/main_scene="res://visual_harness.tscn"') {
+        throw "Isolated project startup configuration failed validation for $group."
+    }
     $stageManifest = Get-Content -LiteralPath $stageManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $patchRecord = Get-Content -LiteralPath $patchRecordPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $expectedCommit = if ($group -eq 'A') { $runStage.commit_a } else { $runStage.commit_b }
     if ($stageManifest.commit -ne $expectedCommit -or
         $stageManifest.verified_file_count -ne 56 -or
-        $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2') {
+        $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+        $patchRecord.production_source_modified -ne $false -or
+        $patchRecord.patches.Count -ne 2) {
         throw "Stage validation failed for $group."
     }
 
