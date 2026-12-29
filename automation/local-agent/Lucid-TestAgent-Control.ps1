@@ -138,7 +138,7 @@ $previewButton.Add_Click({
         -not (Test-Path -LiteralPath $powerShellExe -PathType Leaf)) {
         [System.Windows.Forms.MessageBox]::Show('预览启动脚本或 Windows PowerShell 5.1 不存在。', 'Lucid Snooker') | Out-Null
     } else {
-        Start-Process -FilePath $powerShellExe -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "' + $previewScript + '"') -WorkingDirectory $PSScriptRoot
+        Start-Process -FilePath $powerShellExe -ArgumentList ('-NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "' + $previewScript + '"') -WorkingDirectory $PSScriptRoot
     }
 })
 
