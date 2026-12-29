@@ -9,5 +9,5 @@
   "a_commit": "8b0666291d563073992bad4fa454220266b0c8af",
   "b_commit": "d4c9cd7e14c3c4fc786738fb5774dedbf080968a",
   "instructions_path": "visual_audit/STAGE28_INSTRUCTIONS.md",
-  "note": "One variable only: coat_roughness 0.17 to 0.22. V0.3 local agent will defer while a game or Godot process is active, capture both groups, build and upload evidence automatically."
+  "note": "User must manually start the V0.3 control panel and confirm a non-gaming session. Game detection stays enabled by default; pause, resume, safe-stop and an explicitly confirmed manual override are available. A/B evidence is uploaded automatically after the user-started run. Diagnostic B is not approved for production."
 }
