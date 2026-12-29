@@ -310,7 +310,28 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
             $uploadText = Get-Content -LiteralPath (Join-Path $runDirectory 'agent-upload.log') -Raw
             $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
             if (-not $match.Success) { throw "Backfill upload for $($candidate.Name) lacks a verified commit SHA." }
-            Write-AgentLog ("BACKFILL_EVIDENCE_UPLOADED run={0} commit={1}" -f $candidate.Name, $match.Groups[1].Value)
+            $backfillCommit = $match.Groups[1].Value
+            Write-AgentLog ("BACKFILL_EVIDENCE_UPLOADED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
+
+            # When a completed report belongs to the currently selected local task,
+            # promote the preserved failed state only after the uploader has verified
+            # and recorded the GitHub commit. Never infer completion from capture alone.
+            $currentState = Read-AgentState
+            $currentRun = [string]$currentState.run_directory
+            $sameRun = $false
+            if (-not [string]::IsNullOrWhiteSpace($currentRun)) {
+                try {
+                    $sameRun = ([IO.Path]::GetFullPath($currentRun) -ieq $runDirectory)
+                } catch { $sameRun = $false }
+            }
+            $sameTask = ([string]$currentState.current_task_id -ceq [string]$reportData.task.task_id)
+            if ($sameRun -and $sameTask -and
+                [string]$currentState.status -in @('CAPTURE_FAILED_PRESERVED','CAPTURED_UPLOAD_PENDING')) {
+                $currentState.status = 'COMPLETED'
+                $currentState.last_uploaded_commit = $backfillCommit
+                Save-AgentState $currentState
+                Write-AgentLog ("CURRENT_TASK_COMPLETED_FROM_VERIFIED_BACKFILL task_id={0} commit={1}" -f $currentState.current_task_id, $backfillCommit)
+            }
         } catch {
             $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
             Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
