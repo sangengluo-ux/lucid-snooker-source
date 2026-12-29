@@ -218,7 +218,7 @@ function New-ControlledExitResult([string]$ControlRequest, [int]$ProcessId = 0) 
         status = $status
         phase_utc = [DateTime]::UtcNow.ToString('o')
         process_id = $ProcessId
-        controlled_process_closed = $true
+        controlled_process_closed = ($ProcessId -gt 0)
     }
     $record | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $RunPath 'runner-control-status.json') -Encoding UTF8
     return [pscustomobject]@{
