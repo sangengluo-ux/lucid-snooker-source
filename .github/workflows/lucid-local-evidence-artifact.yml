@@ -1,0 +1,63 @@
+name: Lucid Snooker Local Visual Evidence Artifact
+
+on:
+  push:
+    branches:
+      - automation/local-test-agent
+    paths:
+      - 'automation/local-agent/reports/**/evidence-bundle.zip'
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: lucid-visual-evidence-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  package-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout uploaded evidence
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+
+      - name: Validate the single task evidence folder
+        id: evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t bundles < <(git diff-tree --no-commit-id --name-only -r --diff-filter=AM "$GITHUB_SHA" -- 'automation/local-agent/reports/*/evidence-bundle.zip')
+          if [[ "${#bundles[@]}" -ne 1 ]]; then
+            echo "Expected exactly one uploaded evidence bundle, found ${#bundles[@]}."
+            exit 1
+          fi
+          bundle="${bundles[0]}"
+          folder="${bundle%/evidence-bundle.zip}"
+          task_id="${folder##*/}"
+          if [[ ! "$task_id" =~ ^[a-z0-9][a-z0-9._-]{2,79}$ ]]; then
+            echo "Invalid task ID in evidence path."
+            exit 1
+          fi
+          test -s "$folder/evidence-bundle.zip"
+          test -s "$folder/REPORT.md"
+          test -s "$folder/report.json"
+          test -s "$folder/pixel-audit.json"
+          test -s "$folder/A-ball-contact-sheet.png"
+          test -s "$folder/B-ball-contact-sheet.png"
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
+          echo "task_id=$task_id" >> "$GITHUB_OUTPUT"
+          echo "Validated evidence package for $task_id."
+
+      - name: Publish evidence as downloadable workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lucid-snooker-evidence-${{ steps.evidence.outputs.task_id }}
+          path: ${{ steps.evidence.outputs.folder }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
