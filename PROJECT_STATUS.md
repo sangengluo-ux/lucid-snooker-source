@@ -22,7 +22,7 @@ Last updated: 2026-12-29 (UTC)
 | Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Local evidence report builder | Windows PowerShell parsing, static safety checks, paired PNG/metadata/pixel report integration fixture passed in GitHub Actions | `automation/local-agent/New-LucidVisualReport.ps1`; commit `902b520e7d8650d229e1b4d595acaef1d4d573b4`; successful Windows CI run `52385166048`; not installed or invoked by v0.1 |
-| Automated game launch/capture | Minimal harness template, deterministic patcher, and pinned source stager prototype added; runtime still disabled | `automation/local-agent/harness-template/`, `Set-LucidHarnessDeterminism.ps1`, `VISUAL_SOURCE_ALLOWLIST.json`, and `Stage-LucidVisualSource.ps1`; no Godot launch yet |
+| Automated game launch/capture | Isolated harness, immutable A/B stager, runner, pixel audit, and report builder pass Windows/Linux CI checks; local graphical runtime still gated | `automation/local-agent/harness-template/`, `Set-LucidHarnessDeterminism.ps1`, `VISUAL_SOURCE_ALLOWLIST.json`, and `Stage-LucidVisualSource.ps1`; no Godot launch yet |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 | PC gaming protection | Updated per user preference: defer only while another game is detected; ordinary desktop use does not block tests; bounded test window, pause/resume and safe-stop required | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
@@ -30,9 +30,11 @@ Last updated: 2026-12-29 (UTC)
 
 ## Current v0.2 progress checkpoint
 
-The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow passed in GitHub Actions run 52385166048: four PowerShell scripts parsed, the report builder passed static safety checks, and a disposable A/B PNG fixture generated a valid one-pair report. This is CI evidence only, not runtime acceptance on the user's PC.
+The report-inventory prototype has a documented run-manifest schema and a Windows integration fixture. The complete prototype set now includes the isolated Godot harness, immutable A/B source staging, test-copy deterministic patching, a gated Windows capture runner, 120-frame performance sampling, per-ball ROI pixel analysis, and local Markdown/JSON report generation.
 
-The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. The isolated project template, immutable A/B source stager, test-copy animation pinning, gated Godot capture runner, 120-frame performance sampling, per-ball ROI pixel audit, and combined report generation now exist as branch prototypes. Official Godot 4.7.2 headless import and GDScript parsing passed CI. The full A/B source-staging integration test is being exercised in Windows CI; local graphical capture, preview shortcut, queue integration, secure report upload, and deployment remain unimplemented.
+GitHub Actions run `52489372648` completed successfully on 2026-12-29. Its Windows job passed PowerShell parsing/static-safety checks, the A/B source-staging integration fixture, isolated project/allowlist checks, and the C# pixel-audit fixture. Its Godot 4.7.2 job verified the official archive, staged the exact 56-file allowlist, imported resources, and parsed the isolated harness and preloaded GDScript. This is CI evidence only. It does not prove graphical rendering or game-detection behavior on the user's Windows desktop.
+
+The prototype is not deployed to the PC and does not change installed v0.1. Still pending: local graphical A/B capture, repeated-capture stability, live game/fullscreen detection acceptance, pause/stop control during execution, preview shortcut, v0.1 queue integration, secure report upload, and a versioned deployment.
  
 ## Current task
 
@@ -98,3 +100,10 @@ Windows CI run 52485618939 completed successfully for the PowerShell parsers, st
 GitHub Actions downloaded the official Godot 4.7.2 Linux editor archive, verified its SHA-256, staged the exact 56-file allowlist plus the isolated harness template, and ran Godot headless `--import`. The import completed successfully, including the audience/venue/table textures and broadcast camera GLB. The harness GDScript and its preloaded visual scripts parsed without errors in CI. This confirms project/resource import and script parsing, not graphical runtime rendering or visual correctness on the user's Windows GPU.
 
 The Windows CI pipeline also passed PowerShell parser/static-safety checks and the report builder fixture containing paired PNGs, 120-sample capture metadata, and pixel-audit metrics. An end-to-end Windows source-staging fixture is now being tested separately.
+
+
+## A/B source-staging and Godot parser CI checkpoint — 2026-12-29
+
+GitHub Actions run `52489372648` completed with both jobs successful. Windows job `powershell-static-check` passed all six steps, including the previously failing immutable A/B staging fixture, project isolation/allowlist validation, and pixel-audit helper test. Godot job `godot-4-7-2-harness-parse` verified the official 4.7.2 editor archive, staged the pinned resources, imported them, and parsed the isolated project successfully. The runner itself has not yet been run on the user's PC; no graphical capture or unattended test was started.
+
+The next development gate is to add and test explicit pause/stop control handling and a safe local acceptance mode before connecting capture execution to the v0.1 queue. The monitor-only v0.1 installation remains unchanged.
