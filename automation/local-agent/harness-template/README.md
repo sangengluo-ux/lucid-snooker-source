@@ -13,7 +13,7 @@ The template has no autoloads, no production main scene, no EOS addon, no online
 
 ## Determinism gate
 
-The production audience shader uses Godot's global `TIME`, so identical scene/camera captures at different wall-clock moments would not be pixel-identical. Before any A/B run, staging must create a **test-copy-only** shader variant by adding a `uniform float harness_time = 0.0` and replacing the shader's `TIME` references with `harness_time`. This modification must be applied identically to A and B copies, recorded in each run manifest, and never committed to the visual source branch. The production shader remains unchanged. Other nondeterministic sources (GPU/driver, reflection-probe timing, temporal effects) still require repeat-capture tolerance tests.
+The production audience shader uses Godot's global `TIME`, and the arena cycles its poster textures. Before any A/B run, staging must run `Set-LucidHarnessDeterminism.ps1` against each disposable copy. It replaces audience shader `TIME` tokens with `0.0` and freezes the arena poster blend at 1.0 while retaining camera sightline updates. The script records original/patched SHA-256 hashes in `harness-determinism-patch.json`. Apply the exact same patch to A and B copies; never commit it to the visual source branch. Other nondeterministic sources (GPU/driver, reflection-probe timing, temporal effects) still require repeat-capture tolerance tests.
 
 ## Status semantics
 
