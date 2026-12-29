@@ -14,6 +14,8 @@ $V03Root = Join-Path $Root 'v0.3'
 $LogPath = Join-Path $V03Root 'agent.log'
 $StatePath = Join-Path $V03Root 'state.json'
 $StopPath = Join-Path $V03Root 'stop.request'
+$PausePath = Join-Path $V03Root 'pause.request'
+$OverridePath = Join-Path $V03Root 'allow-game-override.request'
 $PidPath = Join-Path $V03Root 'agent.pid'
 $RunsRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $RunnerRoot = $PSScriptRoot
@@ -166,6 +168,13 @@ function Test-QueueManifest($Task) {
 }
 
 function Test-GameRunning {
+    if (Test-Path -LiteralPath $OverridePath) {
+        $overrideItem = Get-Item -LiteralPath $OverridePath -Force
+        if ($overrideItem.PSIsContainer -or (($overrideItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Game-detection override marker is not a regular file.'
+        }
+        return $false
+    }
     $knownGames = @(
         'cs2','csgo','valorant','valorant-win64-shipping','r5apex','apex',
         'fortniteclient-win64-shipping','overwatch','overwatch2','tslgame',
@@ -472,6 +481,20 @@ try {
         if (Test-Path -LiteralPath $StopPath -PathType Leaf) {
             Write-AgentLog 'AGENT_STOP requested_by_user'
             break
+        }
+        if (Test-Path -LiteralPath $PausePath) {
+            $pauseItem = Get-Item -LiteralPath $PausePath -Force
+            if ($pauseItem.PSIsContainer -or (($pauseItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Pause marker is not a regular file.'
+            }
+            $pausedState = Read-AgentState
+            if ([string]$pausedState.status -ne 'PAUSED_BY_USER') {
+                $pausedState.status = 'PAUSED_BY_USER'
+                Save-AgentState $pausedState
+                Write-AgentLog 'AGENT_PAUSED_BY_USER; queue polling and new attempts suspended'
+            }
+            Start-Sleep -Seconds 5
+            continue
         }
 
         try {
