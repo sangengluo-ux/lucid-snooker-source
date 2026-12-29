@@ -143,7 +143,7 @@ func _ready() -> void:
 			"min_frame_ms": frame_min,
 			"max_frame_ms": frame_max,
 			"mean_fps": 1000.0 / maxf(0.001, frame_mean),
-			"p95_fps": 1000.0 / maxf(0.001, frame_p95)
+			"p05_fps": 1000.0 / maxf(0.001, frame_p95)
 		},
 		"ball_regions": ball_regions,
 		"capture_file": CAPTURE_NAME,
