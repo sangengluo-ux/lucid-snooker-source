@@ -112,13 +112,14 @@ function New-BallContactSheet([string]$ImagePath, [string]$MetadataPath, [string
 }
 
 $RunPath = Assert-OwnedPath $RunPath
-$reportRoot = Join-Path $RunPath 'report'
+$reportRoot = Assert-OwnedPath (Join-Path $RunPath 'report')
 $bundleRoot = Join-Path $reportRoot 'evidence-bundle'
 $zipPath = Join-Path $reportRoot 'evidence-bundle.zip'
 if (!(Test-Path -LiteralPath $reportRoot -PathType Container)) { throw 'Completed report folder is missing.' }
 if (Test-Path -LiteralPath $bundleRoot) { throw 'Evidence bundle folder already exists; refusing overwrite.' }
 if (Test-Path -LiteralPath $zipPath) { throw 'Evidence bundle ZIP already exists; refusing overwrite.' }
 New-Item -ItemType Directory -Path $bundleRoot | Out-Null
+$bundleRoot = Assert-OwnedPath $bundleRoot
 
 $copied = New-Object System.Collections.Generic.List[object]
 function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
@@ -126,8 +127,10 @@ function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
     $destination = Join-Path $bundleRoot $BundleRelative
     $parent = Split-Path -Parent $destination
     if (!(Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    $null = Assert-OwnedPath $parent
     if (Test-Path -LiteralPath $destination) { throw "Duplicate evidence destination: $BundleRelative" }
     Copy-Item -LiteralPath $source -Destination $destination
+    $null = Assert-OwnedPath $destination
     $item = Get-Item -LiteralPath $destination
     if ($item.Length -le 0 -or $item.Length -gt 209715200) { throw "Evidence file size outside safe limit: $BundleRelative" }
     $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -182,18 +185,23 @@ foreach ($reportFile in @('REPORT.md','report.json','pixel-audit.json')) {
     Add-EvidenceFile -SourceRelative "report/$reportFile" -BundleRelative "report/$reportFile"
 }
 
+$reportData = Get-Content -LiteralPath (Join-Path $RunPath 'report\report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ([string]$reportData.status -ne 'READY_FOR_VISUAL_REVIEW') {
+    throw "Report is not ready for visual review; refusing to label evidence bundle ready. Status=$($reportData.status)"
+}
 $bundleManifest = [ordered]@{
     schema = 'lucid-snooker-evidence-bundle-v1'
     task_id = (Split-Path -Leaf $RunPath)
     created_utc = [DateTime]::UtcNow.ToString('o')
     repository = 'sangengluo-ux/lucid-snooker-source'
-    report_status = 'READY_FOR_VISUAL_REVIEW'
+    report_status = [string]$reportData.status
     original_capture_dimensions = '1920x1080'
     contents = $copied.ToArray()
 }
 $bundleManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $bundleRoot 'evidence-manifest.json') -Encoding UTF8
 
 [System.IO.Compression.ZipFile]::CreateFromDirectory($bundleRoot, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+$null = Assert-OwnedPath $zipPath
 $zipItem = Get-Item -LiteralPath $zipPath
 $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Output "EVIDENCE_BUNDLE_CREATED=$zipPath"
