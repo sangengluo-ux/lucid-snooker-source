@@ -52,6 +52,7 @@ jobs:
             (Join-Path $root 'Lucid-TestAgentV03.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03MaintenanceFix.ps1'),
+            (Join-Path $root 'Apply-LucidTestAgentV03EmptyLogBundleFix.ps1'),
             (Join-Path $root 'New-LucidEvidenceBundle.ps1'),
             (Join-Path $root 'Upload-LucidVisualEvidence.ps1'),
             (Join-Path $root 'Install-LucidTestAgentV03.ps1')
@@ -96,7 +97,7 @@ jobs:
           if ($bundleText -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|Invoke-Expression|ScriptBlock::Create|EOS|practice\.tscn|online\.gd|update_service') {
             throw 'Evidence bundle builder contains a network, process, dynamic-code, or protected-game primitive.'
           }
-          foreach ($marker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'System.Drawing', 'ball_regions', 'evidence-manifest.json', 'ZipFile]::CreateFromDirectory', 'SHA256')) {
+          foreach ($marker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'System.Drawing', 'ball_regions', 'evidence-manifest.json', 'ZipFile]::CreateFromDirectory', 'SHA256', 'EMPTY_OPTIONAL_LOG_SKIPPED', 'INCOMPLETE_EVIDENCE_BUNDLE_PRESERVED', 'skipped_optional_files')) {
             if ($bundleText -notmatch [regex]::Escape($marker)) { throw "Evidence bundler is missing required marker: $marker" }
           }
           Write-Host 'EVIDENCE_BUNDLE_STATIC_SAFETY_OK'
@@ -166,13 +167,22 @@ jobs:
             @{ schema='lucid-pixel-audit-v1'; width=1920; height=1080 } |
               ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'report\pixel-audit.json') -Encoding UTF8
             Set-Content -LiteralPath (Join-Path $fixtureRoot 'agent-capture.log') -Value 'CI fixture orchestrator log.' -Encoding UTF8
-            $oversizedLogPath = Join-Path $fixtureRoot 'agent-capture.stderr.log'
+            $emptyLogPath = Join-Path $fixtureRoot 'agent-capture.stderr.log'
+            [IO.File]::WriteAllBytes($emptyLogPath,[byte[]]@())
+            $emptyOriginalHash = (Get-FileHash -LiteralPath $emptyLogPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $oversizedLogPath = Join-Path $fixtureRoot 'agent-local.log'
             $largeLogContent = (('CI-OVERSIZED-LOG-' + ('x' * 1024)) + [Environment]::NewLine) * 9000
             $largeLogContent += 'LUCID_CI_TAIL_SENTINEL'
             [IO.File]::WriteAllText($oversizedLogPath, $largeLogContent, (New-Object Text.UTF8Encoding($false)))
             $oversizedOriginalBytes = [int64](Get-Item -LiteralPath $oversizedLogPath).Length
             $oversizedOriginalHash = (Get-FileHash -LiteralPath $oversizedLogPath -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($oversizedOriginalBytes -le 8388608) { throw 'Oversized-log CI fixture did not exceed the truncation threshold.' }
+
+            # Simulate a failed prior packaging attempt. The marker must survive
+            # under a preserved name while a fresh evidence-bundle folder is built.
+            $partialBundleRoot = Join-Path $fixtureRoot 'report\evidence-bundle'
+            New-Item -ItemType Directory -Path $partialBundleRoot | Out-Null
+            Set-Content -LiteralPath (Join-Path $partialBundleRoot 'partial-marker.txt') -Value 'PRESERVE_THIS_PARTIAL_BUNDLE' -Encoding UTF8
 
             & $bundlePath -RunDirectory $fixtureRoot
             $zipPath = Join-Path $fixtureRoot 'report\evidence-bundle.zip'
@@ -192,12 +202,12 @@ jobs:
                 'report/report.json',
                 'report/pixel-audit.json',
                 'evidence-manifest.json',
-                'logs/agent-capture.stderr.log'
+                'logs/agent-local.log'
               )) {
                 if ($entries -notcontains $requiredEntry) { throw "Evidence ZIP is missing required entry: $requiredEntry" }
               }
 
-              $oversizedEntry = @($zip.Entries | Where-Object { ([string]$_.FullName -replace '\\','/') -eq 'logs/agent-capture.stderr.log' } | Select-Object -First 1)
+              $oversizedEntry = @($zip.Entries | Where-Object { ([string]$_.FullName -replace '\\','/') -eq 'logs/agent-local.log' } | Select-Object -First 1)
               if ($oversizedEntry.Count -ne 1) { throw 'Oversized log entry was not found in the evidence ZIP.' }
               $oversizedStream = $oversizedEntry[0].Open()
               $oversizedReader = New-Object System.IO.StreamReader($oversizedStream)
@@ -214,18 +224,37 @@ jobs:
               $manifestReader = New-Object System.IO.StreamReader($manifestStream)
               try { $bundledManifest = $manifestReader.ReadToEnd() | ConvertFrom-Json }
               finally { $manifestReader.Dispose(); $manifestStream.Dispose() }
-              $logRecord = @($bundledManifest.contents | Where-Object { $_.path -eq 'logs/agent-capture.stderr.log' })
+              $logRecord = @($bundledManifest.contents | Where-Object { $_.path -eq 'logs/agent-local.log' })
               if ($logRecord.Count -ne 1 -or
                   -not [bool]$logRecord[0].truncated_to_tail -or
                   [int64]$logRecord[0].original_bytes -ne $oversizedOriginalBytes -or
                   [string]$logRecord[0].original_sha256 -cne $oversizedOriginalHash) {
                 throw 'Evidence manifest did not record the oversized original log size/hash and bounded-tail status.'
               }
+              $skippedEmpty = @($bundledManifest.skipped_optional_files | Where-Object { $_.path -eq 'logs/agent-capture.stderr.log' })
+              if ($skippedEmpty.Count -ne 1 -or
+                  [int64]$skippedEmpty[0].bytes -ne 0 -or
+                  [string]$skippedEmpty[0].reason -cne 'empty_optional_log' -or
+                  [string]$skippedEmpty[0].sha256 -cne $emptyOriginalHash) {
+                throw 'Evidence manifest did not record the empty optional log as safely skipped.'
+              }
+              if ($entries -contains 'logs/agent-capture.stderr.log') {
+                throw 'Empty optional log should not have been included in the evidence ZIP.'
+              }
+              if ((Get-Item -LiteralPath $emptyLogPath).Length -ne 0 -or
+                  (Get-FileHash -LiteralPath $emptyLogPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $emptyOriginalHash) {
+                throw 'Evidence bundler modified the original empty local log.'
+              }
               if ([int64](Get-Item -LiteralPath $oversizedLogPath).Length -ne $oversizedOriginalBytes -or
                   (Get-FileHash -LiteralPath $oversizedLogPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $oversizedOriginalHash) {
                 throw 'Evidence bundler modified the original oversized local log.'
               }
             } finally { $zip.Dispose() }
+            $preservedPartial = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'report') -Directory -Filter 'evidence-bundle.partial-preserved-*')
+            if ($preservedPartial.Count -ne 1 -or
+                (Get-Content -LiteralPath (Join-Path $preservedPartial[0].FullName 'partial-marker.txt') -Raw).Trim() -cne 'PRESERVE_THIS_PARTIAL_BUNDLE') {
+              throw 'Pre-existing partial evidence bundle was not preserved before retry.'
+            }
             foreach ($sheet in @('A-ball-contact-sheet.png','B-ball-contact-sheet.png')) {
               $sheetPath = Join-Path $fixtureRoot ('report\evidence-bundle\' + $sheet)
               $image = [System.Drawing.Image]::FromFile($sheetPath)
