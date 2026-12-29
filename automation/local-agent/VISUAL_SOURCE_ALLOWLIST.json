@@ -1,0 +1,246 @@
+{
+  "schema": "lucid-visual-source-allowlist-v1",
+  "repository": "sangengluo-ux/lucid-snooker-source",
+  "branch": "visual/broadcast-ultra",
+  "source_commit": "8b0666291d563073992bad4fa454220266b0c8af",
+  "files": [
+    {
+      "path": "base_view.gd",
+      "git_blob_sha": "b408c734856e3118b2e9cbaa3f4a2e046079b97b"
+    },
+    {
+      "path": "table_pro.gd",
+      "git_blob_sha": "d2491aab254f8b62fbde3eb20d31d42970bb1415"
+    },
+    {
+      "path": "table_physics.gd",
+      "git_blob_sha": "2e7891d62136edc0917f59fbfeeed180d61ed541"
+    },
+    {
+      "path": "arena.gd",
+      "git_blob_sha": "09768b2f48df65d5fe0481894b0d85451405fbb8"
+    },
+    {
+      "path": "event_type.gd",
+      "git_blob_sha": "98aa2a08bb12ba7701722bf0927141c8f3cb7a18"
+    },
+    {
+      "path": "shot_preview.gd",
+      "git_blob_sha": "3569877acf9019f90bd53b0a56ba08237d6d91c9"
+    },
+    {
+      "path": "aim_geometry.gd",
+      "git_blob_sha": "b3007d554688906a4eb7fd528a3cd2e7ed71c0ea"
+    },
+    {
+      "path": "contact_shadow.gdshader",
+      "git_blob_sha": "13c511e614af11f4d8a806175a573c7d01470c02"
+    },
+    {
+      "path": "aim_guide.gdshader",
+      "git_blob_sha": "d88e0b17c1aa7f5a52b367225323316fe0c101bf"
+    },
+    {
+      "path": "cue_path.gdshader",
+      "git_blob_sha": "a7ba83ea5a1ffa279953cc031b7bf84fd6dcabbb"
+    },
+    {
+      "path": "aim_lane.gdshader",
+      "git_blob_sha": "8298233285a640dfcad685520cdf94d12c267dbd"
+    },
+    {
+      "path": "cue_ash.gdshader",
+      "git_blob_sha": "4407df097b2594d55d7aa0e7ff78de54cab1a306"
+    },
+    {
+      "path": "cue_wrap.gdshader",
+      "git_blob_sha": "f09162eec9f212d8b0b4ba03aa7c3b26763dc70e"
+    },
+    {
+      "path": "cue_solid.gdshader",
+      "git_blob_sha": "615155a4c0011bcb7d6ec2407668761966deab1e"
+    },
+    {
+      "path": "ball_resin.gdshader",
+      "git_blob_sha": "4ae1df96c91e4ad9f9f5684f2934ef834b3956d7"
+    },
+    {
+      "path": "table_finish.gdshader",
+      "git_blob_sha": "eedbca0ec010389c9d7aef42644e492529436111"
+    },
+    {
+      "path": "trophy.gdshader",
+      "git_blob_sha": "87a69886b7e5146a885bf492040707c4d31a126a"
+    },
+    {
+      "path": "audience_live.gdshader",
+      "git_blob_sha": "f7db9e63e947052e52c7548290824528a88c2a0e"
+    },
+    {
+      "path": "assets/table_ultra_data.bin",
+      "git_blob_sha": "1921d6da2eb20056d397ccd092aebc0263263a5e"
+    },
+    {
+      "path": "assets/broadcast_camera.glb",
+      "git_blob_sha": "061ab894654be53a226eb1207b711d3c307eeb3c"
+    },
+    {
+      "path": "assets/broadcast_camera.glb.import",
+      "git_blob_sha": "d918b74430f8195879c5f1422046bc16a76f42e4"
+    },
+    {
+      "path": "media/cup.bin",
+      "git_blob_sha": "527f7144fef32cb72d033c686232f6bb0000ae00"
+    },
+    {
+      "path": "media/lounge.bin",
+      "git_blob_sha": "c24fc3e28e86164a874ef706a3dd3e62552040b9"
+    },
+    {
+      "path": "media/side.bin",
+      "git_blob_sha": "94aebbf3e4d1ce54b880eb6fb656b1b7930787f8"
+    },
+    {
+      "path": "media/audience/audience_rows.png",
+      "git_blob_sha": "4a267ea28649062f3129e0902a5c24e30b326f9d"
+    },
+    {
+      "path": "media/audience/audience_rows.png.import",
+      "git_blob_sha": "33b614109ae7e3a5ebf1f27a43afd33fad61d2d0"
+    },
+    {
+      "path": "media/screen.jpg",
+      "git_blob_sha": "8f0c2a268e6530a7c2d32fc300dc3fc6eab86e8f"
+    },
+    {
+      "path": "media/screen.jpg.import",
+      "git_blob_sha": "60dcc148637c80cab5cb1a9b1d3d1457e88eb2b3"
+    },
+    {
+      "path": "media/lucid.jpg",
+      "git_blob_sha": "61e7310287e351508ba36fa4a2f5acff42b6bfe0"
+    },
+    {
+      "path": "media/lucid.jpg.import",
+      "git_blob_sha": "69c5abe5262207300e5f911833712bc74a18fac7"
+    },
+    {
+      "path": "media/leather.jpg",
+      "git_blob_sha": "5d6902516d3a9dcb731c9a7ff5b3b9838c51e835"
+    },
+    {
+      "path": "media/leather.jpg.import",
+      "git_blob_sha": "43d54bc7fda88ff22181dd6086e00689580db636"
+    },
+    {
+      "path": "media/venue/sky.jpg",
+      "git_blob_sha": "1389111f79f02e168d4611969b96f8ad31cd7474"
+    },
+    {
+      "path": "media/venue/sky.jpg.import",
+      "git_blob_sha": "bde75fec7a15e7b4a09a95e50a3d9f609d091ba0"
+    },
+    {
+      "path": "media/venue/10-short.jpg",
+      "git_blob_sha": "769492c1e8ac8bfb25db578eb5ca0e24246490f5"
+    },
+    {
+      "path": "media/venue/10-short.jpg.import",
+      "git_blob_sha": "e3434a6ff4172f6715216f8e4a83bd082cdb0523"
+    },
+    {
+      "path": "media/venue/12-tunnel.jpg",
+      "git_blob_sha": "e6ab454fb4979f07dbeef7d3b15b7965f9f16a60"
+    },
+    {
+      "path": "media/venue/12-tunnel.jpg.import",
+      "git_blob_sha": "168cd9f6aa79e40b45f4af89aead3c9eb7d87927"
+    },
+    {
+      "path": "media/venue/A.png",
+      "git_blob_sha": "b788df4ce43c1c7fa7e4be29171784583b6f7fd7"
+    },
+    {
+      "path": "media/venue/A.png.import",
+      "git_blob_sha": "2cae2a3575394f1d3f88fefb2b3b0dfc2a65720f"
+    },
+    {
+      "path": "media/venue/B.jpg",
+      "git_blob_sha": "bdeeb7777cfdbac91cc3ed504635e7b0fc259be4"
+    },
+    {
+      "path": "media/venue/B.jpg.import",
+      "git_blob_sha": "807bb18428f736543b32974549cc33ab3aee4cdc"
+    },
+    {
+      "path": "media/venue/C.png",
+      "git_blob_sha": "b4372e2647b2109eab438980dfb47c80b5c3e337"
+    },
+    {
+      "path": "media/venue/C.png.import",
+      "git_blob_sha": "ef6f0734ce3134aabce9354a7964c535b6cc0c2e"
+    },
+    {
+      "path": "media/venue/Home.png",
+      "git_blob_sha": "39e759c0e3fa2a61df39056c49fcaca78c05279f"
+    },
+    {
+      "path": "media/venue/Home.png.import",
+      "git_blob_sha": "23690571781d5912ef8862718cbc588b51a5b878"
+    },
+    {
+      "path": "media/venue/corner.png",
+      "git_blob_sha": "f3aded5a604346a50b488986145462a43e8e236d"
+    },
+    {
+      "path": "media/venue/corner.png.import",
+      "git_blob_sha": "664555c1e6bcbf43e3e3d4bd697aa961c439258d"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_color_1k.jpg",
+      "git_blob_sha": "23e8d2ee47a7823d3a5370cfd577f03aa46482bf"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_color_1k.jpg.import",
+      "git_blob_sha": "9a5831c2c66e1404d427c42e465d8e5d08967200"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_normal_opengl_1k.png",
+      "git_blob_sha": "3441f4c13f1b68f195ff8aa11b7966d7630e2705"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_normal_opengl_1k.png.import",
+      "git_blob_sha": "6c18b39407cb247bc09692f3a24065a267171c25"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_roughness_1k.jpg",
+      "git_blob_sha": "c3aa89e906ee3fb3066f5a895e251182d657697a"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_roughness_1k.jpg.import",
+      "git_blob_sha": "81b46398a33e2af7b37288886dccf739a0a497e5"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_ao_1k.jpg",
+      "git_blob_sha": "a0a36564f651d127e90c0a91b18ad1fd6855de1f"
+    },
+    {
+      "path": "external-assets/texturecan-snooker-cloth/fabrics_0075_ao_1k.jpg.import",
+      "git_blob_sha": "6512b9e36c4c98f76bd8355615a4509ea0818936"
+    }
+  ],
+  "excluded": [
+    "project.godot",
+    "practice.tscn",
+    "practice.gd",
+    "online.gd",
+    "update_service.gd",
+    "addons/epic-online-services-godot/**",
+    "any EOS credential/configuration"
+  ],
+  "notes": [
+    "Git blob SHA-1 is verified locally over exact downloaded bytes.",
+    "Only listed files may be downloaded or written into the isolated harness.",
+    "This allowlist is pinned to the source commit above; A/B commits require their own reviewed diff and per-file blob manifest."
+  ]
+}
