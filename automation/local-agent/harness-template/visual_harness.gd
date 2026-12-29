@@ -19,8 +19,6 @@ func _apply_ci_smoke_limits(root: Node) -> void:
 			world.environment.volumetric_fog_enabled = false
 	if root is Light3D:
 		(root as Light3D).shadow_enabled = false
-	if root is ReflectionProbe:
-		(root as ReflectionProbe).update_mode = ReflectionProbe.UPDATE_DISABLED
 	for child in root.get_children():
 		_apply_ci_smoke_limits(child)
 
