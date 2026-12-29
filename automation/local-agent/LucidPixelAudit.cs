@@ -174,7 +174,9 @@ namespace LucidSnooker.Automation
                     clipped_any_fraction = count == 0 ? 0 : (double)clipped / count,
                     near_white_fraction = count == 0 ? 0 : (double)white / count,
                     mean_luminance = count == 0 ? 0 : luma / count,
-                    valid = count >= 12 && left < right && top < bottom
+                    valid = count >= 12 && left < right && top < bottom &&
+                        region.screen_x - radius >= 0 && region.screen_x + radius < p.Width &&
+                        region.screen_y - radius >= 0 && region.screen_y + radius < p.Height
                 });
             }
             return results.ToArray();
