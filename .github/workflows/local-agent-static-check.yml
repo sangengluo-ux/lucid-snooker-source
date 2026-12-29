@@ -809,6 +809,19 @@ jobs:
           set -euo pipefail
           PREVIEW_CONSOLE="$RUNNER_TEMP/lucid-preview-console.log"
           PREVIEW_ENGINE_LOG="$RUNNER_TEMP/lucid-preview-engine.log"
+          if [[ -z "${GODOT:-}" ]]; then
+            GODOT="$(find "$RUNNER_TEMP" -type f -name 'Godot_v4.7.2*' -perm -u+x -print -quit)"
+          fi
+          if [[ -z "${PROJECT:-}" ]]; then
+            HARNESS_FILE="$(find "$RUNNER_TEMP" -type f -name 'visual_harness.tscn' -print -quit)"
+            if [[ -z "$HARNESS_FILE" ]]; then
+              echo "Could not locate the staged visual harness under RUNNER_TEMP."
+              exit 1
+            fi
+            PROJECT="$(dirname "$HARNESS_FILE")"
+          fi
+          test -x "$GODOT"
+          test -f "$PROJECT/project.godot"
           USER_DIR="$HOME/.local/share/LucidSnookerVisualHarness"
           xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path "$PROJECT" --windowed --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy --log-file "$PREVIEW_ENGINE_LOG" -- --ci-smoke --preview > "$PREVIEW_CONSOLE" 2>&1 &
           preview_pid=$!
