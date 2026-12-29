@@ -5,6 +5,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Get-GitBlobSha1FromBytes([byte[]]$Bytes) {
+    $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $Bytes.Length + [char]0))
+    $gitObject = New-Object byte[] ($header.Length + $Bytes.Length)
+    [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
+    [Buffer]::BlockCopy($Bytes, 0, $gitObject, $header.Length, $Bytes.Length)
+    $sha1 = [Security.Cryptography.SHA1]::Create()
+    try { return ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha1.Dispose() }
+}
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $ResolvedRoot = [IO.Path]::GetFullPath($StageRoot)
 $prefix = $OwnedRoot.TrimEnd('\') + '\'
@@ -38,6 +48,8 @@ if (($shaderItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
     throw 'Shader file reparse point rejected.'
 }
 
+$shaderOriginalBytes = [IO.File]::ReadAllBytes($shaderPath)
+$shaderGitBlobSha = Get-GitBlobSha1FromBytes -Bytes $shaderOriginalBytes
 $source = [IO.File]::ReadAllText($shaderPath)
 if ($source -match '\bharness_time\b') {
     throw 'Harness time pin appears to have already been applied; refusing a second patch.'
@@ -59,6 +71,8 @@ $arenaItem = Get-Item -LiteralPath $arenaPath -Force
 if (($arenaItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
     throw 'Arena script reparse point rejected.'
 }
+$arenaOriginalBytes = [IO.File]::ReadAllBytes($arenaPath)
+$arenaGitBlobSha = Get-GitBlobSha1FromBytes -Bytes $arenaOriginalBytes
 $arenaSource = [IO.File]::ReadAllText($arenaPath)
 $arenaPattern = '(?s)func _process\(delta: float\) -> void\s*:\s*_clear_sightline\(\).*?(?=\r?\nfunc _perimeter\()'
 $arenaMatches = [regex]::Matches($arenaSource, $arenaPattern)
@@ -85,6 +99,7 @@ $record = [ordered]@{
             operation = 'replace Godot TIME tokens with constant 0.0'
             replacements = $matches.Count
             original_sha256 = $originalHash
+            original_git_blob_sha = $shaderGitBlobSha
             patched_sha256 = $patchedHash
         },
         [ordered]@{
@@ -92,6 +107,7 @@ $record = [ordered]@{
             operation = 'retain sightline update; freeze animated poster transition at blend 1.0'
             replacements = $arenaMatches.Count
             original_sha256 = $arenaHash
+            original_git_blob_sha = $arenaGitBlobSha
             patched_sha256 = $arenaPatchedHash
         }
     )
