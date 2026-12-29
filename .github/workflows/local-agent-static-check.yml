@@ -410,3 +410,43 @@ jobs:
             }
           }
           Write-Host 'PIXEL_AUDIT_STATIC_SAFETY_OK'
+
+          Add-Type -Path $csPath -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
+          $fixtureRoot = Join-Path $env:RUNNER_TEMP 'lucid-pixel-audit-fixture'
+          New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
+          $pathA = Join-Path $fixtureRoot 'a.png'
+          $pathB = Join-Path $fixtureRoot 'b.png'
+          $bitmapA = [System.Drawing.Bitmap]::new(32, 32)
+          $bitmapB = [System.Drawing.Bitmap]::new(32, 32)
+          try {
+            $graphicsA = [System.Drawing.Graphics]::FromImage($bitmapA)
+            $graphicsB = [System.Drawing.Graphics]::FromImage($bitmapB)
+            try {
+              $graphicsA.Clear([System.Drawing.Color]::FromArgb(255, 120, 120, 120))
+              $graphicsB.Clear([System.Drawing.Color]::FromArgb(255, 180, 120, 80))
+            } finally {
+              $graphicsA.Dispose()
+              $graphicsB.Dispose()
+            }
+            $bitmapA.Save($pathA, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bitmapB.Save($pathB, [System.Drawing.Imaging.ImageFormat]::Png)
+          } finally {
+            $bitmapA.Dispose()
+            $bitmapB.Dispose()
+          }
+          $roi = [LucidSnooker.Automation.BallRegion]::new()
+          $roi.index = 0
+          $roi.value = 0
+          $roi.screen_x = 16.0
+          $roi.screen_y = 16.0
+          $roi.radius_pixels = 8.0
+          $regions = [LucidSnooker.Automation.BallRegion[]]@($roi)
+          $pixelResult = [LucidSnooker.Automation.PixelAudit]::Analyze($pathA, $pathB, $regions, $regions)
+          if ($pixelResult.width -ne 32 -or $pixelResult.height -ne 32 -or
+              $pixelResult.compared_pixels -ne 1024 -or
+              $pixelResult.mean_absolute_channel_difference -le 0 -or
+              -not $pixelResult.ball_rois_a[0].valid) {
+            throw 'Pixel audit C# integration fixture returned an unexpected result.'
+          }
+          Write-Host 'PIXEL_AUDIT_WINDOWS_INTEGRATION_OK'
+          Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
