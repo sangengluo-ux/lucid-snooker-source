@@ -78,7 +78,7 @@ jobs:
           }
           Write-Host 'HARNESS_DETERMINISM_PATCHER_STATIC_SAFETY_OK'
 
-          $patchFixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\\ci-determinism-fixture'
+          $patchFixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-determinism-fixture'
           try {
             New-Item -ItemType Directory -Force -Path $patchFixtureRoot | Out-Null
             @'
@@ -105,9 +105,9 @@ func _perimeter(rim: Array) -> void :
             $patchedShader = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Raw
             $patchedArena = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Raw
             $patchRecord = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
-            if ($patchedShader -match '\\bTIME\\b' -or $patchedShader -notmatch '0.0' -or
-                $patchedArena -notmatch '_clear_sightline\\(\\)' -or
-                $patchedArena -notmatch 'set_shader_parameter\\("blend", 1.0\\)' -or
+            if ($patchedShader -match '\bTIME\b' -or $patchedShader -notmatch '0.0' -or
+                $patchedArena -notmatch '_clear_sightline\(\)' -or
+                $patchedArena -notmatch 'set_shader_parameter\("blend", 1.0\)' -or
                 $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
                 $patchRecord.patches.Count -ne 2 -or
                 $patchRecord.production_source_modified -ne $false) {
