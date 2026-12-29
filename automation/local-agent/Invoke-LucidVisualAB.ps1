@@ -162,18 +162,19 @@ function Stop-OwnedGodotProcess([int]$ProcessId, [long]$StartTicks) {
     }
 }
 
-function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless) {
+function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless, [string]$CaptureOutputDirectory) {
     if (Test-GameActivity) {
         Write-Output 'DEFERRED_GAME_RUNNING'
         return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = 0 }
     }
     $argumentLine = '--path "' + $StageRoot + '" --log-file "' + $LogPath + '"'
     if ($Headless) { $argumentLine = '--headless --editor ' + $argumentLine + ' --quit' }
+    else { $argumentLine += ' -- --capture-output="' + $CaptureOutputDirectory + '"' }
     $windowStyle = if ($Headless) { 'Hidden' } else { 'Normal' }
     $process = Start-Process -FilePath $GodotPath -ArgumentList $argumentLine -PassThru -WindowStyle $windowStyle
     $processId = $process.Id
     $startTicks = $process.StartTime.ToUniversalTime().Ticks
-    $deadline = [DateTime]::UtcNow.AddMinutes($(if ($Headless) { 180 } else { 120 }))
+    $deadline = [DateTime]::UtcNow.AddMinutes($(if ($Headless) { 3 } else { 2 }))
 
     while (-not $process.HasExited) {
         Start-Sleep -Seconds 1
@@ -216,13 +217,19 @@ foreach ($group in @('A', 'B')) {
         if (($folderItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Capture/log folder reparse point rejected: $folder" }
     }
 
+    $expectedPng = Join-Path $captureRoot 'lucid_visual_capture.png'
+    $expectedMetadata = Join-Path $captureRoot 'capture-metadata.json'
+    if ((Test-Path -LiteralPath $expectedPng) -or (Test-Path -LiteralPath $expectedMetadata)) {
+        throw "Capture artifacts already exist for $group; refusing to reuse stale evidence."
+    }
+
     $importLog = Join-Path $logRoot 'import.log'
-    $importResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $importLog -Headless $true
+    $importResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $importLog -Headless $true -CaptureOutputDirectory $captureRoot
     if ($importResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
     if ($importResult.exit_code -ne 0) { throw "Godot headless import/parse failed for $group with exit code $($importResult.exit_code)." }
 
     $captureLog = Join-Path $logRoot 'godot.log'
-    $captureResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $captureLog -Headless $false
+    $captureResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $captureLog -Headless $false -CaptureOutputDirectory $captureRoot
     if ($captureResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
     if ($captureResult.exit_code -ne 0) { throw "Godot capture failed for $group with exit code $($captureResult.exit_code)." }
     if (-not (Test-Path -LiteralPath $captureLog -PathType Leaf)) { throw "Godot capture log missing for $group." }
@@ -231,25 +238,17 @@ foreach ($group in @('A', 'B')) {
     if ($logText -match '(?im)SCRIPT ERROR|Parse Error|ERROR:.*(Failed to load|TableUltra|Shader)') {
         throw "Godot log contains a script, parse, asset, or shader error for $group."
     }
-    $userDirMatch = [regex]::Match($logText, 'VISUAL_HARNESS_USER_DATA_DIR=(.+)')
-    if (-not $userDirMatch.Success) { throw "Capture did not report its isolated user-data directory for $group." }
-    $userDataRoot = [IO.Path]::GetFullPath($userDirMatch.Groups[1].Value.Trim())
-    $expectedUserRoot = [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'Godot\app_userdata\LucidSnookerVisualHarness'))
-    if ($userDataRoot -ine $expectedUserRoot) { throw 'Capture user-data directory escaped the harness-specific Godot user folder.' }
-
-    $sourcePng = Join-Path $userDataRoot 'lucid_visual_capture.png'
-    $sourceMetadata = Join-Path $userDataRoot 'capture-metadata.json'
-    if (-not (Test-Path -LiteralPath $sourcePng -PathType Leaf) -or
-        -not (Test-Path -LiteralPath $sourceMetadata -PathType Leaf)) {
-        throw "Godot did not create both capture artifacts for $group."
-    }
     $destinationPng = Join-Path $captureRoot 'lucid_visual_capture.png'
     $destinationMetadata = Join-Path $captureRoot 'capture-metadata.json'
-    if ((Test-Path -LiteralPath $destinationPng) -or (Test-Path -LiteralPath $destinationMetadata)) {
-        throw "Capture destination already exists for $group; refusing overwrite."
+    if (-not (Test-Path -LiteralPath $destinationPng -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $destinationMetadata -PathType Leaf)) {
+        throw "Godot did not create both direct-to-run capture artifacts for $group."
     }
-    Copy-Item -LiteralPath $sourcePng -Destination $destinationPng
-    Copy-Item -LiteralPath $sourceMetadata -Destination $destinationMetadata
+    $captureMetadata = Get-Content -LiteralPath $destinationMetadata -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($captureMetadata.capture_output_mode -ne 'direct_agent_run_folder' -or
+        [IO.Path]::GetFullPath([string]$captureMetadata.capture_output_dir) -ine [IO.Path]::GetFullPath($captureRoot)) {
+        throw "Godot capture output escaped the agent-owned run folder for $group."
+    }
 
     Add-Type -AssemblyName System.Drawing
     $image = [System.Drawing.Image]::FromFile($destinationPng)
@@ -266,8 +265,8 @@ foreach ($group in @('A', 'B')) {
 }
 
 & (Join-Path $PSScriptRoot 'New-LucidVisualPixelAudit.ps1') -RunDirectory $RunPath
-if ($LASTEXITCODE -ne 0) { throw 'Pixel audit did not complete successfully.' }
+if (-not $?) { throw 'Pixel audit did not complete successfully.' }
 & (Join-Path $PSScriptRoot 'New-LucidVisualReport.ps1') -RunDirectory $RunPath
-if ($LASTEXITCODE -ne 0) { throw 'Evidence report did not complete successfully.' }
+if (-not $?) { throw 'Evidence report did not complete successfully.' }
 Write-Output 'LUCID_VISUAL_AB_RUN_COMPLETE'
 Write-Output ("REPORT=" + (Join-Path $RunPath 'report\REPORT.md'))
