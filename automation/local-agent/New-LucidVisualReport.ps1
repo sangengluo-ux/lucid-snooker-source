@@ -471,7 +471,7 @@ try {
     Write-Host ('Report: {0}' -f $reportMarkdownPath)
     Write-Host ('JSON: {0}' -f $reportJsonPath)
     Write-Host 'Safety: no game launch, source modification, network access, credential access, upload, or deletion.'
-    if ($status -ne 'READY_FOR_VISUAL_REVIEW') { exit 2 }
+    if ($status -ne 'READY_FOR_VISUAL_REVIEW') { throw 'Evidence inventory is incomplete; inspect report.json and REPORT.md.' }
 } catch {
     $failure = $_
     $message = "Evidence inventory stopped safely: " + $failure.Exception.Message
@@ -482,5 +482,5 @@ try {
         $message += [Environment]::NewLine + $failure.ScriptStackTrace
     }
     Write-Error $message
-    exit 1
+    throw $message
 }
