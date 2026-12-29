@@ -131,7 +131,7 @@ jobs:
           if ($controlV03 -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Stop-Process|Remove-Item.*-Recurse|EOS|update_service|practice\.tscn|online\.gd') {
             throw 'V0.3 control panel contains a network, dynamic-code, process-termination, or protected-game primitive.'
           }
-          foreach ($marker in @('启动自动测试', '安全关闭代理', 'Lucid-TestAgentV03.ps1', 'stop.request', 'Add_FormClosing', 'Request-AgentStop', 'agent.pid')) {
+          foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'agent.pid')) {
             if ($controlV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 control panel is missing required start/stop marker: $marker" }
           }
           Write-Host 'V03_START_STOP_CONTROL_STATIC_SAFETY_OK'
