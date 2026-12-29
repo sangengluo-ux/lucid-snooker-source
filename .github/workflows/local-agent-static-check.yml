@@ -680,10 +680,18 @@ jobs:
           LOG="$RUNNER_TEMP/godot-harness-runtime.log"
           CONSOLE="$RUNNER_TEMP/godot-harness-console.log"
           export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
-          xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" \
-            --path "$PROJECT" --windowed --resolution 1920x1080 --log-file "$LOG" \
+          set +e
+          timeout --signal=TERM --kill-after=15s 240s xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" \
+            --path "$PROJECT" --windowed --resolution 1920x1080 --log-file "$LOG" -- --ci-smoke \
             2>&1 | tee "$CONSOLE"
-          cat "$LOG"
+          run_status=${PIPESTATUS[0]}
+          set -e
+          cat "$LOG" || true
+          if [[ "$run_status" -ne 0 ]]; then
+            echo "Godot runtime smoke exited with status $run_status."
+            tail -n 160 "$CONSOLE"
+            exit "$run_status"
+          fi
           if grep -Eiq 'SCRIPT ERROR|Parse Error|VISUAL_HARNESS_CAPTURE_FAILED|ERROR:.*(Failed to load|Parse|Shader|Resource)' "$LOG" "$CONSOLE"; then
             echo "Godot runtime harness errors detected."
             exit 1
@@ -707,7 +715,9 @@ jobs:
           assert data.get("schema") == "lucid-visual-capture-v1"
           assert data.get("status") == "CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED"
           assert data.get("width") == 1920 and data.get("height") == 1080
-          assert len(data.get("performance_samples", [])) == 120
+          assert len(data.get("performance_samples", [])) == 8
+          assert data.get("warmup_frames") == 8
+          assert data.get("ci_smoke_mode") is True
           assert len(data.get("ball_regions", [])) == 22
           assert data.get("capture_output_mode") == "user_data"
           print("GODOT_4_7_2_RUNTIME_CAPTURE_SMOKE_OK", width, height)
