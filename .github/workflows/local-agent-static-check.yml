@@ -41,7 +41,8 @@ jobs:
             (Join-Path $root 'Stage-LucidVisualSource.ps1'),
             (Join-Path $root 'Stage-LucidVisualAB.ps1'),
             (Join-Path $root 'Lucid-RunControl.ps1'),
-            (Join-Path $root 'Lucid-TestAgent-Control.ps1')
+            (Join-Path $root 'Lucid-TestAgent-Control.ps1'),
+            (Join-Path $root 'Install-LucidTestAgentV02.ps1')
           )
 
           foreach ($path in $paths) {
@@ -118,6 +119,18 @@ jobs:
             }
           }
           Write-Host 'WINDOWS_CONTROL_PANEL_STATIC_SAFETY_OK'
+
+          $installerPath = Join-Path $root 'Install-LucidTestAgentV02.ps1'
+          $installerText = Get-Content -LiteralPath $installerPath -Raw
+          foreach ($requiredMarker in @('cdc60fa583e27cc2b28b98bf097f171203ac697f', '8eedcfd4940d9a8529d6738a37d02e17633e426a', '7c9f31c332133f5f158a7dfc01b64ac56ac5d594', 'raw.githubusercontent.com', 'Get-GitBlobSha1', 'v02-staging-', 'v0.1 monitor', 'startup_registry_modified = $false', 'test_capture_started = $false')) {
+            if ($installerText -notmatch [regex]::Escape($requiredMarker)) {
+              throw "V0.2 installer is missing a required pinned-package or no-side-effect invariant: $requiredMarker"
+            }
+          }
+          if ($installerText -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|Start-Process|Stop-Process|Invoke-WebRequest') {
+            throw 'V0.2 installer contains a prohibited dynamic-code, registry-startup, process-launch, or unpinned download primitive.'
+          }
+          Write-Host 'V02_INSTALLER_STATIC_SAFETY_OK'
 
           $controlFixtureBase = Join-Path $env:RUNNER_TEMP 'lucid-run-control-fixture'
           $originalLocalAppData = $env:LOCALAPPDATA
