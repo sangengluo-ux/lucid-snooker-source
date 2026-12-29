@@ -31,7 +31,8 @@ jobs:
             (Join-Path $root 'Lucid-TestAgent.ps1'),
             (Join-Path $root 'Uninstall-LucidTestAgent.ps1'),
             (Join-Path $root 'New-LucidVisualReport.ps1'),
-            (Join-Path $root 'Set-LucidHarnessDeterminism.ps1')
+            (Join-Path $root 'Set-LucidHarnessDeterminism.ps1'),
+            (Join-Path $root 'Stage-LucidVisualSource.ps1')
           )
 
           foreach ($path in $paths) {
@@ -114,6 +115,21 @@ func _perimeter(rim: Array) -> void :
               throw 'Determinism patch integration fixture returned an unexpected result.'
             }
             Write-Host 'HARNESS_DETERMINISM_PATCHER_WINDOWS_INTEGRATION_OK'
+
+          $stagerPath = Join-Path $root 'Stage-LucidVisualSource.ps1'
+          $stager = Get-Content -LiteralPath $stagerPath -Raw
+          if ($stager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|project\.godot|practice\.tscn|online\.gd|update_service') {
+            throw 'Visual source stager contains a process, dynamic-code, deletion, or protected-project reference.'
+          }
+          foreach ($requiredMarker in @('sangengluo-ux/lucid-snooker-source', 'visual/broadcast-ultra', 'raw.githubusercontent.com', 'source-stage-manifest.json', 'Get-FileHash', 'Security.Cryptography.SHA1', 'unlisted_files_downloaded')) {
+            if ($stager -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Visual source stager is missing required marker: $requiredMarker"
+            }
+          }
+          if ($stager -notmatch '8b0666291d563073992bad4fa454220266b0c8af') {
+            throw 'Visual source stager is not pinned to the reviewed immutable commit.'
+          }
+          Write-Host 'VISUAL_SOURCE_STAGER_STATIC_SAFETY_OK'
           } finally {
             if (Test-Path -LiteralPath $patchFixtureRoot) {
               Remove-Item -LiteralPath $patchFixtureRoot -Recurse -Force
