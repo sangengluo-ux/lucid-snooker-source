@@ -263,8 +263,8 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $fixtureRoot) {
               Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
+            }
           }
-        }
 
       - name: Exercise immutable A/B source staging
         shell: powershell
