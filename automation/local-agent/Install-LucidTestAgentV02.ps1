@@ -21,6 +21,7 @@ $ManifestPath = 'automation/local-agent/V02_PAYLOAD_MANIFEST.json'
 $InstallRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
 $VersionRoot = Join-Path $InstallRoot 'v0.2'
 $ShortcutName = 'Lucid Snooker 自动测试控制台.lnk'
+$PreviewShortcutName = 'Lucid Snooker 画质预览.lnk'
 $DesktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
 $StagingRoot = $null
 
