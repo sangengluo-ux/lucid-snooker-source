@@ -8,11 +8,30 @@ const CAPTURE_HEIGHT := 1080
 const CAPTURE_NAME := "lucid_visual_capture.png"
 const FIXED_SHADER_TIME := 0.0
 
+func _apply_ci_smoke_limits(root: Node) -> void:
+	# Runtime-only overrides for CI smoke tests. The local A/B runner never passes --ci-smoke.
+	if root is WorldEnvironment:
+		var world := root as WorldEnvironment
+		if world.environment:
+			world.environment.glow_enabled = false
+			world.environment.ssao_enabled = false
+			world.environment.ssr_enabled = false
+			world.environment.volumetric_fog_enabled = false
+	if root is Light3D:
+		(root as Light3D).shadow_enabled = false
+	if root is ReflectionProbe:
+		(root as ReflectionProbe).update_mode = ReflectionProbe.UPDATE_DISABLED
+	for child in root.get_children():
+		_apply_ci_smoke_limits(child)
+
 func _ready() -> void:
+	var ci_smoke_mode := OS.get_cmdline_user_args().has("--ci-smoke")
 	# Fixed window/viewport and camera. This harness does not load the practice scene.
 	var base := BaseView.new()
 	base.name = "VisualBase"
 	add_child(base)
+	if ci_smoke_mode:
+		_apply_ci_smoke_limits(base)
 
 	var camera := Camera3D.new()
 	camera.name = "HarnessCamera"
@@ -42,13 +61,18 @@ func _ready() -> void:
 
 	# The staging step applies the harness-only audience shader time pin.
 	# Waiting allows table, venue, shader pipelines and the reflection probe to settle.
-	for frame in 24:
+	# CI smoke mode keeps the same scene/camera/assets but disables costly post effects and shortens sampling.
+	var warmup_target := 8 if ci_smoke_mode else 24
+	for frame in warmup_target:
 		await get_tree().process_frame
+	if ci_smoke_mode:
+		_apply_ci_smoke_limits(base)
 
-	# Measure 120 rendered-frame intervals after warm-up; preserve raw samples for audit.
+	# Local A/B runs preserve 120 samples; CI smoke only verifies the capture path with 8 samples.
+	var sample_target := 8 if ci_smoke_mode else 120
 	var frame_times_ms: Array[float] = []
 	var previous_usec := Time.get_ticks_usec()
-	for sample in range(120):
+	for sample in sample_target:
 		await get_tree().process_frame
 		var current_usec := Time.get_ticks_usec()
 		frame_times_ms.append(float(current_usec - previous_usec) / 1000.0)
@@ -134,7 +158,8 @@ func _ready() -> void:
 		"camera_position": [camera.position.x, camera.position.y, camera.position.z],
 		"camera_fov": camera.fov,
 		"fixed_shader_time": FIXED_SHADER_TIME,
-		"warmup_frames": 24,
+		"warmup_frames": warmup_target,
+		"ci_smoke_mode": ci_smoke_mode,
 		"performance_samples": frame_times_ms,
 		"performance": {
 			"sample_count": frame_times_ms.size(),
