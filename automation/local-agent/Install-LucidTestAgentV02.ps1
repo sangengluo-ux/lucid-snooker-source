@@ -14,9 +14,9 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable.' }
 
 $Repository = 'sangengluo-ux/lucid-snooker-source'
-$ManifestCommit = 'cdc60fa583e27cc2b28b98bf097f171203ac697f'
-$ManifestBlobSha = '8eedcfd4940d9a8529d6738a37d02e17633e426a'
-$ExpectedPayloadCommit = '7c9f31c332133f5f158a7dfc01b64ac56ac5d594'
+$ManifestCommit = 'a18327d04775dd39a74459426f08b3402e488135'
+$ManifestBlobSha = 'cc7b34944eceab6ff8aefe728eed760cbfc3a952'
+$ExpectedPayloadCommit = '34a67ad7ac8b5a7553d16066d2d0ebb60c08df36'
 $ManifestPath = 'automation/local-agent/V02_PAYLOAD_MANIFEST.json'
 $InstallRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
 $VersionRoot = Join-Path $InstallRoot 'v0.2'
@@ -114,14 +114,15 @@ if ((Get-GitBlobSha1 $manifestBytes) -ne $ManifestBlobSha) {
 }
 $manifest = [Text.Encoding]::UTF8.GetString($manifestBytes) | ConvertFrom-Json
 if ($manifest.schema -ne 'lucid-snooker-v02-payload-v1' -or
-    $manifest.version -ne '0.2.0' -or
+    $manifest.version -ne '0.2.1' -or
     $manifest.repository -ne $Repository -or
     $manifest.payload_source_commit -ne $ExpectedPayloadCommit -or
-    $manifest.files.Count -ne 12 -or
+    $manifest.files.Count -ne 13 -or
     $manifest.install_destination -ne '%LOCALAPPDATA%\LucidSnookerTestAgent\v0.2' -or
     $manifest.modifies_v01_monitor -ne $false -or
     $manifest.starts_capture -ne $false -or
-    $manifest.creates_shortcut -ne 'Lucid Snooker 自动测试控制台.lnk') {
+    $manifest.creates_shortcut -ne 'Lucid Snooker 自动测试控制台.lnk' -or
+    $manifest.creates_preview_shortcut -ne 'Lucid Snooker 画质预览.lnk') {
     throw 'Pinned V0.2 package manifest identity or safety contract is invalid.'
 }
 
@@ -140,7 +141,7 @@ try {
             $receipt.version -ne $manifest.version -or
             $receipt.payload_source_commit -ne $ExpectedPayloadCommit -or
             $receipt.payload_manifest_blob_sha -ne $ManifestBlobSha -or
-            $receipt.verified_file_count -ne 12) {
+            $receipt.verified_file_count -ne 13) {
             throw 'Existing V0.2 install receipt does not match the pinned package. Refusing to overwrite it.'
         }
 
@@ -158,7 +159,7 @@ try {
             }
             $seenInstalled[$relative] = $true
         }
-        if ($seenInstalled.Count -ne 12) { throw 'Existing V0.2 file set is incomplete or duplicated.' }
+        if ($seenInstalled.Count -ne 13) { throw 'Existing V0.2 file set is incomplete or duplicated.' }
         $alreadyInstalled = $true
     } else {
         $StagingRoot = Join-Path $InstallRoot ('v02-staging-' + [Guid]::NewGuid().ToString('N'))
@@ -220,7 +221,7 @@ try {
             })
         }
 
-        if ($verifiedFiles.Count -ne 12) { throw 'V0.2 payload file count did not match the pinned package manifest.' }
+        if ($verifiedFiles.Count -ne 13) { throw 'V0.2 payload file count did not match the pinned package manifest.' }
         $receipt = [ordered]@{
             schema = 'lucid-snooker-v02-install-v1'
             version = '0.2.0'
@@ -240,48 +241,53 @@ try {
         $StagingRoot = $null
     }
 
-    $controlPanel = Join-Path $VersionRoot 'Lucid-TestAgent-Control.ps1'
-    Assert-PathTreeNoReparse -BasePath $VersionRoot -TargetPath $controlPanel
-    if (-not (Test-Path -LiteralPath $controlPanel -PathType Leaf)) {
-        throw 'Verified V0.2 control panel is missing after installation.'
-    }
     $powerShellExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $powerShellExe -PathType Leaf)) {
         throw 'Windows PowerShell 5.1 executable was not found.'
     }
-
-    $shortcutPath = Join-Path $DesktopPath $ShortcutName
-    if (Test-Path -LiteralPath $shortcutPath) {
-        $shortcutItem = Get-Item -LiteralPath $shortcutPath -Force
-        if ($shortcutItem.PSIsContainer -or
-            ($shortcutItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw 'The expected desktop shortcut path is occupied by a directory or reparse point.'
-        }
-    }
     $wsh = New-Object -ComObject WScript.Shell
-    if (Test-Path -LiteralPath $shortcutPath) {
-        $existingShortcut = $wsh.CreateShortcut($shortcutPath)
-        if ([IO.Path]::GetFullPath($existingShortcut.TargetPath) -ine [IO.Path]::GetFullPath($powerShellExe) -or
-            $existingShortcut.Arguments -notlike ('*' + $controlPanel + '*')) {
-            throw "A different desktop shortcut already uses this name: $shortcutPath"
+
+    function Set-LucidDesktopShortcut([string]$Name, [string]$ScriptName, [string]$Description) {
+        $scriptPath = Join-Path $VersionRoot $ScriptName
+        Assert-PathTreeNoReparse -BasePath $VersionRoot -TargetPath $scriptPath
+        if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+            throw "Verified V0.2 script is missing: $ScriptName"
         }
+        $shortcutPath = Join-Path $DesktopPath $Name
+        if (Test-Path -LiteralPath $shortcutPath) {
+            $shortcutItem = Get-Item -LiteralPath $shortcutPath -Force
+            if ($shortcutItem.PSIsContainer -or
+                ($shortcutItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "Desktop shortcut path is occupied by a directory or reparse point: $shortcutPath"
+            }
+            $existing = $wsh.CreateShortcut($shortcutPath)
+            if ([IO.Path]::GetFullPath($existing.TargetPath) -ine [IO.Path]::GetFullPath($powerShellExe) -or
+                $existing.Arguments -notlike ('*' + $scriptPath + '*')) {
+                throw "A different shortcut already uses this name: $shortcutPath"
+            }
+        }
+        $shortcut = $wsh.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = $powerShellExe
+        $shortcut.Arguments = '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "' + $scriptPath + '"'
+        $shortcut.WorkingDirectory = $VersionRoot
+        $shortcut.IconLocation = (Join-Path $env:WINDIR 'System32\shell32.dll') + ',167'
+        $shortcut.Description = $Description
+        $shortcut.Save()
+        return $shortcutPath
     }
-    $shortcut = $wsh.CreateShortcut($shortcutPath)
-    $shortcut.TargetPath = $powerShellExe
-    $shortcut.Arguments = '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "' + $controlPanel + '"'
-    $shortcut.WorkingDirectory = $VersionRoot
-    $shortcut.IconLocation = (Join-Path $env:WINDIR 'System32\shell32.dll') + ',167'
-    $shortcut.Description = 'Lucid Snooker V0.2 local test control panel'
-    $shortcut.Save()
+
+    $controlShortcutPath = Set-LucidDesktopShortcut $ShortcutName 'Lucid-TestAgent-Control.ps1' 'Lucid Snooker V0.2 local test control panel'
+    $previewShortcutPath = Set-LucidDesktopShortcut $PreviewShortcutName 'Start-LucidVisualPreview.ps1' 'Lucid Snooker approved visual baseline preview'
 
     $logPath = Join-Path $InstallRoot 'install.log'
     Assert-PathTreeNoReparse -BasePath $InstallRoot -TargetPath $logPath
-    Add-Content -LiteralPath $logPath -Value ('{0} V02_TOOLBOX_INSTALLED payload={1} files=12 v01_unchanged=true capture_started=false' -f [DateTime]::UtcNow.ToString('o'), $ExpectedPayloadCommit) -Encoding UTF8
+    Add-Content -LiteralPath $logPath -Value ('{0} V02_TOOLBOX_INSTALLED payload={1} files=13 shortcuts=2 v01_unchanged=true capture_started=false' -f [DateTime]::UtcNow.ToString('o'), $ExpectedPayloadCommit) -Encoding UTF8
 
     Write-Host ''
     Write-Host 'Lucid Snooker V0.2 toolbox installed successfully.'
     Write-Host ('Installed files: ' + $VersionRoot)
-    Write-Host ('Desktop shortcut: ' + $shortcutPath)
+    Write-Host ('Control panel shortcut: ' + $controlShortcutPath)
+    Write-Host ('Visual preview shortcut: ' + $previewShortcutPath)
     Write-Host 'The v0.1 monitor and its startup registry entry were not changed.'
     Write-Host 'No Godot process was started and no capture was run.'
     if ($alreadyInstalled) { Write-Host 'The existing V0.2 payload was re-verified; no payload files were overwritten.' }
