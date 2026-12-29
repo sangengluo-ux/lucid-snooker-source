@@ -46,7 +46,7 @@ function Get-FriendlyTaskStatus([string]$RawStatus, [bool]$AgentRunning, [bool]$
     switch ($RawStatus) {
         'STAGING' { return '正在准备 A/B 测试副本并校验源码。' }
         'CAPTURING' { return '正在运行 A/B 测试，采集截图、性能数据和日志。' }
-        'CAPTURED_UPLOAD_PENDING' { return '采集已完成，正在打包并上传 GitHub 报告。' }
+        'CAPTURED_UPLOAD_PENDING' { if (-not $AgentRunning) { return '采集已完成，但代理已停止；GitHub 上传尚未确认，材料已保留。' }; return '采集已完成，正在打包并上传 GitHub 报告。' }
         'COMPLETED' { return '全部完成：测试报告和证据已成功上传 GitHub。' }
         'DEFERRED_GAME_RUNNING' { return '检测到游戏或其他 Godot 正在运行，任务已安全延后。' }
         'PAUSED_BY_USER' { return '任务已暂停，已有材料已保留；可以恢复任务。' }
