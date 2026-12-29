@@ -51,6 +51,7 @@ jobs:
             (Join-Path $root 'Start-LucidVisualPreview.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
+            (Join-Path $root 'Apply-LucidTestAgentV03MaintenanceFix.ps1'),
             (Join-Path $root 'New-LucidEvidenceBundle.ps1'),
             (Join-Path $root 'Upload-LucidVisualEvidence.ps1'),
             (Join-Path $root 'Install-LucidTestAgentV03.ps1')
@@ -165,6 +166,13 @@ jobs:
             @{ schema='lucid-pixel-audit-v1'; width=1920; height=1080 } |
               ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'report\pixel-audit.json') -Encoding UTF8
             Set-Content -LiteralPath (Join-Path $fixtureRoot 'agent-capture.log') -Value 'CI fixture orchestrator log.' -Encoding UTF8
+            $oversizedLogPath = Join-Path $fixtureRoot 'agent-capture.stderr.log'
+            $largeLogContent = (('CI-OVERSIZED-LOG-' + ('x' * 1024)) + [Environment]::NewLine) * 9000
+            $largeLogContent += 'LUCID_CI_TAIL_SENTINEL'
+            [IO.File]::WriteAllText($oversizedLogPath, $largeLogContent, (New-Object Text.UTF8Encoding($false)))
+            $oversizedOriginalBytes = [int64](Get-Item -LiteralPath $oversizedLogPath).Length
+            $oversizedOriginalHash = (Get-FileHash -LiteralPath $oversizedLogPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($oversizedOriginalBytes -le 8388608) { throw 'Oversized-log CI fixture did not exceed the truncation threshold.' }
 
             & $bundlePath -RunDirectory $fixtureRoot
             $zipPath = Join-Path $fixtureRoot 'report\evidence-bundle.zip'
@@ -183,9 +191,38 @@ jobs:
                 'report/REPORT.md',
                 'report/report.json',
                 'report/pixel-audit.json',
-                'evidence-manifest.json'
+                'evidence-manifest.json',
+                'logs/agent-capture.stderr.log'
               )) {
                 if ($entries -notcontains $requiredEntry) { throw "Evidence ZIP is missing required entry: $requiredEntry" }
+              }
+
+              $oversizedEntry = $zip.GetEntry('logs/agent-capture.stderr.log')
+              $oversizedStream = $oversizedEntry.Open()
+              $oversizedReader = New-Object System.IO.StreamReader($oversizedStream)
+              try { $oversizedBundledText = $oversizedReader.ReadToEnd() }
+              finally { $oversizedReader.Dispose(); $oversizedStream.Dispose() }
+              if ($oversizedBundledText -notmatch 'LUCID_CI_TAIL_SENTINEL' -or
+                  $oversizedBundledText -notmatch 'Original SHA-256:' -or
+                  $oversizedBundledText -notmatch 'Only this bounded tail is included') {
+                throw 'Oversized log tail was not safely represented in the evidence ZIP.'
+              }
+
+              $manifestEntry = $zip.GetEntry('evidence-manifest.json')
+              $manifestStream = $manifestEntry.Open()
+              $manifestReader = New-Object System.IO.StreamReader($manifestStream)
+              try { $bundledManifest = $manifestReader.ReadToEnd() | ConvertFrom-Json }
+              finally { $manifestReader.Dispose(); $manifestStream.Dispose() }
+              $logRecord = @($bundledManifest.contents | Where-Object { $_.path -eq 'logs/agent-capture.stderr.log' })
+              if ($logRecord.Count -ne 1 -or
+                  -not [bool]$logRecord[0].truncated_to_tail -or
+                  [int64]$logRecord[0].original_bytes -ne $oversizedOriginalBytes -or
+                  [string]$logRecord[0].original_sha256 -cne $oversizedOriginalHash) {
+                throw 'Evidence manifest did not record the oversized original log size/hash and bounded-tail status.'
+              }
+              if ([int64](Get-Item -LiteralPath $oversizedLogPath).Length -ne $oversizedOriginalBytes -or
+                  (Get-FileHash -LiteralPath $oversizedLogPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $oversizedOriginalHash) {
+                throw 'Evidence bundler modified the original oversized local log.'
               }
             } finally { $zip.Dispose() }
             foreach ($sheet in @('A-ball-contact-sheet.png','B-ball-contact-sheet.png')) {
