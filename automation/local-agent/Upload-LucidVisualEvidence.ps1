@@ -33,6 +33,16 @@ function Assert-RunPath([string]$Path) {
     }
 }
 
+function Get-GitBlobSha1([byte[]]$Bytes) {
+    $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $Bytes.Length + [char]0))
+    $object = New-Object byte[] ($header.Length + $Bytes.Length)
+    [Buffer]::BlockCopy($header, 0, $object, 0, $header.Length)
+    [Buffer]::BlockCopy($Bytes, 0, $object, $header.Length, $Bytes.Length)
+    $sha = [Security.Cryptography.SHA1]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($object))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
 function Get-GitHubTokenFromCredentialManager {
     $git = Get-Command git.exe -ErrorAction SilentlyContinue
     if ($null -eq $git) { $git = Get-Command git -ErrorAction SilentlyContinue }
@@ -131,6 +141,31 @@ $filesToUpload = @(
     [pscustomobject]@{ local = 'report/evidence-bundle/A-ball-contact-sheet.png'; remote = "automation/local-agent/reports/$taskId/A-ball-contact-sheet.png" },
     [pscustomobject]@{ local = 'report/evidence-bundle/B-ball-contact-sheet.png'; remote = "automation/local-agent/reports/$taskId/B-ball-contact-sheet.png" }
 )
+$preManifest = New-Object System.Collections.Generic.List[object]
+foreach ($entry in $filesToUpload) {
+    $path = Join-Path $RunPath ($entry.local.Replace('/', [IO.Path]::DirectorySeparatorChar))
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required upload artifact is missing: $($entry.local)" }
+    $item = Get-Item -LiteralPath $path -Force
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Upload file reparse point rejected: $($entry.local)" }
+    if ($item.Length -le 0 -or $item.Length -gt 45000000) { throw "Upload file exceeds the 45 MB per-file limit: $($entry.local)" }
+    $preManifest.Add([pscustomobject]@{
+        path = $entry.remote
+        bytes = [int64]$item.Length
+        sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    })
+}
+$uploadManifestPath = Join-Path $RunPath 'report\upload-manifest.json'
+$uploadManifest = [ordered]@{
+    schema = 'lucid-snooker-upload-manifest-v1'
+    task_id = $taskId
+    repository = $Repository
+    branch = $Branch
+    created_utc = [DateTime]::UtcNow.ToString('o')
+    files = $preManifest.ToArray()
+}
+$uploadManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $uploadManifestPath -Encoding UTF8
+$filesToUpload += [pscustomobject]@{ local = 'report/upload-manifest.json'; remote = "automation/local-agent/reports/$taskId/upload-manifest.json" }
+
 $uploadList = New-Object System.Collections.Generic.List[object]
 $totalBytes = [int64]0
 foreach ($entry in $filesToUpload) {
@@ -166,8 +201,70 @@ foreach ($entry in $uploadList) {
         content = [Convert]::ToBase64String($bytes)
         encoding = 'base64'
     }
+    $expectedGitBlob = Get-GitBlobSha1 $bytes
     $blob = Invoke-GitHubApi -Method Post -Uri ($ApiRoot + '/git/blobs') -Token $token -Body $body
-    if ([string]$blob.sha -notmatch '^[0-9a-f]{40}$') { throw "GitHub did not return a valid blob SHA for $($entry.local_relative)." }
+    if ([string]$blob.sha -notmatch '^[0-9a-f]{40}    $blobEntries.Add([pscustomobject]@{
+        path = $entry.remote_path
+        mode = '100644'
+        type = 'blob'
+        sha = [string]$blob.sha
+    })
+    Write-Output ("GITHUB_BLOB_UPLOADED path={0} bytes={1} sha256={2}" -f $entry.remote_path, $entry.bytes, $entry.sha256)
+}
+
+$committed = $false
+$commitSha = $null
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    $branchInfo = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/branches/' + [Uri]::EscapeDataString($Branch)) -Token $token
+    $parentSha = [string]$branchInfo.commit.sha
+    $baseTreeSha = [string]$branchInfo.commit.commit.tree.sha
+    if ($parentSha -notmatch '^[0-9a-f]{40}$' -or $baseTreeSha -notmatch '^[0-9a-f]{40}$') {
+        throw 'GitHub returned invalid branch commit/tree metadata.'
+    }
+
+    $treeBody = @{
+        base_tree = $baseTreeSha
+        tree = @($blobEntries.ToArray())
+    }
+    $tree = Invoke-GitHubApi -Method Post -Uri ($ApiRoot + '/git/trees') -Token $token -Body $treeBody
+    if ([string]$tree.sha -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid evidence tree SHA.' }
+
+    $commitBody = @{
+        message = "Upload automated visual test evidence: $taskId"
+        tree = [string]$tree.sha
+        parents = @($parentSha)
+    }
+    $commit = Invoke-GitHubApi -Method Post -Uri ($ApiRoot + '/git/commits') -Token $token -Body $commitBody
+    if ([string]$commit.sha -notmatch '^[0-9a-f]{40}$') { throw 'GitHub did not return a valid evidence commit SHA.' }
+
+    try {
+        $refBody = @{ sha = [string]$commit.sha; force = $false }
+        $null = Invoke-GitHubApi -Method Patch -Uri ($ApiRoot + '/git/refs/heads/' + $Branch) -Token $token -Body $refBody
+        $committed = $true
+        $commitSha = [string]$commit.sha
+        break
+    } catch {
+        if ($attempt -eq 3) { throw 'GitHub evidence commit was created but branch update failed after three non-destructive retries.' }
+        Start-Sleep -Seconds (2 * $attempt)
+    }
+}
+if (-not $committed) { throw 'GitHub evidence branch update did not complete.' }
+
+$verify = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/contents/automation/local-agent/reports/' + $taskId + '/report.json?ref=' + [Uri]::EscapeDataString($Branch)) -Token $token
+$expectedReportBlob = [string](($blobEntries | Where-Object { $_.path -eq "automation/local-agent/reports/$taskId/report.json" } | Select-Object -First 1).sha)
+if ([string]$verify.sha -cne $expectedReportBlob) { throw 'GitHub read-back verification of report.json did not match the uploaded Git blob.' }
+$zipBlob = [string](($blobEntries | Where-Object { $_.path -eq "automation/local-agent/reports/$taskId/evidence-bundle.zip" } | Select-Object -First 1).sha)
+$zipReadBack = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/git/blobs/' + $zipBlob) -Token $token
+if ([string]$zipReadBack.sha -cne $zipBlob) { throw 'GitHub read-back verification of evidence-bundle.zip failed.' }
+
+Write-Output 'GITHUB_EVIDENCE_UPLOAD_OK'
+Write-Output "GITHUB_EVIDENCE_COMMIT=$commitSha"
+Write-Output "GITHUB_EVIDENCE_PATH=automation/local-agent/reports/$taskId"
+Write-Output "GITHUB_EVIDENCE_FILES=$($uploadList.Count)"
+Write-Output "GITHUB_EVIDENCE_TOTAL_BYTES=$totalBytes"
+ -or [string]$blob.sha -cne $expectedGitBlob) {
+        throw "GitHub Git-blob read-after-write verification failed for $($entry.local_relative)."
+    }
     $blobEntries.Add([pscustomobject]@{
         path = $entry.remote_path
         mode = '100644'
