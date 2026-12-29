@@ -14,7 +14,7 @@
     },
     {
       "path": "automation/local-agent/Stage-LucidVisualAB.ps1",
-      "git_blob_sha": "4d1947d3800946e73908781c6fe0790beb3d01c9"
+      "git_blob_sha": "b72e330ddb90dbea0e7262f6170db35aeb8aa73b"
     },
     {
       "path": "automation/local-agent/Invoke-LucidVisualAB.ps1",
