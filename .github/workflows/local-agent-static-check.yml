@@ -100,6 +100,8 @@ jobs:
           }
           Write-Host 'EVIDENCE_BUNDLE_STATIC_SAFETY_OK'
 
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
           $fixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-evidence-bundle-fixture-01'
           if (Test-Path -LiteralPath $fixtureRoot) { throw 'Evidence bundle CI fixture path already exists; refusing overwrite.' }
           $fixtureParent = Split-Path -Parent $fixtureRoot
