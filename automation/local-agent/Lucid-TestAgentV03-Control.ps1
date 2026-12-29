@@ -180,7 +180,7 @@ $logBox.Font = New-Object System.Drawing.Font('Consolas', 8.5)
 $form.Controls.Add($logBox)
 
 $hint = New-Object System.Windows.Forms.Label
-$hint.Text = '暂停会停止代理启动的 Godot 进程并保留旧材料；恢复会在新尝试目录重新执行。游戏检测覆盖默认关闭，开启后会忽略游戏进程，请谨慎使用。'
+$hint.Text = '暂停会停止代理启动的 Godot 进程并保留材料；恢复会重新执行未完成的采集，或继续待上传报告。游戏检测覆盖默认关闭，开启后会忽略游戏进程，请谨慎使用。'
 $hint.Location = New-Object System.Drawing.Point(24, 478)
 $hint.Size = New-Object System.Drawing.Size(678, 42)
 $hint.ForeColor = [System.Drawing.Color]::DimGray
