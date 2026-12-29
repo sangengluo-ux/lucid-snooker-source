@@ -32,6 +32,7 @@ jobs:
             (Join-Path $root 'Uninstall-LucidTestAgent.ps1'),
             (Join-Path $root 'New-LucidVisualReport.ps1'),
             (Join-Path $root 'Set-LucidHarnessDeterminism.ps1'),
+            (Join-Path $root 'New-LucidVisualPixelAudit.ps1'),
             (Join-Path $root 'Stage-LucidVisualSource.ps1'),
             (Join-Path $root 'Stage-LucidVisualAB.ps1')
           )
@@ -381,3 +382,31 @@ jobs:
           }
 
           Write-Host 'VISUAL_HARNESS_ALLOWLIST_AND_ISOLATION_CHECK_OK'
+
+
+      - name: Validate pixel audit helper
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
+          $scriptPath = Join-Path $root 'New-LucidVisualPixelAudit.ps1'
+          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+          if ($scriptText -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service') {
+            throw 'Pixel audit script contains a network, process, dynamic-code, deletion, or protected-game reference.'
+          }
+          foreach ($requiredMarker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'LucidPixelAudit.cs', 'lucid_visual_capture.png', 'capture-metadata.json', 'ball_regions', 'pixel-audit.json', '30 GB')) {
+            if ($scriptText -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Pixel audit script is missing required marker: $requiredMarker"
+            }
+          }
+          $csPath = Join-Path $root 'LucidPixelAudit.cs'
+          $csText = Get-Content -LiteralPath $csPath -Raw
+          if ($csText -match '(?i)System\.Net|HttpClient|WebRequest|Process\.Start|Diagnostics\.Process|File\.Delete|Directory\.Delete') {
+            throw 'Pixel audit C# helper contains a network, process, or deletion primitive.'
+          }
+          foreach ($requiredMarker in @('LockBits', 'Marshal.Copy', 'mean_absolute_channel_difference', 'white_ball_clipped_fraction_a', 'red_balls_mean_clipped_fraction_a')) {
+            if ($csText -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Pixel audit C# helper is missing required metric: $requiredMarker"
+            }
+          }
+          Write-Host 'PIXEL_AUDIT_STATIC_SAFETY_OK'
