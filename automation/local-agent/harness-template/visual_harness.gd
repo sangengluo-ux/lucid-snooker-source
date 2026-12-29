@@ -16,25 +16,28 @@ func _ready() -> void:
 
 	var camera := Camera3D.new()
 	camera.name = "HarnessCamera"
-	camera.position = Vector3(0.0, 3.35, 4.85)
-	camera.fov = 39.0
+	camera.position = Vector3(0.0, 2.60, -4.60)
+	camera.fov = 45.0
 	camera.near = 0.05
 	camera.far = 100.0
 	add_child(camera)
-	camera.look_at(Vector3(0.0, 0.02, 0.0), Vector3.UP)
+	camera.look_at(Vector3(0.0, 0.02, 0.30), Vector3.UP)
 	camera.current = true
 
 	var balls: Array[Table.Ball] = []
-	# Fixed opening layout: cue ball, then a compact red cluster and representative colours.
+	# Fixed snooker opening layout: white, full 15-red triangle, and six colours.
 	balls.append(Table.Ball.new(Vector2(-0.82, 0.0), 0))
-	balls.append(Table.Ball.new(Vector2(0.78, 0.0), 1))
-	balls.append(Table.Ball.new(Vector2(0.835, 0.045), 1))
-	balls.append(Table.Ball.new(Vector2(0.835, -0.045), 1))
-	balls.append(Table.Ball.new(Vector2(0.89, 0.0), 1))
+	for row in range(5):
+		for column in range(row + 1):
+			var red_x := 0.90 + float(row) * Table.BALL_RADIUS * sqrt(3.0)
+			var red_z := (float(column) - float(row) * 0.5) * Table.BALL_RADIUS * 2.0
+			balls.append(Table.Ball.new(Vector2(red_x, red_z), 1))
 	balls.append(Table.Ball.new(Vector2(-1.18, 0.0), 2))
 	balls.append(Table.Ball.new(Vector2(-1.18, 0.292), 3))
 	balls.append(Table.Ball.new(Vector2(-1.18, -0.292), 4))
 	balls.append(Table.Ball.new(Vector2(0.0, 0.0), 5))
+	balls.append(Table.Ball.new(Vector2(0.62, 0.0), 6))
+	balls.append(Table.Ball.new(Vector2(1.45, 0.0), 7)
 	base.show_balls(balls)
 
 	# The staging step applies the harness-only audience shader time pin.
@@ -44,6 +47,10 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 
+	if get_viewport().size != Vector2i(CAPTURE_WIDTH, CAPTURE_HEIGHT):
+		push_error("VISUAL_HARNESS_CAPTURE_FAILED: viewport size differs from the fixed target")
+		get_tree().quit(4)
+		return
 	var image := get_viewport().get_texture().get_image()
 	if image == null or image.is_empty():
 		push_error("VISUAL_HARNESS_CAPTURE_FAILED: viewport image is empty")
