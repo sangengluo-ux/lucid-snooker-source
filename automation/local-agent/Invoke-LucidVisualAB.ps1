@@ -284,6 +284,11 @@ foreach ($group in @('A', 'B')) {
         $patchRecord.patches.Count -ne 2) {
         throw "Stage validation failed for $group."
     }
+    $patchByPath = @{}
+    foreach ($patch in $patchRecord.patches) { $patchByPath[[string]$patch.file] = $patch }
+    if (-not $patchByPath.ContainsKey('audience_live.gdshader') -or -not $patchByPath.ContainsKey('arena.gd')) {
+        throw "Deterministic patch record does not contain the exact two reviewed patches for $group."
+    }
     $stagePrefix = [IO.Path]::GetFullPath($stageRoot).TrimEnd('\') + '\'
     $seenPaths = @{}
     foreach ($entry in $stageManifest.files) {
@@ -300,7 +305,16 @@ foreach ($group in @('A', 'B')) {
         }
         $fileItem = Get-Item -LiteralPath $fileFullPath -Force
         if (($fileItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Staged source reparse point rejected: $relative" }
-        if ((Get-GitBlobSha1 -Path $fileFullPath) -ne [string]$entry.git_blob_sha) {
+        if ($patchByPath.ContainsKey($relative)) {
+            $patch = $patchByPath[$relative]
+            if ([string]$entry.git_blob_sha -ne [string]$patch.original_git_blob_sha) {
+                throw "Deterministic patch does not match the original Git blob for $relative"
+            }
+            $actualPatchedSha = (Get-FileHash -LiteralPath $fileFullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualPatchedSha -ne [string]$patch.patched_sha256) {
+                throw "Deterministic patched file SHA256 mismatch: $relative"
+            }
+        } elseif ((Get-GitBlobSha1 -Path $fileFullPath) -ne [string]$entry.git_blob_sha) {
             throw "Staged source Git blob SHA mismatch: $relative"
         }
     }
