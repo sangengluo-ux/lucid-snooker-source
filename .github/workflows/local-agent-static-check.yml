@@ -32,7 +32,8 @@ jobs:
             (Join-Path $root 'Uninstall-LucidTestAgent.ps1'),
             (Join-Path $root 'New-LucidVisualReport.ps1'),
             (Join-Path $root 'Set-LucidHarnessDeterminism.ps1'),
-            (Join-Path $root 'Stage-LucidVisualSource.ps1')
+            (Join-Path $root 'Stage-LucidVisualSource.ps1'),
+            (Join-Path $root 'Stage-LucidVisualAB.ps1')
           )
 
           foreach ($path in $paths) {
@@ -130,6 +131,18 @@ func _perimeter(rim: Array) -> void :
             throw 'Visual source stager is not pinned to the reviewed immutable commit.'
           }
           Write-Host 'VISUAL_SOURCE_STAGER_STATIC_SAFETY_OK'
+
+          $abStagerPath = Join-Path $root 'Stage-LucidVisualAB.ps1'
+          $abStager = Get-Content -LiteralPath $abStagerPath -Raw
+          if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service|practice\.tscn') {
+            throw 'A/B source stager contains a process, dynamic-code, deletion, or protected-game reference.'
+          }
+          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json')) {
+            if ($abStager -notmatch [regex]::Escape($requiredMarker)) {
+              throw "A/B source stager is missing required marker: $requiredMarker"
+            }
+          }
+          Write-Host 'VISUAL_AB_STAGER_STATIC_SAFETY_OK'
           } finally {
             if (Test-Path -LiteralPath $patchFixtureRoot) {
               Remove-Item -LiteralPath $patchFixtureRoot -Recurse -Force
