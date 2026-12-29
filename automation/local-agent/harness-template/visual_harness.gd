@@ -30,6 +30,15 @@ func _ready() -> void:
 	var base := BaseView.new()
 	base.name = "VisualBase"
 	add_child(base)
+	# Fail closed if a dependent visual script (such as the imported broadcast camera)
+	# failed to compile or the calibrated table did not load. Never save a black frame
+	# and report PREVIEW_READY after the scene setup has failed.
+	var base_materials: Variant = base.get("ball_materials")
+	var loaded_table: Node = base.get_node_or_null("TableUltra")
+	if not (base_materials is Array) or base_materials.size() != 8 or loaded_table == null:
+		push_error("VISUAL_HARNESS_INITIALIZATION_FAILED: BaseView materials or TableUltra were not initialized")
+		get_tree().quit(11)
+		return
 	if ci_smoke_mode:
 		_apply_ci_smoke_limits(base)
 
