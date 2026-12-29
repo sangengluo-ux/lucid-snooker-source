@@ -180,6 +180,8 @@ function Stop-OwnedGodotProcess([int]$ProcessId, [long]$StartTicks) {
     try {
         $current = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
         if ($null -eq $current) { return $true }
+        $current.Refresh()
+        if ($current.HasExited) { return $true }
         if ($current.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { return $false }
         $currentPath = $current.MainModule.FileName
         if ([IO.Path]::GetFullPath($currentPath) -ine $GodotPath) { return $false }
