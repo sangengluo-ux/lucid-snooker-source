@@ -396,14 +396,64 @@ function Invoke-Task($Task, [int]$Attempt = 1) {
         }
         Start-Sleep -Seconds 2
     }
+    # WaitForExit synchronizes the Process object's final exit-code state.
+    $child.WaitForExit()
     $child.Refresh()
-    $exitCode = $child.ExitCode
+    $exitCode = $null
+    try {
+        $exitCode = [int]$child.ExitCode
+    } catch {
+        Write-AgentLog ("CAPTURE_EXIT_CODE_READ_FAILED type={0} message={1}" -f $_.Exception.GetType().Name, ($_.Exception.Message -replace '[\r\n]+',' '))
+    }
     if (Test-Path -LiteralPath $stdout) {
-        Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
+        Get-Content -LiteralPath $stdout -Tail 3000 -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
     }
     if (Test-Path -LiteralPath $stderr) {
-        Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
+        Get-Content -LiteralPath $stderr -Tail 3000 -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
     }
+
+    $reportPath = Join-Path $runDirectory 'report\REPORT.md'
+    $reportJsonPath = Join-Path $runDirectory 'report\report.json'
+    $pixelAuditPath = Join-Path $runDirectory 'report\pixel-audit.json'
+    if ($null -eq $exitCode) {
+        # A missing process exit code may be recovered only from the full set of
+        # independently generated capture, metadata, pixel-audit and report artifacts.
+        $verifiedPostconditions = (Test-Path -LiteralPath $reportPath -PathType Leaf) -and
+            (Test-Path -LiteralPath $reportJsonPath -PathType Leaf) -and
+            (Test-Path -LiteralPath $pixelAuditPath -PathType Leaf)
+        if ($verifiedPostconditions) {
+            try {
+                $reportData = Get-Content -LiteralPath $reportJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $verifiedPostconditions = ([string]$reportData.status -eq 'READY_FOR_VISUAL_REVIEW' -and
+                    [int]$reportData.capture_summary.paired_count -ge 1)
+                foreach ($side in @('A','B')) {
+                    $captureImage = Join-Path $runDirectory ($side + '\captures\lucid_visual_capture.png')
+                    $captureMetaPath = Join-Path $runDirectory ($side + '\captures\capture-metadata.json')
+                    if (-not (Test-Path -LiteralPath $captureImage -PathType Leaf) -or
+                        -not (Test-Path -LiteralPath $captureMetaPath -PathType Leaf)) {
+                        $verifiedPostconditions = $false
+                        break
+                    }
+                    $captureMeta = Get-Content -LiteralPath $captureMetaPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ([int]$captureMeta.width -ne 1920 -or [int]$captureMeta.height -ne 1080 -or
+                        @($captureMeta.performance_samples).Count -ne 120 -or
+                        @($captureMeta.ball_regions).Count -ne 22) {
+                        $verifiedPostconditions = $false
+                        break
+                    }
+                }
+            } catch {
+                $verifiedPostconditions = $false
+            }
+        }
+        if ($verifiedPostconditions) {
+            $exitCode = 0
+            Write-AgentLog 'CAPTURE_EXIT_CODE_RECOVERED_FROM_VERIFIED_ARTIFACTS'
+        } else {
+            throw 'Capture child exit code was unavailable and the required A/B evidence postconditions did not pass.'
+        }
+    }
+
     if ($exitCode -ne 0) {
         $state.status = if ($exitCode -eq 10) { 'DEFERRED_GAME_RUNNING' } elseif ($exitCode -eq 11) { 'PAUSED_BY_USER' } elseif ($exitCode -eq 12) { 'STOPPED_BY_USER' } else { 'CAPTURE_FAILED_PRESERVED' }
         Save-AgentState $state
@@ -411,7 +461,6 @@ function Invoke-Task($Task, [int]$Attempt = 1) {
         return
     }
 
-    $reportPath = Join-Path $runDirectory 'report\REPORT.md'
     if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
         throw 'Capture runner returned success without a completed report.'
     }
