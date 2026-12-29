@@ -225,7 +225,7 @@ try {
         if ($verifiedFiles.Count -ne 13) { throw 'V0.2 payload file count did not match the pinned package manifest.' }
         $receipt = [ordered]@{
             schema = 'lucid-snooker-v02-install-v1'
-            version = '0.2.0'
+            version = '0.2.1'
             repository = $Repository
             payload_source_commit = $ExpectedPayloadCommit
             payload_manifest_blob_sha = $ManifestBlobSha
