@@ -238,24 +238,96 @@ function Complete-PendingUpload($State) {
     Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} commit={1}" -f $State.current_task_id, $State.last_uploaded_commit)
 }
 
-function Invoke-Task($Task) {
+function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
+    $completed = 0
+    if (-not (Test-Path -LiteralPath $RunsRoot -PathType Container)) { return }
+    $rootItem = Get-Item -LiteralPath $RunsRoot -Force
+    if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Agent-owned runs root reparse point rejected during evidence backfill.'
+    }
+
+    foreach ($candidate in @(Get-ChildItem -LiteralPath $RunsRoot -Directory -Force | Sort-Object LastWriteTime)) {
+        if ($completed -ge $MaximumCandidates) { break }
+        try {
+            if (($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $runDirectory = [IO.Path]::GetFullPath($candidate.FullName)
+            if ((Split-Path -Parent $runDirectory).TrimEnd('\') -ine $RunsRoot.TrimEnd('\')) { continue }
+
+            $receiptPath = Join-Path $runDirectory 'report\upload-receipt.json'
+            if (Test-Path -LiteralPath $receiptPath -PathType Leaf) { continue }
+
+            $required = @(
+                'manifest.json',
+                'ab-stage-manifest.json',
+                'A\captures\lucid_visual_capture.png',
+                'A\captures\capture-metadata.json',
+                'B\captures\lucid_visual_capture.png',
+                'B\captures\capture-metadata.json',
+                'report\REPORT.md',
+                'report\report.json',
+                'report\pixel-audit.json'
+            )
+            $complete = $true
+            foreach ($relative in $required) {
+                if (-not (Test-Path -LiteralPath (Join-Path $runDirectory $relative) -PathType Leaf)) {
+                    $complete = $false
+                    break
+                }
+            }
+            if (-not $complete) { continue }
+
+            $reportData = Get-Content -LiteralPath (Join-Path $runDirectory 'report\report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ([string]$reportData.status -ne 'READY_FOR_VISUAL_REVIEW') { continue }
+
+            $completed++
+            Write-AgentLog ("BACKFILL_EVIDENCE_FOUND run={0}" -f $candidate.Name)
+            if (-not (Test-Path -LiteralPath (Join-Path $runDirectory 'report\evidence-bundle.zip') -PathType Leaf)) {
+                & $BundleScript -RunDirectory $runDirectory 2>&1 |
+                    Tee-Object -FilePath (Join-Path $runDirectory 'agent-bundle.log') -Append
+                if (-not $?) { throw "Backfill evidence bundling failed for $($candidate.Name)." }
+            }
+
+            & $UploadScript -RunDirectory $runDirectory 2>&1 |
+                Tee-Object -FilePath (Join-Path $runDirectory 'agent-upload.log') -Append
+            if (-not $?) { throw "Backfill evidence upload failed for $($candidate.Name)." }
+
+            $uploadText = Get-Content -LiteralPath (Join-Path $runDirectory 'agent-upload.log') -Raw
+            $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
+            if (-not $match.Success) { throw "Backfill upload for $($candidate.Name) lacks a verified commit SHA." }
+            Write-AgentLog ("BACKFILL_EVIDENCE_UPLOADED run={0} commit={1}" -f $candidate.Name, $match.Groups[1].Value)
+        } catch {
+            $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
+            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
+        }
+    }
+}
+
+function Invoke-Task($Task, [int]$Attempt = 1) {
     $taskId = [string]$Task.task_id
-    $runDirectory = Join-Path $RunsRoot $taskId
+    if ($Attempt -lt 1 -or $Attempt -gt 8) { throw 'Task attempt number is outside the fixed retry bound.' }
+    $runName = $taskId
+    if ($Attempt -gt 1) {
+        $safeBase = $taskId
+        if ($safeBase.Length -gt 60) { $safeBase = $safeBase.Substring(0, 60).TrimEnd('.','-','_') }
+        $runName = '{0}-attempt-{1:D2}' -f $safeBase, $Attempt
+    }
+    $runDirectory = Join-Path $RunsRoot $runName
     if (Test-Path -LiteralPath $runDirectory) {
-        throw "Task run directory already exists; refusing overwrite or duplicate capture: $runDirectory"
+        throw "Task attempt run directory already exists; refusing overwrite: $runDirectory"
     }
 
     New-Item -ItemType Directory -Path $runDirectory | Out-Null
     $state = [pscustomobject]@{
         schema = 'lucid-local-agent-state-v1'
         current_task_id = $taskId
+        run_attempt = $Attempt
         status = 'STAGING'
         run_directory = $runDirectory
         last_uploaded_commit = ''
         updated_utc = [DateTime]::UtcNow.ToString('o')
     }
     Save-AgentState $state
-    Write-AgentLog ("TASK_ACCEPTED task_id={0} stage={1} A={2} B={3}" -f $taskId, [int]$Task.stage, $Task.a_commit, $Task.b_commit)
+    Write-AgentLog ("TASK_ACCEPTED task_id={0} attempt={1} stage={2} A={3} B={4}" -f $taskId, $Attempt, [int]$Task.stage, $Task.a_commit, $Task.b_commit)
 
     $instructionsUrl = "https://raw.githubusercontent.com/$Repository/visual/broadcast-ultra/$($Task.instructions_path)"
     $instructionResponse = Invoke-WebRequest -UseBasicParsing -Uri $instructionsUrl -TimeoutSec 30
@@ -319,7 +391,7 @@ function Invoke-Task($Task) {
     if ($exitCode -ne 0) {
         $state.status = if ($exitCode -eq 10) { 'DEFERRED_GAME_RUNNING' } elseif ($exitCode -eq 11) { 'PAUSED_BY_USER' } elseif ($exitCode -eq 12) { 'STOPPED_BY_USER' } else { 'CAPTURE_FAILED_PRESERVED' }
         Save-AgentState $state
-        Write-AgentLog ("CAPTURE_NOT_COMPLETE task_id={0} exit_code={1}; run preserved" -f $taskId, $exitCode)
+        Write-AgentLog ("CAPTURE_NOT_COMPLETE task_id={0} attempt={1} exit_code={2}; run preserved" -f $taskId, $Attempt, $exitCode)
         return
     }
 
@@ -349,7 +421,7 @@ function Invoke-Task($Task) {
     $state.status = 'COMPLETED'
     $state.last_uploaded_commit = $commitMatch.Groups[1].Value
     Save-AgentState $state
-    Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} commit={1}" -f $taskId, $state.last_uploaded_commit)
+    Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} attempt={1} commit={2}" -f $taskId, $Attempt, $state.last_uploaded_commit)
 }
 
 try {
