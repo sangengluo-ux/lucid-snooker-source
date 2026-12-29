@@ -23,7 +23,7 @@ $PidPath = Join-Path $VersionRoot 'agent.pid'
 $ManifestPath = 'automation/local-agent/V03_PAYLOAD_MANIFEST.json'
 $PayloadPath = 'automation/local-agent/New-LucidEvidenceBundle.ps1'
 $TempRoot = Join-Path $env:TEMP ('LucidV03EmptyLogFix-' + [Guid]::NewGuid().ToString('N'))
-$BundlerBackup = $TargetPath + '.pre-empty-log-fix-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.bak'
+$BundlerBackup = $TargetPath + '.pre-empty-log-fix-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8) + '.bak'
 $ReceiptBackup = $ReceiptPath + '.pre-empty-log-fix-' + [Guid]::NewGuid().ToString('N') + '.bak'
 $BundlerReplaced = $false
 
@@ -156,15 +156,13 @@ try {
     $receiptTemp = Join-Path $TempRoot 'v03-install-manifest.json'
     $newReceipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receiptTemp -Encoding UTF8
 
-    Copy-Item -LiteralPath $TargetPath -Destination $BundlerBackup -ErrorAction Stop
-    [IO.File]::Replace($bundlerTemp,$TargetPath,$null,$true)
+    [IO.File]::Replace($bundlerTemp,$TargetPath,$BundlerBackup,$true)
     $BundlerReplaced = $true
     if ((Get-GitBlobSha1 ([IO.File]::ReadAllBytes($TargetPath))) -cne $FixedBundlerHash) {
         throw 'Post-replacement evidence bundler hash verification failed.'
     }
 
-    Copy-Item -LiteralPath $ReceiptPath -Destination $ReceiptBackup -ErrorAction Stop
-    [IO.File]::Replace($receiptTemp,$ReceiptPath,$null,$true)
+    [IO.File]::Replace($receiptTemp,$ReceiptPath,$ReceiptBackup,$true)
     $receiptReplaced = $true
     $finalReceipt = Get-Content -LiteralPath $ReceiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ([string]$finalReceipt.payload_source_commit -cne $FixedPayloadCommit -or
