@@ -141,6 +141,62 @@ function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
     })
 }
 
+function Add-EvidenceTailFile([string]$SourceRelative, [string]$BundleRelative, [long]$TailBytes = 4194304) {
+    $source = Assert-OwnedPath (Join-Path $RunPath $SourceRelative)
+    $sourceItem = Get-Item -LiteralPath $source -Force
+    if ($sourceItem.Length -le 0) { throw "Oversized evidence log is empty: $SourceRelative" }
+    $destination = Join-Path $bundleRoot $BundleRelative
+    $parent = Split-Path -Parent $destination
+    if (!(Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    $null = Assert-OwnedPath $parent
+    if (Test-Path -LiteralPath $destination) { throw "Duplicate evidence destination: $BundleRelative" }
+
+    $originalHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+    $stream = [IO.File]::OpenRead($source)
+    try {
+        $offset = [Math]::Max([int64]0, [int64]($sourceItem.Length - $TailBytes))
+        $null = $stream.Seek($offset, [IO.SeekOrigin]::Begin)
+        $length = [int]($sourceItem.Length - $offset)
+        $buffer = New-Object byte[] $length
+        $readTotal = 0
+        while ($readTotal -lt $length) {
+            $read = $stream.Read($buffer, $readTotal, $length - $readTotal)
+            if ($read -le 0) { break }
+            $readTotal += $read
+        }
+        if ($readTotal -ne $length) { throw "Could not read the complete tail of oversized log: $SourceRelative" }
+    } finally {
+        $stream.Dispose()
+    }
+
+    $header = @(
+        'LUCID EVIDENCE LOG TAIL — ORIGINAL FILE PRESERVED LOCALLY'
+        ('Original relative path: {0}' -f $SourceRelative)
+        ('Original bytes: {0}' -f $sourceItem.Length)
+        ('Original SHA-256: {0}' -f $originalHash)
+        ('Bundled tail begins at byte offset: {0}' -f $offset)
+        'Only this bounded tail is included in the upload bundle. The original local log was not modified.'
+        '----- BEGIN UTF-8 TAIL -----'
+        ''
+    ) -join [Environment]::NewLine
+    $tailText = [Text.Encoding]::UTF8.GetString($buffer)
+    [IO.File]::WriteAllText($destination, $header + $tailText, (New-Object Text.UTF8Encoding($false)))
+    $null = Assert-OwnedPath $destination
+    $item = Get-Item -LiteralPath $destination -Force
+    if ($item.Length -le 0 -or $item.Length -gt 209715200) {
+        throw "Bounded evidence log tail is outside the safe size range: $BundleRelative"
+    }
+    $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    $copied.Add([pscustomobject]@{
+        path = ($BundleRelative -replace '\\','/')
+        bytes = [int64]$item.Length
+        sha256 = $hash
+        original_bytes = [int64]$sourceItem.Length
+        original_sha256 = $originalHash
+        truncated_to_tail = $true
+    })
+}
+
 foreach ($required in @('manifest.json','ab-stage-manifest.json','task-manifest.json','task-instructions.md')) {
     if (Test-Path -LiteralPath (Join-Path $RunPath $required) -PathType Leaf) {
         Add-EvidenceFile -SourceRelative $required -BundleRelative $required
@@ -178,7 +234,15 @@ foreach ($group in @('A','B')) {
 foreach ($rootLog in @('agent-staging.log','agent-capture.log','agent-capture.stdout.log','agent-capture.stderr.log','agent-local.log')) {
     $rootLogPath = Join-Path $RunPath $rootLog
     if (Test-Path -LiteralPath $rootLogPath -PathType Leaf) {
-        Add-EvidenceFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog"
+        $rootLogItem = Get-Item -LiteralPath $rootLogPath -Force
+        if (($rootLogItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Evidence log reparse point rejected: $rootLog"
+        }
+        if ($rootLogItem.Length -gt 8388608) {
+            Add-EvidenceTailFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog" -TailBytes 4194304
+        } else {
+            Add-EvidenceFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog"
+        }
     }
 }
 foreach ($reportFile in @('REPORT.md','report.json','pixel-audit.json')) {
