@@ -80,9 +80,9 @@ def main() -> None:
     )
     arena_patched, arena_count = pattern.subn(
         "func _process(delta: float) -> void :\n"
-        "    _clear_sightline()\n"
-        "    for mat in walls:\n"
-        '        mat.set_shader_parameter("blend", 1.0)\n',
+        "\t_clear_sightline()\n"
+        "\tfor mat in walls:\n"
+        '\t\tmat.set_shader_parameter("blend", 1.0)\n',
         arena_source,
         count=1,
     )
