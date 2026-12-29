@@ -23,7 +23,13 @@ func _apply_ci_smoke_limits(root: Node) -> void:
 		_apply_ci_smoke_limits(child)
 
 func _ready() -> void:
-	var ci_smoke_mode := OS.get_cmdline_user_args().has("--ci-smoke")
+	var user_args := OS.get_cmdline_user_args()
+	var ci_smoke_mode := user_args.has("--ci-smoke")
+	var preview_mode := user_args.has("--preview")
+	if ci_smoke_mode and preview_mode:
+		push_error("VISUAL_HARNESS_CAPTURE_FAILED: --ci-smoke and --preview cannot be combined")
+		get_tree().quit(9)
+		return
 	# Fixed window/viewport and camera. This harness does not load the practice scene.
 	var base := BaseView.new()
 	base.name = "VisualBase"
@@ -88,9 +94,25 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var capture_dir := "user://"
+	var capture_file := CAPTURE_NAME
+	var metadata_file := "capture-metadata.json"
+	if preview_mode:
+		capture_dir = "user://previews"
+		var preview_stamp := Time.get_datetime_string_from_system().replace(":", "-").replace(" ", "_") + "-" + str(Time.get_ticks_usec())
+		capture_file = "lucid_visual_preview_" + preview_stamp + ".png"
+		metadata_file = "lucid_visual_preview_" + preview_stamp + "-metadata.json"
+		var preview_dir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(capture_dir))
+		if preview_dir_error != OK and preview_dir_error != ERR_ALREADY_EXISTS:
+			push_error("VISUAL_HARNESS_CAPTURE_FAILED: preview output directory could not be created")
+			get_tree().quit(6)
+			return
 	var capture_arg_seen := false
-	for user_arg in OS.get_cmdline_user_args():
+	for user_arg in user_args:
 		if user_arg.begins_with("--capture-output="):
+			if preview_mode:
+				push_error("VISUAL_HARNESS_CAPTURE_FAILED: --preview cannot be combined with --capture-output")
+				get_tree().quit(10)
+				return
 			if capture_arg_seen:
 				push_error("VISUAL_HARNESS_CAPTURE_FAILED: duplicate capture output arguments")
 				get_tree().quit(7)
@@ -111,8 +133,8 @@ func _ready() -> void:
 				get_tree().quit(6)
 				return
 
-	var output_path := capture_dir.path_join(CAPTURE_NAME) if capture_dir != "user://" else "user://" + CAPTURE_NAME
-	var metadata_path := capture_dir.path_join("capture-metadata.json") if capture_dir != "user://" else "user://capture-metadata.json"
+	var output_path := capture_dir.path_join(capture_file) if capture_dir != "user://" else "user://" + capture_file
+	var metadata_path := capture_dir.path_join(metadata_file) if capture_dir != "user://" else "user://" + metadata_file
 	if FileAccess.file_exists(output_path) or FileAccess.file_exists(metadata_path):
 		push_error("VISUAL_HARNESS_CAPTURE_FAILED: refusing to overwrite existing capture artifacts")
 		get_tree().quit(8)
@@ -169,9 +191,9 @@ func _ready() -> void:
 			"p05_fps": 1000.0 / maxf(0.001, frame_p95)
 		},
 		"ball_regions": ball_regions,
-		"capture_file": CAPTURE_NAME,
+		"capture_file": capture_file,
 		"user_data_dir": OS.get_user_data_dir(),
-		"capture_output_mode": "direct_agent_run_folder" if capture_dir != "user://" else "user_data",
+		"capture_output_mode": "preview_user_data" if preview_mode else ("direct_agent_run_folder" if capture_dir != "user://" else "user_data"),
 		"capture_output_dir": capture_dir,
 		"viewport_width": get_viewport().size.x,
 		"viewport_height": get_viewport().size.y
@@ -184,4 +206,7 @@ func _ready() -> void:
 	print("VISUAL_HARNESS_USER_DATA_DIR=", OS.get_user_data_dir())
 	print("VISUAL_HARNESS_CAPTURE_DIR=", capture_dir)
 	print("VISUAL_HARNESS_METADATA=", metadata_path)
+	if preview_mode:
+		print("VISUAL_HARNESS_PREVIEW_READY")
+		return
 	get_tree().quit(0)
