@@ -19,6 +19,8 @@ $LogPath = Join-Path $V03Root 'agent.log'
 $PowerShellExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $closingRequested = $false
 $closeReady = $false
+$script:lastNotificationKey = ''
+$script:wasAgentRunning = $false
 
 if (-not (Test-Path -LiteralPath $V03Root -PathType Container)) {
     throw 'Lucid Snooker 自动测试代理 V0.3 尚未安装。'
@@ -40,8 +42,48 @@ function Get-AgentProcess {
     } catch { return $null }
 }
 
+function Get-FriendlyTaskStatus([string]$RawStatus, [bool]$AgentRunning, [bool]$Paused) {
+    switch ($RawStatus) {
+        'STAGING' { return '正在准备 A/B 测试副本并校验源码。' }
+        'CAPTURING' { return '正在运行 A/B 测试，采集截图、性能数据和日志。' }
+        'CAPTURED_UPLOAD_PENDING' { return '采集已完成，正在打包并上传 GitHub 报告。' }
+        'COMPLETED' { return '全部完成：测试报告和证据已成功上传 GitHub。' }
+        'DEFERRED_GAME_RUNNING' { return '检测到游戏或其他 Godot 正在运行，任务已安全延后。' }
+        'PAUSED_BY_USER' { return '任务已暂停，已有材料已保留；可以恢复任务。' }
+        'STOPPED_BY_USER' { return '任务已由用户停止；已有材料已保留。' }
+        'STOPPED_BEFORE_CAPTURE' { return '源码准备已结束，但采集尚未开始，任务已停止。' }
+        'INTERRUPTED_PRESERVED' { return '上次运行中断，旧材料已保留，等待重新尝试。' }
+        'CAPTURE_FAILED_PRESERVED' { return '本轮测试未成功；现场材料已保留，请打开材料查看错误。' }
+        'RETRY_LIMIT_REACHED' { return '自动重试次数已用尽；材料已保留，需要检查错误。' }
+        'IDLE' { return '等待可执行的测试任务。' }
+        default {
+            if ($Paused) { return '代理已暂停。' }
+            if (-not $AgentRunning -and $RawStatus -in @('STAGING','CAPTURING')) {
+                return '代理意外停止：当前任务可能未完成，请检查错误记录；材料已保留。'
+            }
+            if ([string]::IsNullOrWhiteSpace($RawStatus)) { return '尚无测试任务。' }
+            return ('当前任务状态：' + $RawStatus)
+        }
+    }
+}
+
+function Show-TaskNotice([string]$Title, [string]$Message, [bool]$Success) {
+    try {
+        if ($Success) {
+            [System.Media.SystemSounds]::Asterisk.Play()
+            $icon = [System.Windows.Forms.MessageBoxIcon]::Information
+        } else {
+            [System.Media.SystemSounds]::Exclamation.Play()
+            $icon = [System.Windows.Forms.MessageBoxIcon]::Warning
+        }
+        [System.Windows.Forms.MessageBox]::Show($form, $Message, $Title,
+            [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+    } catch { }
+}
+
 function Update-Panel {
-    $running = $null -ne (Get-AgentProcess)
+    $agentProcess = Get-AgentProcess
+    $running = $null -ne $agentProcess
     $paused = Test-Path -LiteralPath $PausePath
     $overrideActive = Test-Path -LiteralPath $OverridePath
     if ($running -and $paused) {
@@ -61,23 +103,93 @@ function Update-Panel {
     $overrideButton.Text = if ($overrideActive) { '游戏检测覆盖：已开启（危险）' } else { '游戏检测覆盖：关闭（安全）' }
     $overrideButton.BackColor = if ($overrideActive) { [System.Drawing.Color]::MistyRose } else { [System.Drawing.Color]::FromArgb(235, 240, 246) }
 
-    $stateText = '尚无测试任务'
+    $state = $null
+    $taskId = ''
+    $rawStatus = 'IDLE'
+    $attemptText = ''
+    $runDirectory = ''
+    $commit = ''
     if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
         try {
             $state = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if (-not [string]::IsNullOrWhiteSpace([string]$state.current_task_id)) {
-                $stateText = "任务：$($state.current_task_id)    状态：$($state.status)"
+            $taskId = [string]$state.current_task_id
+            $rawStatus = [string]$state.status
+            $runDirectory = [string]$state.run_directory
+            $commit = [string]$state.last_uploaded_commit
+            if ($state.PSObject.Properties.Name -contains 'run_attempt') {
+                $attemptText = '    第 ' + [string]$state.run_attempt + ' 次尝试'
             }
-        } catch { $stateText = '状态文件暂时无法读取' }
+        } catch {
+            $rawStatus = 'STATE_READ_ERROR'
+        }
     }
-    $taskStatus.Text = $stateText
+
+    if (-not [string]::IsNullOrWhiteSpace($taskId)) {
+        $taskStatus.Text = "当前任务：$taskId$attemptText"
+    } elseif ($rawStatus -eq 'STATE_READ_ERROR') {
+        $taskStatus.Text = '任务状态文件暂时无法读取'
+    } else {
+        $taskStatus.Text = '当前任务：暂无'
+    }
+    $phaseStatus.Text = '当前阶段：' + (Get-FriendlyTaskStatus -RawStatus $rawStatus -AgentRunning $running -Paused $paused)
+    switch ($rawStatus) {
+        'COMPLETED' { $phaseStatus.ForeColor = [System.Drawing.Color]::ForestGreen }
+        'CAPTURE_FAILED_PRESERVED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
+        'RETRY_LIMIT_REACHED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
+        'PAUSED_BY_USER' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
+        'DEFERRED_GAME_RUNNING' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
+        default { $phaseStatus.ForeColor = [System.Drawing.Color]::FromArgb(45, 78, 116) }
+    }
+
+    $noticeKey = $taskId + '|' + $rawStatus
+    if (-not [string]::IsNullOrWhiteSpace($taskId) -and $noticeKey -ne $script:lastNotificationKey) {
+        if ($rawStatus -eq 'COMPLETED') {
+            $nl = [Environment]::NewLine
+            $message = '测试已全部完成，报告和证据已经上传 GitHub。' + $nl + $nl +
+                '任务：' + $taskId + $nl + 'GitHub 提交：' + $commit + $nl + $nl +
+                '本机材料：' + $runDirectory + $nl + $nl +
+                '可点击“打开最近测试材料”查看截图和报告。'
+            Show-TaskNotice -Title 'Lucid Snooker：测试已完成' -Message $message -Success $true
+            $script:lastNotificationKey = $noticeKey
+        } elseif ($rawStatus -in @('CAPTURE_FAILED_PRESERVED','RETRY_LIMIT_REACHED')) {
+            $nl = [Environment]::NewLine
+            $message = '本轮测试没有成功完成，代理已保留现场材料。' + $nl + $nl +
+                '任务：' + $taskId + $nl + '当前状态：' + $rawStatus + $nl +
+                '材料目录：' + $runDirectory + $nl + $nl +
+                '请点击“打开最近测试材料”查看 agent 日志；不要删除该目录。'
+            Show-TaskNotice -Title 'Lucid Snooker：测试需要检查' -Message $message -Success $false
+            $script:lastNotificationKey = $noticeKey
+        }
+    }
+
+    if (-not $running -and $script:wasAgentRunning -and
+        $rawStatus -notin @('COMPLETED','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED','IDLE','DEFERRED_GAME_RUNNING','PAUSED_BY_USER','CAPTURE_FAILED_PRESERVED','RETRY_LIMIT_REACHED') -and
+        -not [string]::IsNullOrWhiteSpace($taskId)) {
+        $exitKey = $taskId + '|UNEXPECTED_AGENT_EXIT|' + $rawStatus
+        if ($script:lastNotificationKey -ne $exitKey) {
+            $nl = [Environment]::NewLine
+            $message = '自动测试代理意外停止，不能视为测试完成。' + $nl + $nl +
+                '任务：' + $taskId + $nl + '最后状态：' + $rawStatus + $nl +
+                '材料目录：' + $runDirectory + $nl + $nl +
+                '请保留材料目录并检查运行记录。'
+            Show-TaskNotice -Title 'Lucid Snooker：代理意外停止' -Message $message -Success $false
+            $script:lastNotificationKey = $exitKey
+        }
+    }
+    $script:wasAgentRunning = $running
 
     $details = @()
     if (Test-Path -LiteralPath $LogPath -PathType Leaf) {
         $details = @(Get-Content -LiteralPath $LogPath -Tail 10 -ErrorAction SilentlyContinue)
     }
     $logBox.Text = ($details -join [Environment]::NewLine)
-    if (-not $closingRequested) { $form.Text = 'Lucid Snooker — 自动测试代理 V0.3' }
+    if (-not $closingRequested) {
+        if ($rawStatus -eq 'COMPLETED') {
+            $form.Text = 'Lucid Snooker — 测试已完成'
+        } else {
+            $form.Text = 'Lucid Snooker — 自动测试代理 V0.3'
+        }
+    }
 }
 
 function Request-AgentStop {
@@ -98,8 +210,8 @@ function Request-AgentStop {
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Lucid Snooker — 自动测试代理 V0.3'
 $form.StartPosition = 'CenterScreen'
-$form.Size = New-Object System.Drawing.Size(760, 560)
-$form.MinimumSize = New-Object System.Drawing.Size(760, 560)
+$form.Size = New-Object System.Drawing.Size(760, 600)
+$form.MinimumSize = New-Object System.Drawing.Size(760, 600)
 $form.MaximizeBox = $false
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
 
@@ -128,50 +240,57 @@ $taskStatus.Size = New-Object System.Drawing.Size(700, 24)
 $taskStatus.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($taskStatus)
 
+$phaseStatus = New-Object System.Windows.Forms.Label
+$phaseStatus.Location = New-Object System.Drawing.Point(24, 168)
+$phaseStatus.Size = New-Object System.Drawing.Size(700, 28)
+$phaseStatus.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10, [System.Drawing.FontStyle]::Bold)
+$phaseStatus.ForeColor = [System.Drawing.Color]::FromArgb(45, 78, 116)
+$form.Controls.Add($phaseStatus)
+
 $startButton = New-Object System.Windows.Forms.Button
 $startButton.Text = '启动自动测试'
-$startButton.Location = New-Object System.Drawing.Point(24, 178)
+$startButton.Location = New-Object System.Drawing.Point(24, 202)
 $startButton.Size = New-Object System.Drawing.Size(210, 46)
 $startButton.BackColor = [System.Drawing.Color]::FromArgb(224, 242, 232)
 $form.Controls.Add($startButton)
 
 $stopButton = New-Object System.Windows.Forms.Button
 $stopButton.Text = '安全关闭代理'
-$stopButton.Location = New-Object System.Drawing.Point(248, 178)
+$stopButton.Location = New-Object System.Drawing.Point(248, 202)
 $stopButton.Size = New-Object System.Drawing.Size(210, 46)
 $form.Controls.Add($stopButton)
 
 $openRunButton = New-Object System.Windows.Forms.Button
 $openRunButton.Text = '打开最近测试材料'
-$openRunButton.Location = New-Object System.Drawing.Point(472, 178)
+$openRunButton.Location = New-Object System.Drawing.Point(472, 202)
 $openRunButton.Size = New-Object System.Drawing.Size(230, 46)
 $form.Controls.Add($openRunButton)
 
 $pauseButton = New-Object System.Windows.Forms.Button
 $pauseButton.Text = '暂停当前任务'
-$pauseButton.Location = New-Object System.Drawing.Point(24, 234)
+$pauseButton.Location = New-Object System.Drawing.Point(24, 256)
 $pauseButton.Size = New-Object System.Drawing.Size(210, 42)
 $form.Controls.Add($pauseButton)
 
 $resumeButton = New-Object System.Windows.Forms.Button
 $resumeButton.Text = '恢复任务（重新执行）'
-$resumeButton.Location = New-Object System.Drawing.Point(248, 234)
+$resumeButton.Location = New-Object System.Drawing.Point(248, 256)
 $resumeButton.Size = New-Object System.Drawing.Size(210, 42)
 $form.Controls.Add($resumeButton)
 
 $overrideButton = New-Object System.Windows.Forms.Button
-$overrideButton.Location = New-Object System.Drawing.Point(472, 234)
+$overrideButton.Location = New-Object System.Drawing.Point(472, 256)
 $overrideButton.Size = New-Object System.Drawing.Size(230, 42)
 $form.Controls.Add($overrideButton)
 
 $logLabel = New-Object System.Windows.Forms.Label
 $logLabel.Text = '运行记录（最近 10 条）'
-$logLabel.Location = New-Object System.Drawing.Point(24, 292)
+$logLabel.Location = New-Object System.Drawing.Point(24, 310)
 $logLabel.Size = New-Object System.Drawing.Size(260, 24)
 $form.Controls.Add($logLabel)
 
 $logBox = New-Object System.Windows.Forms.TextBox
-$logBox.Location = New-Object System.Drawing.Point(24, 320)
+$logBox.Location = New-Object System.Drawing.Point(24, 336)
 $logBox.Size = New-Object System.Drawing.Size(678, 145)
 $logBox.Multiline = $true
 $logBox.ReadOnly = $true
@@ -181,8 +300,8 @@ $form.Controls.Add($logBox)
 
 $hint = New-Object System.Windows.Forms.Label
 $hint.Text = '暂停会停止代理启动的 Godot 进程并保留材料；恢复会重新执行未完成的采集，或继续待上传报告。游戏检测覆盖默认关闭，开启后会忽略游戏进程，请谨慎使用。'
-$hint.Location = New-Object System.Drawing.Point(24, 478)
-$hint.Size = New-Object System.Drawing.Size(678, 42)
+$hint.Location = New-Object System.Drawing.Point(24, 492)
+$hint.Size = New-Object System.Drawing.Size(678, 60)
 $hint.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($hint)
 
