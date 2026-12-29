@@ -1,0 +1,190 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$RunDirectory,
+
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9a-fA-F]{40}$')]
+    [string]$CommitA,
+
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9a-fA-F]{40}$')]
+    [string]$CommitB
+)
+
+$ErrorActionPreference = 'Stop'
+$Repository = 'sangengluo-ux/lucid-snooker-source'
+$SourceBranch = 'visual/broadcast-ultra'
+$OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
+$RunPath = [IO.Path]::GetFullPath($RunDirectory)
+$OwnedPrefix = $OwnedRoot.TrimEnd('\') + '\'
+$CommitA = $CommitA.ToLowerInvariant()
+$CommitB = $CommitB.ToLowerInvariant()
+
+if ($CommitA -eq $CommitB) { throw 'A and B commits must be different.' }
+if (-not (Test-Path -LiteralPath $OwnedRoot -PathType Container)) { throw 'Agent-owned runs root does not exist.' }
+$ownedItem = Get-Item -LiteralPath $OwnedRoot -Force
+if (($ownedItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Agent-owned runs root reparse point rejected.' }
+if (-not $RunPath.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'RunDirectory must be beneath the fixed agent-owned runs root.' }
+if (-not (Test-Path -LiteralPath $RunPath -PathType Container)) { throw 'RunDirectory must already exist.' }
+
+$cursor = $RunPath
+while ($cursor.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    $item = Get-Item -LiteralPath $cursor -Force
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse point rejected: $cursor" }
+    $parent = Split-Path -Parent $cursor
+    if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cursor) { break }
+    $cursor = $parent
+}
+
+$manifestPath = Join-Path $PSScriptRoot 'VISUAL_SOURCE_ALLOWLIST.json'
+$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($manifest.schema -ne 'lucid-visual-source-allowlist-v1' -or
+    $manifest.repository -ne $Repository -or
+    $manifest.branch -ne $SourceBranch -or
+    $manifest.source_commit -ne '8b0666291d563073992bad4fa454220266b0c8af') {
+    throw 'Pinned visual allowlist identity mismatch.'
+}
+$allowPaths = @{}
+foreach ($entry in $manifest.files) {
+    $relative = [string]$entry.path
+    if ($relative -notmatch '^[A-Za-z0-9._/-]+$' -or $relative.StartsWith('/') -or
+        $relative -match '(^|/)\.\.?(/|$)' -or $relative.Contains('\')) {
+        throw "Unsafe allowlist path: $relative"
+    }
+    $allowPaths[$relative] = $true
+}
+if ($allowPaths.Count -ne $manifest.files.Count) { throw 'Duplicate paths exist in the pinned allowlist.' }
+
+$headers = @{ 'User-Agent' = 'LucidSnookerTestAgent'; 'Accept' = 'application/vnd.github+json' }
+$apiRoot = 'https://api.github.com/repos/' + $Repository
+$branchInfo = Invoke-RestMethod -Uri ($apiRoot + '/branches/' + $SourceBranch) -Headers $headers -TimeoutSec 30
+$branchHead = [string]$branchInfo.commit.sha
+if ($branchHead -notmatch '^[0-9a-f]{40}$') { throw 'Could not resolve the visual branch head.' }
+
+function Get-CommitTreeMap {
+    param([string]$Commit)
+    $commitInfo = Invoke-RestMethod -Uri ($apiRoot + '/commits/' + $Commit) -Headers $headers -TimeoutSec 30
+    $treeSha = [string]$commitInfo.commit.tree.sha
+    if ($treeSha -notmatch '^[0-9a-f]{40}$') { throw "Invalid tree SHA for $Commit." }
+    $treeInfo = Invoke-RestMethod -Uri ($apiRoot + '/git/trees/' + $treeSha + '?recursive=1') -Headers $headers -TimeoutSec 60
+    if ($treeInfo.truncated -eq $true) { throw "Git tree was truncated for $Commit; refusing incomplete allowlist validation." }
+    $map = @{}
+    foreach ($node in $treeInfo.tree) {
+        if ($node.type -eq 'blob') { $map[[string]$node.path] = [string]$node.sha }
+    }
+    return ,$map
+}
+
+function Assert-CommitOnVisualBranch {
+    param([string]$Commit, [string]$BranchHead)
+    $comparison = Invoke-RestMethod -Uri ($apiRoot + '/compare/' + $Commit + '...' + $BranchHead) -Headers $headers -TimeoutSec 60
+    if (($comparison.status -ne 'ahead' -and $comparison.status -ne 'identical') -or
+        [int]$comparison.behind_by -ne 0) {
+        throw "Commit $Commit is not an ancestor of the current visual branch head."
+    }
+}
+
+Assert-CommitOnVisualBranch -Commit $CommitA -BranchHead $branchHead
+Assert-CommitOnVisualBranch -Commit $CommitB -BranchHead $branchHead
+
+$pairComparison = Invoke-RestMethod -Uri ($apiRoot + '/compare/' + $CommitA + '...' + $CommitB) -Headers $headers -TimeoutSec 60
+if ($pairComparison.files.Count -ge 300) { throw 'A/B diff is at the GitHub API file cap; refusing potentially incomplete allowlist validation.' }
+$changedPaths = @()
+foreach ($changed in $pairComparison.files) {
+    $changedPath = [string]$changed.filename
+    if (-not $allowPaths.ContainsKey($changedPath)) {
+        throw "A/B commit changes a path outside the visual allowlist: $changedPath"
+    }
+    $changedPaths += $changedPath
+}
+
+$treeA = Get-CommitTreeMap -Commit $CommitA
+$treeB = Get-CommitTreeMap -Commit $CommitB
+$sourceRoots = @{}
+foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name = 'B'; Commit = $CommitB; Tree = $treeB })) {
+    $stageRoot = Join-Path $RunPath $item.Name
+    if (Test-Path -LiteralPath $stageRoot) { throw "A/B stage folder already exists: $($item.Name)" }
+    New-Item -ItemType Directory -Path $stageRoot | Out-Null
+    $sourceRoots[$item.Name] = $stageRoot
+
+    $verified = New-Object System.Collections.Generic.List[object]
+    $totalBytes = [int64]0
+    foreach ($entry in $manifest.files) {
+        $relative = [string]$entry.path
+        if (-not $item.Tree.ContainsKey($relative)) { throw "Allowlisted file missing at $($item.Name) commit: $relative" }
+        $expectedBlob = [string]$item.Tree[$relative]
+        if ($expectedBlob -notmatch '^[0-9a-f]{40}$') { throw "Invalid Git blob SHA for $relative" }
+
+        $destination = Join-Path $stageRoot ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $destinationFull = [IO.Path]::GetFullPath($destination)
+        $stagePrefix = [IO.Path]::GetFullPath($stageRoot).TrimEnd('\') + '\'
+        if (-not $destinationFull.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) { throw "Path escaped stage root: $relative" }
+        $parent = Split-Path -Parent $destinationFull
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+        $check = $parent
+        while ($check.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $dirItem = Get-Item -LiteralPath $check -Force
+            if (($dirItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Stage path reparse point rejected: $check" }
+            $next = Split-Path -Parent $check
+            if ([string]::IsNullOrWhiteSpace($next) -or $next -eq $check) { break }
+            $check = $next
+        }
+        if (Test-Path -LiteralPath $destinationFull) { throw "Refusing overwrite: $relative" }
+
+        $uri = 'https://raw.githubusercontent.com/' + $Repository + '/' + $item.Commit + '/' + $relative
+        Invoke-WebRequest -Uri $uri -OutFile $destinationFull -UseBasicParsing -TimeoutSec 60
+        $bytes = [IO.File]::ReadAllBytes($destinationFull)
+        $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
+        $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
+        [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
+        [Buffer]::BlockCopy($bytes, 0, $gitObject, $header.Length, $bytes.Length)
+        $sha1 = [Security.Cryptography.SHA1]::Create()
+        try { $actualBlob = ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant() }
+        finally { $sha1.Dispose() }
+        if ($actualBlob -ne $expectedBlob) { throw "Git blob verification failed for $($item.Name): $relative" }
+
+        $totalBytes += $bytes.Length
+        $verified.Add([pscustomobject]@{ path = $relative; git_blob_sha = $actualBlob; bytes = $bytes.Length })
+    }
+
+    $templateRoot = Join-Path $PSScriptRoot 'harness-template'
+    foreach ($templateFile in @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')) {
+        $templatePath = Join-Path $templateRoot $templateFile
+        if (-not (Test-Path -LiteralPath $templatePath -PathType Leaf)) { throw "Harness template file missing: $templateFile" }
+        Copy-Item -LiteralPath $templatePath -Destination (Join-Path $stageRoot $templateFile)
+    }
+
+    $stageRecord = [ordered]@{
+        schema = 'lucid-visual-ab-stage-v1'
+        repository = $Repository
+        branch = $SourceBranch
+        commit = $item.Commit
+        branch_head_at_stage = $branchHead
+        verified_file_count = $verified.Count
+        total_bytes = $totalBytes
+        files = @($verified)
+        harness_template_files = @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')
+        created_utc = [DateTime]::UtcNow.ToString('o')
+    }
+    $stageRecord | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stageRoot 'source-stage-manifest.json') -Encoding UTF8
+    Write-Output "AB_SOURCE_STAGE_VERIFIED group=$($item.Name) commit=$($item.Commit) files=$($verified.Count) bytes=$totalBytes"
+}
+
+$runRecord = [ordered]@{
+    schema = 'lucid-visual-ab-run-v1'
+    repository = $Repository
+    source_branch = $SourceBranch
+    branch_head_at_stage = $branchHead
+    commit_a = $CommitA
+    commit_b = $CommitB
+    changed_paths = @($changedPaths)
+    allowlist_file_count = $allowPaths.Count
+    stage_a = 'A'
+    stage_b = 'B'
+    production_project_config_copied = $false
+    unlisted_files_downloaded = $false
+    created_utc = [DateTime]::UtcNow.ToString('o')
+}
+$runRecord | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $RunPath 'ab-stage-manifest.json') -Encoding UTF8
+Write-Output "AB_SOURCE_STAGING_COMPLETE A=$CommitA B=$CommitB changed_files=$($changedPaths.Count)"
