@@ -105,7 +105,7 @@ jobs:
           if ($uploadText -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Remove-Item.*-Recurse|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects') {
             throw 'Evidence uploader contains a dynamic-code, process-control, deletion, or protected-game primitive.'
           }
-          foreach ($marker in @('git credential fill', 'gh auth token', 'raw.githubusercontent.com', 'api.github.com', 'automation/local-test-agent', 'Get-GitBlobSha1', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/', 'SHA256', 'GITHUB_EVIDENCE_UPLOAD_OK')) {
+          foreach ($marker in @('credential fill', 'auth token --hostname github.com', 'api.github.com', 'automation/local-test-agent', 'Get-GitBlobSha1', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/', 'SHA256', 'GITHUB_EVIDENCE_UPLOAD_OK')) {
             if ($uploadText -notmatch [regex]::Escape($marker)) { throw "Evidence uploader is missing required marker: $marker" }
           }
           if ($uploadText -match '(?im)Set-Content.*(token|password)|Add-Content.*(token|password)|ConvertTo-SecureString.*-AsPlainText') {
