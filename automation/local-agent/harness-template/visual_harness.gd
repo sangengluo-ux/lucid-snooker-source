@@ -26,10 +26,6 @@ func _ready() -> void:
 	var user_args := OS.get_cmdline_user_args()
 	var ci_smoke_mode := user_args.has("--ci-smoke")
 	var preview_mode := user_args.has("--preview")
-	if ci_smoke_mode and preview_mode:
-		push_error("VISUAL_HARNESS_CAPTURE_FAILED: --ci-smoke and --preview cannot be combined")
-		get_tree().quit(9)
-		return
 	# Fixed window/viewport and camera. This harness does not load the practice scene.
 	var base := BaseView.new()
 	base.name = "VisualBase"
@@ -66,14 +62,14 @@ func _ready() -> void:
 	# The staging step applies the harness-only audience shader time pin.
 	# Waiting allows table, venue, shader pipelines and the reflection probe to settle.
 	# CI smoke mode keeps the same scene/camera/assets but disables costly post effects and shortens sampling.
-	var warmup_target := 8 if ci_smoke_mode else 24
+	var warmup_target := 8 if (ci_smoke_mode or preview_mode) else 24
 	for frame in warmup_target:
 		await get_tree().process_frame
 	if ci_smoke_mode:
 		_apply_ci_smoke_limits(base)
 
 	# Local A/B runs preserve 120 samples; CI smoke only verifies the capture path with 8 samples.
-	var sample_target := 8 if ci_smoke_mode else 120
+	var sample_target := 8 if (ci_smoke_mode or preview_mode) else 120
 	var frame_times_ms: Array[float] = []
 	var previous_usec := Time.get_ticks_usec()
 	for sample in sample_target:
