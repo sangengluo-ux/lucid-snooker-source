@@ -50,6 +50,9 @@ function Get-ImageEvidence([string]$Folder, [string]$RelativeFolder) {
         }
         Assert-NotReparsePoint $entry.FullName
 
+        if ($entry.Name -ieq 'capture-metadata.json') {
+            continue
+        }
         if ($entry.Extension -ine '.png') {
             $problems.Add("Unexpected non-PNG file: $RelativeFolder/$($entry.Name)")
             continue
@@ -204,6 +207,85 @@ try {
     $aLogs = Get-LogEvidence (Join-Path $resolvedRun 'A\logs') 'A/logs'
     $bLogs = Get-LogEvidence (Join-Path $resolvedRun 'B\logs') 'B/logs'
 
+    $metadataProblems = New-Object System.Collections.Generic.List[string]
+    $captureMetadata = @{}
+    foreach ($side in @('A', 'B')) {
+        $metadataPath = Join-Path $resolvedRun ($side + '\captures\capture-metadata.json')
+        if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) {
+            $metadataProblems.Add("Missing capture metadata for $side.")
+            continue
+        }
+        Assert-NotReparsePoint $metadataPath
+        $metadataItem = Get-Item -LiteralPath $metadataPath
+        if ($metadataItem.Length -le 0 -or $metadataItem.Length -gt 1048576) {
+            $metadataProblems.Add("Capture metadata size is invalid for $side.")
+            continue
+        }
+        $meta = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($meta.schema -ne 'lucid-visual-capture-v1' -or
+            $meta.width -ne 1920 -or $meta.height -ne 1080 -or
+            $meta.performance_samples.Count -ne 120 -or
+            $meta.ball_regions.Count -ne 22) {
+            $metadataProblems.Add("Capture metadata schema or fixed capture contract is invalid for $side.")
+            continue
+        }
+        $captureMetadata[$side] = [pscustomobject]@{
+            sha256 = (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            width = [int]$meta.width
+            height = [int]$meta.height
+            camera_fov = [double]$meta.camera_fov
+            mean_frame_ms = [double]$meta.performance.mean_frame_ms
+            p95_frame_ms = [double]$meta.performance.p95_frame_ms
+            mean_fps = [double]$meta.performance.mean_fps
+            p95_fps = [double]$meta.performance.p95_fps
+            performance_sample_count = [int]$meta.performance.sample_count
+            ball_count = @($meta.ball_regions).Count
+        }
+    }
+    if ($captureMetadata.ContainsKey('A') -and $captureMetadata.ContainsKey('B')) {
+        if ([Math]::Abs($captureMetadata.A.camera_fov - $captureMetadata.B.camera_fov) -gt 0.001) {
+            $metadataProblems.Add('A/B camera FOV differs.')
+        }
+        for ($cameraIndex = 0; $cameraIndex -lt 3; $cameraIndex++) {
+            if ([Math]::Abs([double]$metaA.camera_position[$cameraIndex] - [double]$metaB.camera_position[$cameraIndex]) -gt 0.001) {
+                $metadataProblems.Add('A/B camera positions differ.')
+                break
+            }
+        }
+    }
+
+    $pixelAuditSummary = $null
+    $pixelAuditPath = Join-Path $resolvedRun 'report\pixel-audit.json'
+    if (-not (Test-Path -LiteralPath $pixelAuditPath -PathType Leaf)) {
+        $metadataProblems.Add('Pixel audit report is missing.')
+    } else {
+        Assert-NotReparsePoint $pixelAuditPath
+        $pixelAuditItem = Get-Item -LiteralPath $pixelAuditPath
+        if ($pixelAuditItem.Length -le 0 -or $pixelAuditItem.Length -gt 4194304) {
+            $metadataProblems.Add('Pixel audit report size is invalid.')
+        } else {
+            $pixelAudit = Get-Content -LiteralPath $pixelAuditPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($pixelAudit.schema -ne 'lucid-pixel-audit-v1' -or
+                $pixelAudit.status -ne 'PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED' -or
+                $pixelAudit.width -ne 1920 -or $pixelAudit.height -ne 1080) {
+                $metadataProblems.Add('Pixel audit report schema or dimensions are invalid.')
+            } else {
+                $pixelAuditSummary = [pscustomobject]@{
+                    status = [string]$pixelAudit.status
+                    width = [int]$pixelAudit.width
+                    height = [int]$pixelAudit.height
+                    mean_absolute_channel_difference = [double]$pixelAudit.mean_absolute_channel_difference
+                    changed_pixel_fraction_over_8 = [double]$pixelAudit.changed_pixel_fraction_over_8
+                    white_ball_clipped_fraction_a = [double]$pixelAudit.white_ball_clipped_fraction_a
+                    white_ball_clipped_fraction_b = [double]$pixelAudit.white_ball_clipped_fraction_b
+                    red_balls_mean_clipped_fraction_a = [double]$pixelAudit.red_balls_mean_clipped_fraction_a
+                    red_balls_mean_clipped_fraction_b = [double]$pixelAudit.red_balls_mean_clipped_fraction_b
+                    sha256 = (Get-FileHash -LiteralPath $pixelAuditPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                }
+            }
+        }
+    }
+
     $aByName = @{}
     foreach ($file in $aCapture.files) { $aByName[$file.name.ToLowerInvariant()] = $file }
     $bByName = @{}
@@ -236,6 +318,7 @@ try {
     }
 
     $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($problem in $metadataProblems) { $problems.Add([string]$problem) }
     foreach ($problem in @($aCapture.problems) + @($bCapture.problems) + @($aLogs.problems) + @($bLogs.problems)) {
         $problems.Add([string]$problem)
     }
@@ -280,8 +363,10 @@ try {
             a = @($aLogs.files)
             b = @($bLogs.files)
         }
+        capture_metadata = [pscustomobject]@{ a = $captureMetadata['A']; b = $captureMetadata['B'] }
+        pixel_audit = $pixelAuditSummary
         problems = $problems.ToArray()
-        interpretation = 'Evidence inventory only. This report does not evaluate image quality, pixel regions, frame rate, game correctness, online subsystem behavior, or test pass/fail.'
+        interpretation = 'Quantitative evidence inventory and pixel metrics only. Metrics do not constitute a subjective visual-quality judgement, game correctness pass, online subsystem validation, or automatic A/B winner decision.'
         safety = [pscustomobject]@{
             scope = 'This report-builder execution only; earlier workflow steps are not represented.'
             godot_launched = $false
@@ -332,6 +417,22 @@ try {
     }
 
     $lines.Add('')
+    $lines.Add('## Pixel and performance metrics')
+    $lines.Add('')
+    if ($null -eq $pixelAuditSummary) {
+        $lines.Add('Pixel audit unavailable.')
+    } else {
+        $lines.Add(('- Mean absolute channel difference: {0:N4}' -f $pixelAuditSummary.mean_absolute_channel_difference))
+        $lines.Add(('- Changed pixel fraction (>8): {0:P3}' -f $pixelAuditSummary.changed_pixel_fraction_over_8))
+        $lines.Add(('- White-ball clipped fraction A/B: {0:P3} / {1:P3}' -f $pixelAuditSummary.white_ball_clipped_fraction_a, $pixelAuditSummary.white_ball_clipped_fraction_b))
+        $lines.Add(('- Red-ball mean clipped fraction A/B: {0:P3} / {1:P3}' -f $pixelAuditSummary.red_balls_mean_clipped_fraction_a, $pixelAuditSummary.red_balls_mean_clipped_fraction_b))
+    }
+    if ($captureMetadata.ContainsKey('A') -and $captureMetadata.ContainsKey('B')) {
+        $lines.Add(('- Mean FPS A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.mean_fps, $captureMetadata.B.mean_fps))
+        $lines.Add(('- P95 FPS A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.p95_fps, $captureMetadata.B.p95_fps))
+        $lines.Add(('- P95 frame time A/B: {0:N2} ms / {1:N2} ms' -f $captureMetadata.A.p95_frame_ms, $captureMetadata.B.p95_frame_ms))
+    }
+    $lines.Add('')
     $lines.Add('## Issues')
     $lines.Add('')
     if ($problems.Count -eq 0) {
@@ -355,7 +456,7 @@ try {
     }
     $lines.Add('## Scope and limitations')
     $lines.Add('')
-    $lines.Add('This is an evidence inventory, not a visual-quality judgement or pixel audit. Matching names and dimensions do not prove identical camera state or comparable rendering conditions. Log contents are not copied into this report; only file names, sizes, and hashes are recorded.')
+    $lines.Add('This report includes quantitative pixel and frame-time metrics when paired capture metadata is present. These metrics are diagnostic evidence, not an automatic quality pass or A/B winner. Matching image dimensions alone do not prove identical camera state or comparable rendering conditions. Log contents are not copied into this report; only file names, sizes, and hashes are recorded.')
     $lines.Add('')
     $lines.Add('No game was launched, no game source was modified, no network or credential store was accessed, no report was uploaded, and no files were deleted.')
 
