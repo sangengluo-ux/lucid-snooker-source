@@ -32,7 +32,7 @@ Last updated: 2026-12-29 (UTC)
 
 The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow passed in GitHub Actions run 52385166048: four PowerShell scripts parsed, the report builder passed static safety checks, and a disposable A/B PNG fixture generated a valid one-pair report. This is CI evidence only, not runtime acceptance on the user's PC.
 
-The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. The minimal project/scene capture template, test-copy animation pinning helper, and single-commit allowlisted source stager now exist. A/B-specific source staging, Godot runtime validation, capture execution, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
+The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. The isolated project template, immutable A/B source stager, test-copy animation pinning, gated Godot capture runner, 120-frame performance sampling, per-ball ROI pixel audit, and combined report generation now exist as branch prototypes. Godot runtime validation on the user's PC, preview shortcut, queue integration, secure report upload, and deployment remain unimplemented.
  
 ## Current task
 
@@ -80,3 +80,14 @@ The template still requires the full immutable source staging module and a compl
 Added `VISUAL_SOURCE_ALLOWLIST.json` with 56 exact paths and Git blob SHA-1 values pinned to visual commit `8b0666291d563073992bad4fa454220266b0c8af`. Added `Stage-LucidVisualSource.ps1`, which downloads only those paths from the fixed raw GitHub host and verifies Git blob hashes before accepting them. It rejects path traversal, reparse points, and overwrites, and writes only under the agent-owned run root. The normal project configuration and protected startup files are excluded.
 
 This is a single pinned-baseline staging prototype, not the A/B source copier. It has not been run locally or deployed. The updated Windows static-check workflow is intended to parse and inspect the stager; its run result is not yet confirmed.
+
+
+## A/B capture and pixel audit prototype — 2026-12-29
+
+Added `Stage-LucidVisualAB.ps1` and `Invoke-LucidVisualAB.ps1`. The A/B stager validates immutable commits against the current visual branch, rejects non-allowlisted diffs, stages only 56 verified visual resources, copies the isolated harness template, and applies the same test-only deterministic patch to each side.
+
+The gated local runner requires an explicit `-ConfirmNonGamingSession`, checks known Steam/Epic/Xbox/GOG/Ubisoft/EA game install paths and fullscreen foreground windows, uses only the fixed Godot 4.7.2 GUI executable, performs a headless import/parse pass, then captures A and B in a windowed session. It writes screenshots directly into each agent-owned `captures` folder and tracks the exact Godot PID/start time; if a game appears it stops only that exact process and defers. The game-detection logic is a first-pass heuristic and still requires local acceptance against representative games and ordinary full-screen video.
+
+The harness now records 120 frame-time samples and screen-space ROIs for all 22 balls. `New-LucidVisualPixelAudit.ps1` plus `LucidPixelAudit.cs` compares paired screenshots and reports global pixel difference, clipping/brightness/saturation, white-ball highlight clipping, and red-ball clipping. `New-LucidVisualReport.ps1` combines pixel metrics and A/B performance summaries.
+
+Windows CI run 52485618939 completed successfully for the PowerShell parsers, static safety checks, allowlist dependency closure, isolated project configuration, and pixel-audit C# fixture. This is CI/static evidence only. The actual Godot 4.7.2 project import, GDScript parser, visual capture, frame-time measurements, and local game-detection behavior have not yet been validated on the user's PC. Do not install or run unattended yet.
