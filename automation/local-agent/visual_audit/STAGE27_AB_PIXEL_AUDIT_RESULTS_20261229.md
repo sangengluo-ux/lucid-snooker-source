@@ -23,16 +23,18 @@ The user's Windows PC completed both isolated Forward+ graphical captures with G
 | White-ball ROI clipped fraction | `35.821%` | `35.821%` |
 | Red-balls mean ROI clipped fraction | `35.413%` | `35.700%` |
 
-The red-ball clipped fraction increased by `0.287` percentage points in B. The white-ball clipped fraction did not change.
+The printed red ROI average was 35.413% for A and 35.700% for B. **This must not be interpreted as a measured increase in white specular-highlight clipping.**
 
-The C# pixel audit defines an ROI pixel as clipped when any one RGB channel is at least 250. The white-ball metric averages this clipped fraction over valid white-ball ROIs; the red-ball metric averages it over valid red-ball ROIs. These are localized diagnostic measurements, not a claim that the entire ball or image is uniformly overexposed.
+The C# pixel audit's `clipped_any_fraction` counts a pixel when any one RGB channel is at least 250. In saturated red balls, the red albedo channel can naturally approach 255 even away from a neutral/white specular highlight. The printed red ROI average therefore conflates red-channel saturation with highlight clipping. The same any-channel metric is a broad threshold statistic for the ivory white ball, not a precise measurement of the white highlight core. Each `BallRoiMetrics` record also contains `near_white_fraction`, which requires all three RGB channels to be at least 250; that field is more useful for neutral/white highlight analysis, but the current console summary does not aggregate it.
 
 ## Interpretation
 
 1. The global A/B image difference is extremely small: mean absolute channel difference `0.0006` on an 8-bit channel scale and only `0.001%` changed pixels above the audit threshold.
-2. The tested roughness increase from `0.20` to `0.24` did not reduce the white-ball clipped fraction.
-3. The red-ball clipped fraction was slightly higher in B, not lower.
-4. These metrics do not establish a visual winner. The local inventory status `READY_FOR_VISUAL_REVIEW` means the report found the expected paired evidence and metadata; it is not a quality acceptance status.
+2. The broad any-channel white-ball summary is unchanged; it does not by itself establish whether the neutral highlight core changed.
+3. The red-ball any-channel summary is not a valid standalone specular-clipping comparison because it includes saturated red albedo pixels.
+4. The two overview screenshots supplied by the user are visually almost indistinguishable. At this wide camera angle the ball highlight detail is too small for a confident material-quality comparison.
+5. Stage 26 close-up measurements are more diagnostic: roughness 0.20→0.24 left the main white-ball highlight clipped; the RGB≥245 white-ball area increased 3.52%, while pure-white count fell only 1.76%. Red-ball pure-white counts fell modestly (about 2.6%), but the main fixed center sample remained clipped. This indicates marginal highlight redistribution, not a resolved highlight problem.
+6. These metrics do not establish a visual winner. The local inventory status `READY_FOR_VISUAL_REVIEW` means the report found the expected paired evidence and metadata; it is not a quality acceptance status.
 
 ## Runtime notices
 
