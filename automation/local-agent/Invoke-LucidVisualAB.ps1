@@ -123,6 +123,20 @@ function Get-GitBlobSha1([string]$Path) {
 
 function Test-GameActivity([int]$IgnoreProcessId = 0) {
     $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop')
+    $knownGameNames = @(
+        'cs2', 'csgo', 'valorant', 'valorant-win64-shipping', 'r5apex', 'apex',
+        'fortniteclient-win64-shipping', 'overwatch', 'overwatch2', 'tslgame',
+        'pubg', 'gta5', 'gta5_enhanced', 'cyberpunk2077', 'eldenring',
+        'bg3', 'starfield', 'destiny2', 'dota2', 'leagueclient',
+        'genshinimpact', 'yuanshen', 'honkaistarrail', 'zenlesszonezero',
+        'minecraft.windows', 'minecraftlauncher', 'robloxplayerbeta',
+        'rocketleague', 'warframe', 'warthunder', 'escapefromtarkov',
+        'monsterhunterwilds', 'blackmythwukong', 'deltaforceclient',
+        'efootball', 'fc24', 'fc25', 'forzahorizon5', 'f1_24',
+        'palworld', 'valheim', 'rust', 'dayz', 'arma3', 'armareforger',
+        'readyornot', 'rainbowsix', 'r6', 'battlefield', 'cod',
+        'modernwarfare', 'fallguys_client', 'helldivers2', 'hogwartslegacy'
+    )
     $safeFullscreenNames = @(
         'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi',
         'vlc', 'potplayer', 'mpv', 'wmplayer', 'moviesandtv', 'photos',
@@ -143,6 +157,7 @@ function Test-GameActivity([int]$IgnoreProcessId = 0) {
             if ($process.HasExited -or $process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
             $name = $process.ProcessName.ToLowerInvariant()
             if ($knownLauncherNames -contains $name) { continue }
+            if ($knownGameNames -contains $name) { return $true }
             $exePath = $process.MainModule.FileName
             if ([string]::IsNullOrWhiteSpace($exePath)) { continue }
             $normalized = $exePath.ToLowerInvariant()
