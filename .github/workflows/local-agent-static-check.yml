@@ -77,6 +77,48 @@ jobs:
             }
           }
           Write-Host 'HARNESS_DETERMINISM_PATCHER_STATIC_SAFETY_OK'
+
+          $patchFixtureRoot = 'D:\\Godot\\test\\LucidSnookerTestAgent\\runs\\ci-determinism-fixture'
+          try {
+            New-Item -ItemType Directory -Force -Path $patchFixtureRoot | Out-Null
+            @'
+shader_type spatial;
+void fragment() {
+    float t = TIME + 1.0;
+    ALBEDO = vec3(sin(TIME + t));
+}
+'@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Encoding UTF8
+            @'
+func _process(delta: float) -> void :
+    _clear_sightline()
+    elapsed += delta
+    if elapsed > 10.0:
+        elapsed = 0.0
+    for mat in walls:
+        mat.set_shader_parameter("blend", 0.5)
+
+func _perimeter(rim: Array) -> void :
+    pass
+'@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Encoding UTF8
+
+            & $determinismPath -StageRoot $patchFixtureRoot
+            $patchedShader = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Raw
+            $patchedArena = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Raw
+            $patchRecord = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
+            if ($patchedShader -match '\\bTIME\\b' -or $patchedShader -notmatch '0.0' -or
+                $patchedArena -notmatch '_clear_sightline\\(\\)' -or
+                $patchedArena -notmatch 'set_shader_parameter\\("blend", 1.0\\)' -or
+                $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+                $patchRecord.patches.Count -ne 2 -or
+                $patchRecord.production_source_modified -ne $false) {
+              throw 'Determinism patch integration fixture returned an unexpected result.'
+            }
+            Write-Host 'HARNESS_DETERMINISM_PATCHER_WINDOWS_INTEGRATION_OK'
+          } finally {
+            if (Test-Path -LiteralPath $patchFixtureRoot) {
+              Remove-Item -LiteralPath $patchFixtureRoot -Recurse -Force
+            }
+          }
           
           # Run a disposable Windows integration fixture against the local report builder.
           $fixtureId = 'ci-fixture-001'
