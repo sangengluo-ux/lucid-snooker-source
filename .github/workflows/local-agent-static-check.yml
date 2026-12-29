@@ -344,7 +344,13 @@ jobs:
             'media/venue/B.jpg',
             'media/venue/C.png',
             'media/venue/Home.png',
-            'media/venue/corner.png'
+            'media/venue/corner.png',
+            'media/lucid.jpg',
+            'media/leather.jpg',
+            'external-assets/texturecan-snooker-cloth/fabrics_0075_color_1k.jpg',
+            'external-assets/texturecan-snooker-cloth/fabrics_0075_normal_opengl_1k.png',
+            'external-assets/texturecan-snooker-cloth/fabrics_0075_roughness_1k.jpg',
+            'external-assets/texturecan-snooker-cloth/fabrics_0075_ao_1k.jpg'
           )
           foreach ($resourcePath in $dynamicResources) {
             if (-not $allowed.ContainsKey($resourcePath)) {
