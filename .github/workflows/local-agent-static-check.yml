@@ -88,7 +88,7 @@ jobs:
           if ($runControl -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|Remove-Item|Invoke-Expression|ScriptBlock::Create') {
             throw 'Run-control helper contains network, process, deletion, or dynamic-code primitives.'
           }
-          foreach ($requiredMarker in @('LOCALAPPDATA', 'stop.request', 'pause.request', 'ReparsePoint')) {
+          foreach ($requiredMarker in @('LOCALAPPDATA', 'stop-run.request', 'stop.request', 'pause.request', 'ReparsePoint')) {
             if ($runControl -notmatch [regex]::Escape($requiredMarker)) {
               throw "Run-control helper is missing required marker: $requiredMarker"
             }
@@ -117,7 +117,7 @@ jobs:
             if ((Get-LucidRunControlRequest) -ne 'PAUSE') {
               throw 'Run-control fixture did not recognize pause.request.'
             }
-            Set-Content -LiteralPath (Join-Path $controlFixtureRoot 'stop.request') -Value 'stop' -Encoding ASCII
+            Set-Content -LiteralPath (Join-Path $controlFixtureRoot 'stop-run.request') -Value 'stop' -Encoding ASCII
             if ((Get-LucidRunControlRequest) -ne 'STOP') {
               throw 'Run-control fixture did not give stop.request precedence.'
             }
