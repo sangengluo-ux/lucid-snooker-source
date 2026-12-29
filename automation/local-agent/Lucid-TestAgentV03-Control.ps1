@@ -136,11 +136,11 @@ function Update-Panel {
         'COMPLETED' { $phaseStatus.ForeColor = [System.Drawing.Color]::ForestGreen }
         'CAPTURE_FAILED_PRESERVED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
         'RETRY_LIMIT_REACHED' { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
-        { if (-not $running -and $rawStatus -in @('STAGING','CAPTURING')) { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick } }
         'PAUSED_BY_USER' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
         'DEFERRED_GAME_RUNNING' { $phaseStatus.ForeColor = [System.Drawing.Color]::DarkOrange }
         default { $phaseStatus.ForeColor = [System.Drawing.Color]::FromArgb(45, 78, 116) }
     }
+    if (-not $running -and $rawStatus -in @('STAGING','CAPTURING')) { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
 
     $noticeKey = $taskId + '|' + $rawStatus
     if (-not [string]::IsNullOrWhiteSpace($taskId) -and $noticeKey -ne $script:lastNotificationKey) {
