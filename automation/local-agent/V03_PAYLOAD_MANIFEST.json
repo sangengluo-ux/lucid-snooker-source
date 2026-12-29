@@ -2,7 +2,7 @@
   "schema": "lucid-snooker-v03-payload-v1",
   "version": "0.3.0",
   "repository": "sangengluo-ux/lucid-snooker-source",
-  "payload_source_commit": "a17241e614e5bf8322e6552e9a69f50de47c5b06",
+  "payload_source_commit": "f9f32bd45fd0574114ccb8eaa977b15265626272",
   "files": [
     {
       "path": "automation/local-agent/Lucid-TestAgentV03.ps1",
@@ -38,7 +38,7 @@
     },
     {
       "path": "automation/local-agent/New-LucidEvidenceBundle.ps1",
-      "git_blob_sha": "a72563e80c11c42fde8c527369d225510d05cf69"
+      "git_blob_sha": "fc694d296b2e4fd97954d00c362e6b1f94652f07"
     },
     {
       "path": "automation/local-agent/Upload-LucidVisualEvidence.ps1",
