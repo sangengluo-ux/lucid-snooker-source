@@ -223,7 +223,7 @@ jobs:
                   min_frame_ms = 15.0
                   max_frame_ms = 22.0
                   mean_fps = 59.9
-                  p95_fps = 57.1
+                  p05_fps = 57.1
                 }
                 ball_regions = $fixtureBalls
                 user_data_dir = 'C:\\CI\\LucidSnookerVisualHarness'
