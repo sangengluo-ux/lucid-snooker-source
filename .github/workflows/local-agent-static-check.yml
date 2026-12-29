@@ -124,7 +124,7 @@ jobs:
           if ($stager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|project\.godot|practice\.tscn|online\.gd|update_service') {
             throw 'Visual source stager contains a process, dynamic-code, deletion, or protected-project reference.'
           }
-          foreach ($requiredMarker in @('sangengluo-ux/lucid-snooker-source', 'visual/broadcast-ultra', 'raw.githubusercontent.com', 'source-stage-manifest.json', 'Get-FileHash', 'Security.Cryptography.SHA1', 'unlisted_files_downloaded')) {
+          foreach ($requiredMarker in @('sangengluo-ux/lucid-snooker-source', 'visual/broadcast-ultra', 'raw.githubusercontent.com', 'source-stage-manifest.json', 'Get-FileHash', 'Security.Cryptography.SHA1', 'unlisted_files_downloaded', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf')) {
             if ($stager -notmatch [regex]::Escape($requiredMarker)) {
               throw "Visual source stager is missing required marker: $requiredMarker"
             }
@@ -139,7 +139,7 @@ jobs:
           if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service|practice\.tscn') {
             throw 'A/B source stager contains a process, dynamic-code, deletion, or protected-game reference.'
           }
-          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json')) {
+          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf')) {
             if ($abStager -notmatch [regex]::Escape($requiredMarker)) {
               throw "A/B source stager is missing required marker: $requiredMarker"
             }
