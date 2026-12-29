@@ -87,3 +87,12 @@ Do not stage or load:
 ## Safety status
 
 Static dependency audit only. No Godot process was started. No EOS service or updater was invoked. No local files were modified. Automated capture, report upload, and preview remain disabled.
+
+
+## Pinned source allowlist and staging prototype — 2026-12-29
+
+A 56-file allowlist was added at `automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json`, pinned to immutable visual-branch commit `8b0666291d563073992bad4fa454220266b0c8af`. It contains the seven required scripts, visual shaders, Ultra table binary, arena GLB/binary assets, venue/audience images, cloth textures, and their required import sidecars. Each entry carries its Git blob SHA-1.
+
+`Stage-LucidVisualSource.ps1` downloads only those exact listed paths from the fixed `raw.githubusercontent.com` host and immutable commit URL, verifies each file's Git blob SHA-1 before accepting it, rejects path traversal and reparse points, and writes only below the agent-owned run folder. It does not fetch an archive or download unlisted files. The production project configuration, practice scene, online scripts, updater, and EOS addon are excluded.
+
+This stager currently supports the one pinned baseline commit only. It is not yet an A/B source copier: candidate commits require a separately reviewed commit-diff allowlist and per-commit blob manifest before staging. The stager has not been deployed or run on the user's PC.
