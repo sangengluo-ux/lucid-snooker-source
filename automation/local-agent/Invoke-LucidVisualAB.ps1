@@ -122,7 +122,7 @@ function Get-GitBlobSha1([string]$Path) {
 }
 
 function Test-GameActivity([int]$IgnoreProcessId = 0) {
-    $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop')
+    $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop', 'riotclientservices', 'riotclientux', 'rockstarlauncher', 'rockstarservice', 'goggalaxy', 'itch', 'playnite')
     $knownGameNames = @(
         'cs2', 'csgo', 'valorant', 'valorant-win64-shipping', 'r5apex', 'apex',
         'fortniteclient-win64-shipping', 'overwatch', 'overwatch2', 'tslgame',
