@@ -171,7 +171,8 @@ jobs:
             if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw 'Evidence ZIP was not created by the bundler.' }
             $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
             try {
-              $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+              $entries = @($zip.Entries | ForEach-Object { ([string]$_.FullName -replace '\\','/') })
+              foreach ($entryName in $entries) { Write-Host ("EVIDENCE_ZIP_ENTRY=" + $entryName) }
               foreach ($requiredEntry in @(
                 'A/captures/lucid_visual_capture.png',
                 'B/captures/lucid_visual_capture.png',
