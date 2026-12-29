@@ -17,6 +17,7 @@ $Repository = 'sangengluo-ux/lucid-snooker-source'
 $SourceBranch = 'visual/broadcast-ultra'
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $RunPath = [IO.Path]::GetFullPath($RunDirectory)
+$EncodedBranch = [Uri]::EscapeDataString($SourceBranch)
 $OwnedPrefix = $OwnedRoot.TrimEnd('\') + '\'
 $CommitA = $CommitA.ToLowerInvariant()
 $CommitB = $CommitB.ToLowerInvariant()
@@ -27,6 +28,8 @@ $ownedItem = Get-Item -LiteralPath $OwnedRoot -Force
 if (($ownedItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Agent-owned runs root reparse point rejected.' }
 if (-not $RunPath.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'RunDirectory must be beneath the fixed agent-owned runs root.' }
 if (-not (Test-Path -LiteralPath $RunPath -PathType Container)) { throw 'RunDirectory must already exist.' }
+$drive = Get-PSDrive -Name ([IO.Path]::GetPathRoot($RunPath).TrimEnd('\\').TrimEnd(':')) -ErrorAction Stop
+if ($drive.Free -lt 30GB) { throw 'Disk free space is below the required 30 GB reserve; staging is deferred.' }
 
 $cursor = $RunPath
 while ($cursor.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
@@ -58,7 +61,7 @@ if ($allowPaths.Count -ne $manifest.files.Count) { throw 'Duplicate paths exist 
 
 $headers = @{ 'User-Agent' = 'LucidSnookerTestAgent'; 'Accept' = 'application/vnd.github+json' }
 $apiRoot = 'https://api.github.com/repos/' + $Repository
-$branchInfo = Invoke-RestMethod -Uri ($apiRoot + '/branches/' + $SourceBranch) -Headers $headers -TimeoutSec 30
+$branchInfo = Invoke-RestMethod -Uri ($apiRoot + '/branches/' + $EncodedBranch) -Headers $headers -TimeoutSec 30
 $branchHead = [string]$branchInfo.commit.sha
 if ($branchHead -notmatch '^[0-9a-f]{40}$') { throw 'Could not resolve the visual branch head.' }
 
