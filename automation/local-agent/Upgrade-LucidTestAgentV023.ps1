@@ -135,8 +135,9 @@ foreach ($relative in $legacyHashes.Keys) {
     if ($legacyHashes[$relative] -ne $newHashes[$relative]) { $changedPaths += $relative }
 }
 $expectedChanges = @('Start-LucidVisualPreview.ps1', 'harness-template/visual_harness.gd')
-if ($changedPaths.Count -ne 2 -or
-    -not ($expectedChanges | ForEach-Object { $changedPaths -contains $_ } | Where-Object { -not $_ } | Measure-Object).Count -eq 0) {
+$unexpectedChanges = @($changedPaths | Where-Object { $_ -notin $expectedChanges })
+$missingChanges = @($expectedChanges | Where-Object { $_ -notin $changedPaths })
+if ($changedPaths.Count -ne 2 -or $unexpectedChanges.Count -ne 0 -or $missingChanges.Count -ne 0) {
     throw 'The V0.2.3 update must change only the preview launcher and fail-fast visual harness.'
 }
 
@@ -156,6 +157,10 @@ foreach ($entry in $legacyManifest.files) {
     if (-not (Test-Path -LiteralPath $localPath -PathType Leaf)) { throw "Installed V0.2.2 file is missing: $relative" }
     if ((Get-GitBlobSha1 ([IO.File]::ReadAllBytes($localPath))) -ne [string]$entry.git_blob_sha) { throw "Installed V0.2.2 file failed hash verification: $relative" }
 }
+
+$StagingRoot = Join-Path $InstallRoot ('v023-staging-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $StagingRoot | Out-Null
+Assert-PathTreeNoReparse -BasePath $InstallRoot -TargetPath $StagingRoot
 
 $updates = New-Object System.Collections.Generic.List[object]
 foreach ($entry in $newManifest.files) {
@@ -184,10 +189,6 @@ foreach ($entry in $newManifest.files) {
 }
 
 if ($updates.Count -ne 2) { throw 'Exactly two V0.2.3 payload files must be downloaded.' }
-
-$StagingRoot = Join-Path $InstallRoot ('v023-staging-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $StagingRoot | Out-Null
-Assert-PathTreeNoReparse -BasePath $InstallRoot -TargetPath $StagingRoot
 
 $replaced = New-Object System.Collections.Generic.List[object]
 $backupPaths = @{}
@@ -246,7 +247,8 @@ try {
     Write-Host 'Existing desktop shortcuts, V0.1 monitor, startup settings, and game files were not changed.'
     Write-Host 'The first preview launch will import the isolated A-stage resources before opening the Godot window.'
 } catch {
-    foreach ($update in @($replaced.ToArray()) | Select-Object -Reverse) {
+    for ($rollbackIndex = $replaced.Count - 1; $rollbackIndex -ge 0; $rollbackIndex--) {
+        $update = $replaced[$rollbackIndex]
         $backupPath = $backupPaths[$update.RelativePath]
         if ($backupPath -and (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
             Copy-Item -LiteralPath $backupPath -Destination $update.LocalPath -Force
