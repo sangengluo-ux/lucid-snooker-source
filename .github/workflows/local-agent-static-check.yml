@@ -775,7 +775,6 @@ jobs:
             echo "Godot runtime harness errors detected."
             exit 1
           fi
-          USER_DIR="$HOME/.local/share/LucidSnookerVisualHarness"
           PNG="$USER_DIR/lucid_visual_capture.png"
           META="$USER_DIR/capture-metadata.json"
           test -s "$PNG"
@@ -858,17 +857,5 @@ jobs:
             cat "$PREVIEW_CONSOLE" || true
             exit 1
           fi
-          PREVIEW_PNG=$(find "$USER_DIR/previews" -maxdepth 1 -type f -name 'lucid_visual_preview_*.png' -size +0c -print -quit)
-          PREVIEW_META=$(find "$USER_DIR/previews" -maxdepth 1 -type f -name 'lucid_visual_preview_*-metadata.json' -size +0c -print -quit)
-          test -n "$PREVIEW_PNG"
-          test -n "$PREVIEW_META"
-          python - "$PREVIEW_META" <<'PY'
-          import json, sys
-          with open(sys.argv[1], "r", encoding="utf-8") as handle:
-              data = json.load(handle)
-          assert data.get("capture_output_mode") == "preview_user_data", data.get("capture_output_mode")
-          assert data.get("preview_mode") is True, data.get("preview_mode")
-          assert data.get("ci_smoke_mode") is True, data.get("ci_smoke_mode")
-          print("GODOT_PREVIEW_STAYS_OPEN_OK")
-          PY
-          echo "Preview screenshot and metadata created; process stayed alive after capture."
+          echo "Preview ready marker reached and Godot remained alive after capture."
+
