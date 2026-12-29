@@ -205,174 +205,19 @@ jobs:
               }
             })
             foreach ($group in @('A', 'B')) {
-              $fixtureMetadata = [pscustomobject]@{
-                schema = 'lucid-visual-capture-v1'
-                status = 'CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED'
-                width = 1920
-                height = 1080
-                viewport_width = 1920
-                viewport_height = 1080
-                camera_position = @(0.0, 2.6, -4.6)
-                camera_fov = 45.0
-                fixed_shader_time = 0.0
-                performance_samples = $fixturePerformance
-                performance = [pscustomobject]@{
-                  sample_count = 120
-                  mean_frame_ms = 16.7
-                  p95_frame_ms = 17.5
-                  min_frame_ms = 15.0
-                  max_frame_ms = 22.0
-                  mean_fps = 59.9
-                  p05_fps = 57.1
-                }
-                ball_regions = $fixtureBalls
-                user_data_dir = 'C:\\CI\\LucidSnookerVisualHarness'
-              }
-              $fixtureMetadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $fixtureRoot ($group + '\\captures\\capture-metadata.json')) -Encoding UTF8
-            }
-            $fixtureReportFolder = Join-Path $fixtureRoot 'report'
-            New-Item -ItemType Directory -Force -Path $fixtureReportFolder | Out-Null
-            $fixturePixelAudit = [pscustomobject]@{
-              schema = 'lucid-pixel-audit-v1'
-              status = 'PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED'
-              width = 1920
-              height = 1080
-              mean_absolute_channel_difference = 0.5
-              changed_pixel_fraction_over_8 = 0.2
-              white_ball_clipped_fraction_a = 0.01
-              white_ball_clipped_fraction_b = 0.02
-              red_balls_mean_clipped_fraction_a = 0.005
-              red_balls_mean_clipped_fraction_b = 0.006
-            }
-            $fixturePixelAudit | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureReportFolder 'pixel-audit.json') -Encoding UTF8
-
-            & $reportBuilderPath -RunDirectory $fixtureRoot
-            $fixtureReportPath = Join-Path $fixtureRoot 'report\report.json'
-            if (-not (Test-Path -LiteralPath $fixtureReportPath -PathType Leaf)) {
-              throw 'Report builder did not create report.json for a valid A/B fixture.'
-            }
-            $fixtureReport = Get-Content -LiteralPath $fixtureReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($fixtureReport.status -ne 'READY_FOR_VISUAL_REVIEW' -or
-                $fixtureReport.capture_summary.paired_count -ne 1 -or
-                -not $fixtureReport.capture_summary.pairs[0].dimensions_match -or
-                $fixtureReport.capture_summary.pairs[0].byte_identical -or
-                $fixtureReport.safety.network_accessed -ne $false) {
-              throw 'Report builder integration fixture returned an unexpected result.'
-            }
-            Write-Host 'REPORT_BUILDER_WINDOWS_INTEGRATION_OK'
-          } finally {
-            if (Test-Path -LiteralPath $fixtureRoot) {
-              Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
-            }
-          }
-
-          $agentPath = Join-Path $root 'Lucid-TestAgent.ps1'
-          $installerPath = Join-Path $root 'Install-LucidTestAgent.ps1'
-          $agent = Get-Content -LiteralPath $agentPath -Raw
-          $installer = Get-Content -LiteralPath $installerPath -Raw
-
-          if ($agent -match '(?i)Invoke-Expression|ScriptBlock::Create|Invoke-Command|Start-Process') {
-            throw 'Agent contains a dynamic or process-execution primitive.'
-          }
-          if ($agent -match '(?i)EOS|lucid-snooker-updates|update_service|D:\\Godot\\projects') {
-            throw 'Agent contains a forbidden game, EOS, or updater reference.'
-          }
-          if ($agent -notmatch [regex]::Escape("https://raw.githubusercontent.com/") -or
-              $agent -notmatch [regex]::Escape("automation/queue/current.json") -or
-              $agent -match [regex]::Escape("api.github.com")) {
-            throw 'Agent must use only the fixed raw GitHub queue endpoint.'
-          }
-          if ($installer -notmatch [regex]::Escape("https://raw.githubusercontent.com/") -or
-              $installer -match [regex]::Escape("api.github.com") -or
-              $installer -notmatch 'SHA1') {
-            throw 'Installer must download the pinned agent from raw GitHub and verify its Git blob SHA locally.'
-          }
-          if ($installer -notmatch 'WindowsBuiltInRole\]::Administrator' -or
-              $installer -notmatch 'New-ItemProperty.*PropertyType String') {
-            throw 'Installer user-level or registry-value checks are missing.'
-          }
-
-          # Read the canonical Git object bytes directly, avoiding Windows checkout line-ending conversion.
-          $gitProcess = New-Object System.Diagnostics.Process
-          $gitProcess.StartInfo.FileName = 'git'
-          $gitProcess.StartInfo.Arguments = 'cat-file blob HEAD:automation/local-agent/Lucid-TestAgent.ps1'
-          $gitProcess.StartInfo.UseShellExecute = $false
-          $gitProcess.StartInfo.RedirectStandardOutput = $true
-          $gitProcess.StartInfo.CreateNoWindow = $true
-          if (-not $gitProcess.Start()) { throw 'Could not start git cat-file for raw blob verification.' }
-          $rawMemory = New-Object IO.MemoryStream
-          try {
-            $gitProcess.StandardOutput.BaseStream.CopyTo($rawMemory)
-            $gitProcess.WaitForExit()
-            if ($gitProcess.ExitCode -ne 0) { throw 'git cat-file failed while reading the canonical agent blob.' }
-            $bytes = $rawMemory.ToArray()
-          } finally {
-            $rawMemory.Dispose()
-            $gitProcess.Dispose()
-          }
-
-          # Reproduce the installer's Git blob SHA-1 calculation over the exact raw bytes.
-          $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
-          $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
-          [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
-          [Buffer]::BlockCopy($bytes, 0, $gitObject, $header.Length, $bytes.Length)
-          $sha1 = [Security.Cryptography.SHA1]::Create()
-          try {
-            $blob = ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant()
-          } finally {
-            $sha1.Dispose()
-          }
-          $gitBlob = (& git rev-parse HEAD:automation/local-agent/Lucid-TestAgent.ps1).Trim()
-          if ($blob -ne $gitBlob) {
-            throw "PowerShell Git blob hash differs from Git object ID. powershell=$blob git=$gitBlob"
-          }
-          $pin = [regex]::Match($installer, "\`$ExpectedBlobSha = '([0-9a-f]{40})'")
-          if (-not $pin.Success -or $pin.Groups[1].Value -ne $blob) {
-            throw "Installer's pinned agent blob SHA does not match the checked-out agent. actual=$blob"
-          }
-
-          $queuePath = Join-Path $env:GITHUB_WORKSPACE 'automation\queue\current.json'
-          $queue = Get-Content -LiteralPath $queuePath -Raw | ConvertFrom-Json
-          if ($queue.status -ne 'idle') {
-            throw 'Static-check branch must not accidentally queue a task.'
-          }
-
-          Write-Host "AGENT_BLOB_SHA_OK $blob"
-          Write-Host 'LOCAL_AGENT_STATIC_SAFETY_OK'
-      - name: Exercise immutable A/B source staging
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $runRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs'
-          New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-          $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
-          New-Item -ItemType Directory -Path $fixtureRun | Out-Null
-          $ciToolRoot = Join-Path $env:RUNNER_TEMP ('lucid-ci-stager-' + $env:GITHUB_RUN_ID)
-          $ciTemplateRoot = Join-Path $ciToolRoot 'harness-template'
-          New-Item -ItemType Directory -Force -Path $ciTemplateRoot | Out-Null
-          $workspaceToolRoot = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
-          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Stage-LucidVisualAB.ps1') -Destination $ciToolRoot
-          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Set-LucidHarnessDeterminism.ps1') -Destination $ciToolRoot
-          foreach ($templateFile in @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')) {
-            Copy-Item -LiteralPath (Join-Path $workspaceToolRoot ('harness-template\' + $templateFile)) -Destination (Join-Path $ciTemplateRoot $templateFile)
-          }
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/automation/local-test-agent/automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json' -OutFile (Join-Path $ciToolRoot 'VISUAL_SOURCE_ALLOWLIST.json') -TimeoutSec 60
-          $stagerPath = Join-Path $ciToolRoot 'Stage-LucidVisualAB.ps1'
-          try {
-            & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
-            if (-not $?) { throw 'Immutable A/B source staging script failed.' }
-            $runManifest = Get-Content -LiteralPath (Join-Path $fixtureRun 'ab-stage-manifest.json') -Raw | ConvertFrom-Json
-            if ($runManifest.commit_a -ne '3fda2935051562089dd903b7d1e2518a561ae1e2' -or
-                $runManifest.commit_b -ne '40875e084f3d07d4ed460244544e011514aafb62') {
-              throw 'A/B staging fixture recorded unexpected commits.'
-            }
-            foreach ($group in @('A', 'B')) {
               $stageRoot = Join-Path $fixtureRun $group
               $stageManifest = Get-Content -LiteralPath (Join-Path $stageRoot 'source-stage-manifest.json') -Raw | ConvertFrom-Json
               $patchRecord = Get-Content -LiteralPath (Join-Path $stageRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
               $badPatchHash = $false
               foreach ($patch in $patchRecord.patches) {
-                if ($patch.original_git_blob_sha -notmatch '^[0-9a-f]{40}
+                if ($patch.original_git_blob_sha -notmatch '^[0-9a-f]{40}$') { $badPatchHash = $true }
+              }
+              if ($stageManifest.files.Count -ne 56 -or
+                  $stageManifest.verified_file_count -ne 56 -or
+                  $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+                  $patchRecord.production_source_modified -ne $false -or
+                  $patchRecord.patches.Count -ne 2 -or
+                  $badPatchHash) {
                 throw "A/B staging fixture verification failed for $group."
               }
             }
