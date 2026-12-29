@@ -78,7 +78,7 @@ The report builder is currently a branch prototype. It is not yet wired into the
 
 ## Capture metadata and quantitative pixel evidence
 
-The isolated harness writes one lossless PNG and one `capture-metadata.json` per A/B side. Metadata records the fixed 1920×1080 viewport, camera transform/FOV, 24 warm-up frames, 120 frame-time samples, mean/P95 frame time and FPS, and the projected screen-space center/radius of each of the 22 balls.
+The isolated harness writes one lossless PNG and one `capture-metadata.json` per A/B side. Metadata records the fixed 1920×1080 viewport, camera transform/FOV, 24 warm-up frames, 120 frame-time samples, mean/P95 frame time, mean FPS, and P05 FPS estimate, and the projected screen-space center/radius of each of the 22 balls.
 
 `New-LucidVisualPixelAudit.ps1` validates both source-stage manifests and deterministic patch records, checks that A/B camera and ball ROI metadata match, then invokes `LucidPixelAudit.cs` to compare the paired PNGs. The audit reports global mean absolute channel difference, changed-pixel fraction, overall brightness/saturation/clipping statistics, and per-ball clipped-pixel fractions. White-ball and red-ball highlight clipping are summarized separately.
 
