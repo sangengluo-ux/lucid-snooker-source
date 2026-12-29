@@ -1,0 +1,76 @@
+extends Node3D
+
+const BaseView = preload("res://base_view.gd")
+const Table = preload("res://table_physics.gd")
+
+const CAPTURE_WIDTH := 1920
+const CAPTURE_HEIGHT := 1080
+const CAPTURE_NAME := "lucid_visual_capture.png"
+const FIXED_SHADER_TIME := 0.0
+
+func _ready() -> void:
+	# Fixed window/viewport and camera. This harness does not load the practice scene.
+	var base := BaseView.new()
+	base.name = "VisualBase"
+	add_child(base)
+
+	var camera := Camera3D.new()
+	camera.name = "HarnessCamera"
+	camera.position = Vector3(0.0, 3.35, 4.85)
+	camera.fov = 39.0
+	camera.near = 0.05
+	camera.far = 100.0
+	add_child(camera)
+	camera.look_at(Vector3(0.0, 0.02, 0.0), Vector3.UP)
+	camera.current = true
+
+	var balls: Array[Table.Ball] = []
+	# Fixed opening layout: cue ball, then a compact red cluster and representative colours.
+	balls.append(Table.Ball.new(Vector2(-0.82, 0.0), 0))
+	balls.append(Table.Ball.new(Vector2(0.78, 0.0), 1))
+	balls.append(Table.Ball.new(Vector2(0.835, 0.045), 1))
+	balls.append(Table.Ball.new(Vector2(0.835, -0.045), 1))
+	balls.append(Table.Ball.new(Vector2(0.89, 0.0), 1))
+	balls.append(Table.Ball.new(Vector2(-1.18, 0.0), 2))
+	balls.append(Table.Ball.new(Vector2(-1.18, 0.292), 3))
+	balls.append(Table.Ball.new(Vector2(-1.18, -0.292), 4))
+	balls.append(Table.Ball.new(Vector2(0.0, 0.0), 5))
+	base.show_balls(balls)
+
+	# The staging step applies the harness-only audience shader time pin.
+	# Waiting allows table, venue, shader pipelines and the reflection probe to settle.
+	for frame in 24:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty():
+		push_error("VISUAL_HARNESS_CAPTURE_FAILED: viewport image is empty")
+		get_tree().quit(2)
+		return
+	var output_path := "user://" + CAPTURE_NAME
+	var err := image.save_png(output_path)
+	if err != OK:
+		push_error("VISUAL_HARNESS_CAPTURE_FAILED: save_png error " + str(err))
+		get_tree().quit(3)
+		return
+
+	var metadata := {
+		"schema": "lucid-visual-capture-v1",
+		"status": "CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED",
+		"width": image.get_width(),
+		"height": image.get_height(),
+		"camera_position": [camera.position.x, camera.position.y, camera.position.z],
+		"camera_fov": camera.fov,
+		"fixed_shader_time": FIXED_SHADER_TIME,
+		"warmup_frames": 24,
+		"capture_file": CAPTURE_NAME
+	}
+	var file := FileAccess.open("user://capture-metadata.json", FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(metadata, "\t"))
+		file.close()
+	print("VISUAL_HARNESS_CAPTURE_CREATED=", output_path)
+	print("VISUAL_HARNESS_METADATA=user://capture-metadata.json")
+	get_tree().quit(0)
