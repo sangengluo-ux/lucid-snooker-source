@@ -15,8 +15,9 @@ function Get-LucidRunControlRequest {
         throw 'Agent control root reparse point rejected.'
     }
 
+    # A dedicated stop-run marker avoids a race with the v0.1 monitor, which consumes stop.request to stop itself.
     # Stop takes precedence over pause. Neither marker is removed here.
-    foreach ($markerName in @('stop.request', 'pause.request')) {
+    foreach ($markerName in @('stop-run.request', 'stop.request', 'pause.request')) {
         $markerPath = Join-Path $installRoot $markerName
         if (Test-Path -LiteralPath $markerPath) {
             $markerItem = Get-Item -LiteralPath $markerPath -Force
@@ -24,7 +25,7 @@ function Get-LucidRunControlRequest {
                 ($markerItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                 throw "Agent control marker is not a regular file: $markerName"
             }
-            if ($markerName -eq 'stop.request') { return 'STOP' }
+            if ($markerName -eq 'stop-run.request' -or $markerName -eq 'stop.request') { return 'STOP' }
             return 'PAUSE'
         }
     }
