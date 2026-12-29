@@ -107,3 +107,19 @@ The Windows CI pipeline also passed PowerShell parser/static-safety checks and t
 GitHub Actions run `52489372648` completed with both jobs successful. Windows job `powershell-static-check` passed all six steps, including the previously failing immutable A/B staging fixture, project isolation/allowlist validation, and pixel-audit helper test. Godot job `godot-4-7-2-harness-parse` verified the official 4.7.2 editor archive, staged the pinned resources, imported them, and parsed the isolated project successfully. The runner itself has not yet been run on the user's PC; no graphical capture or unattended test was started.
 
 The next development gate is to add and test explicit pause/stop control handling and a safe local acceptance mode before connecting capture execution to the v0.1 queue. The monitor-only v0.1 installation remains unchanged.
+
+
+## V0.2 runtime smoke and control-panel checkpoint — 2026-12-29
+
+GitHub Actions run `52492013507` (run #170, commit `01c2bc8e3a8306bf0f97a7d8bba1bd208c43484e`) completed successfully with both jobs green.
+
+- Windows `powershell-static-check`: all six validation steps passed, including PowerShell 5.1 parsing, local run-control marker fixtures, control-panel safety checks, immutable A/B source staging, visual allowlist/project isolation, and pixel-audit helper tests.
+- Godot 4.7.2: verified the official archive, staged the pinned 56-file allowlist, imported resources, parsed the isolated scene and preloaded scripts, launched the harness under Xvfb using OpenGL Compatibility and Dummy audio, and created a 1920×1080 PNG plus capture metadata. The metadata validator confirmed CI smoke mode, eight frame samples, and all 22 ball ROIs.
+
+Added `Lucid-RunControl.ps1` for fixed local `pause.request`, `stop-run.request`, and `stop.request` marker handling. The runner checks these requests while waiting on its exact owned Godot process and only terminates that process after verifying PID, start time, and executable path. A dedicated `stop-run.request` avoids a race with the v0.1 monitor's own `stop.request` marker.
+
+Added `Lucid-TestAgent-Control.ps1`, a Windows Forms control panel for pause, resume, stop-current-run, stop-monitor, and opening logs. It passed Windows PowerShell parsing and static safety checks, but has not yet been installed or interactively exercised on the user's PC.
+
+The harness now has a CI-only `--ci-smoke` mode: it uses OpenGL Compatibility, disables expensive post effects in memory, and samples eight frames to validate rendering and output. The local A/B runner does not pass that flag; local runs retain the full Forward+ project configuration, 24 warmup frames, and 120 performance samples.
+
+Still pending: local Windows graphical A/B acceptance, game-detection false-positive/false-negative acceptance, repeated-capture stability, the control-panel install/desktop shortcut, connection to the v0.1 queue monitor, a dedicated latest-approved visual preview shortcut, and secure report retrieval/upload. The installed v0.1 monitor remains unchanged and monitor-only. CI success is not permission to enable unattended capture.
