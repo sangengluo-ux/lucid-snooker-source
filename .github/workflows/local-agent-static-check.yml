@@ -53,6 +53,7 @@ jobs:
             (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03MaintenanceFix.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03EmptyLogBundleFix.ps1'),
+            (Join-Path $root 'Apply-LucidTestAgentV03BackfillStateFix.ps1'),
             (Join-Path $root 'New-LucidEvidenceBundle.ps1'),
             (Join-Path $root 'Upload-LucidVisualEvidence.ps1'),
             (Join-Path $root 'Install-LucidTestAgentV03.ps1')
@@ -300,6 +301,21 @@ jobs:
           Write-Host 'V03_PAUSE_MARKER_PATH_ALIGNED_OK'
 
           Write-Host 'V03_AUTOMATED_QUEUE_CAPTURE_UPLOAD_STATIC_SAFETY_OK'
+
+          $backfillFixPath = Join-Path $root 'Apply-LucidTestAgentV03BackfillStateFix.ps1'
+          $backfillFix = Get-Content -LiteralPath $backfillFixPath -Raw
+          if ($backfillFix -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Register-ScheduledTask|sc\.exe\s+create|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects') {
+            throw 'V0.3 backfill updater contains a dynamic-code, process, startup, EOS, protected-project, or updater primitive.'
+          }
+          foreach ($marker in @('LOCALAPPDATA', 'LucidSnookerTestAgent', 'D:\Godot\test\LucidSnookerTestAgent\runs', 'Get-GitBlobSha1', 'verified_evidence_bundle_blob', 'cf3c5bbea9b59a97f5d83da1dadd6d87d8508190', 'File]::Replace', 'state.json', 'V03_BACKFILL_STATE_FIX_OK', 'ReparsePoint')) {
+            if ($backfillFix -notmatch [regex]::Escape($marker)) {
+              throw "V0.3 backfill updater is missing a required evidence/safety marker: $marker"
+            }
+          }
+          if ($backfillFix -match '(?im)Remove-Item[^\r\n]*D:\\Godot\\test') {
+            throw 'V0.3 backfill updater must never delete user test evidence.'
+          }
+          Write-Host 'V03_VERIFIED_BACKFILL_STATE_UPDATER_STATIC_SAFETY_OK'
 
           $controlV03Path = Join-Path $root 'Lucid-TestAgentV03-Control.ps1'
           $controlV03 = Get-Content -LiteralPath $controlV03Path -Raw
