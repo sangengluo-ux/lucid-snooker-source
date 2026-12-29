@@ -14,9 +14,9 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable.' }
 
 $Repository = 'sangengluo-ux/lucid-snooker-source'
-$ManifestCommit = '081403c5a0cf7e95d07eb4be02661e7c2a34801f'
-$ManifestBlobSha = '9de478f593468ee6db13aa41dd01b4b86b8e3a7e'
-$ExpectedPayloadCommit = '5cd3420ad6394a73505adad6b075e75d1033f213'
+$ManifestCommit = 'eced424659968594ce729f71a1518ba64d3efdae'
+$ManifestBlobSha = '57bff9ecce961f362ddc003c0d26f94df93982e2'
+$ExpectedPayloadCommit = '861f7364fcd5a2972c8568d4a4a7e17757853bc2'
 $ManifestPath = 'automation/local-agent/V02_PAYLOAD_MANIFEST.json'
 $InstallRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
 $VersionRoot = Join-Path $InstallRoot 'v0.2'
@@ -115,7 +115,7 @@ if ((Get-GitBlobSha1 $manifestBytes) -ne $ManifestBlobSha) {
 }
 $manifest = [Text.Encoding]::UTF8.GetString($manifestBytes) | ConvertFrom-Json
 if ($manifest.schema -ne 'lucid-snooker-v02-payload-v1' -or
-    $manifest.version -ne '0.2.2' -or
+    $manifest.version -ne '0.2.3' -or
     $manifest.repository -ne $Repository -or
     $manifest.payload_source_commit -ne $ExpectedPayloadCommit -or
     $manifest.files.Count -ne 13 -or
@@ -225,7 +225,7 @@ try {
         if ($verifiedFiles.Count -ne 13) { throw 'V0.2 payload file count did not match the pinned package manifest.' }
         $receipt = [ordered]@{
             schema = 'lucid-snooker-v02-install-v1'
-            version = '0.2.2'
+            version = '0.2.3'
             repository = $Repository
             payload_source_commit = $ExpectedPayloadCommit
             payload_manifest_blob_sha = $ManifestBlobSha
