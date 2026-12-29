@@ -35,6 +35,22 @@ $captures = @{}
 $regions = @{}
 foreach ($group in @('A', 'B')) {
     $stageRoot = Join-Path $RunPath $group
+    $stageManifestPath = Join-Path $stageRoot 'source-stage-manifest.json'
+    $patchRecordPath = Join-Path $stageRoot 'harness-determinism-patch.json'
+    if (-not (Test-Path -LiteralPath $stageManifestPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $patchRecordPath -PathType Leaf)) {
+        throw "Source stage or deterministic patch record is missing for group $group."
+    }
+    $stageManifest = Get-Content -LiteralPath $stageManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $patchRecord = Get-Content -LiteralPath $patchRecordPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $expectedCommit = if ($group -eq 'A') { $runManifest.commit_a } else { $runManifest.commit_b }
+    if ($stageManifest.schema -ne 'lucid-visual-ab-stage-v1' -or
+        $stageManifest.commit -ne $expectedCommit -or
+        $stageManifest.verified_file_count -ne 56 -or
+        $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+        $patchRecord.production_source_modified -ne $false) {
+        throw "Source stage or deterministic patch validation failed for group $group."
+    }
     $captureRoot = Join-Path $stageRoot 'captures'
     $metadataPath = Join-Path $captureRoot 'capture-metadata.json'
     $imagePath = Join-Path $captureRoot 'lucid_visual_capture.png'
@@ -50,6 +66,7 @@ foreach ($group in @('A', 'B')) {
     }
     $meta = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($meta.schema -ne 'lucid-visual-capture-v1' -or
+        [double]$meta.fixed_shader_time -ne 0.0 -or
         $meta.status -ne 'CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED' -or
         $meta.width -ne 1920 -or $meta.height -ne 1080 -or
         $meta.viewport_width -ne 1920 -or $meta.viewport_height -ne 1080 -or
