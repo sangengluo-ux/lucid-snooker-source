@@ -266,37 +266,6 @@ jobs:
             }
           }
 
-      - name: Exercise immutable A/B source staging
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $runRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs'
-          New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-          $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
-          $stagerPath = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent\Stage-LucidVisualAB.ps1'
-          & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
-          if (-not $?) { throw 'Immutable A/B source staging script failed.' }
-          $runManifest = Get-Content -LiteralPath (Join-Path $fixtureRun 'ab-stage-manifest.json') -Raw | ConvertFrom-Json
-          if ($runManifest.commit_a -ne '3fda2935051562089dd903b7d1e2518a561ae1e2' -or
-              $runManifest.commit_b -ne '40875e084f3d07d4ed460244544e011514aafb62') {
-            throw 'A/B staging fixture recorded unexpected commits.'
-          }
-          foreach ($group in @('A', 'B')) {
-            $stageRoot = Join-Path $fixtureRun $group
-            $stageManifest = Get-Content -LiteralPath (Join-Path $stageRoot 'source-stage-manifest.json') -Raw | ConvertFrom-Json
-            $patchRecord = Get-Content -LiteralPath (Join-Path $stageRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
-            if ($stageManifest.files.Count -ne 56 -or
-                $stageManifest.verified_file_count -ne 56 -or
-                $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
-                $patchRecord.production_source_modified -ne $false) {
-              throw "A/B staging fixture verification failed for $group."
-            }
-          }
-          Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
-          Remove-Item -LiteralPath $fixtureRun -Recurse -Force
-            }
-          }
-
           $agentPath = Join-Path $root 'Lucid-TestAgent.ps1'
           $installerPath = Join-Path $root 'Install-LucidTestAgent.ps1'
           $agent = Get-Content -LiteralPath $agentPath -Raw
@@ -370,6 +339,38 @@ jobs:
 
           Write-Host "AGENT_BLOB_SHA_OK $blob"
           Write-Host 'LOCAL_AGENT_STATIC_SAFETY_OK'
+      - name: Exercise immutable A/B source staging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs'
+          New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
+          $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
+          $stagerPath = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent\Stage-LucidVisualAB.ps1'
+          try {
+            & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
+            if (-not $?) { throw 'Immutable A/B source staging script failed.' }
+            $runManifest = Get-Content -LiteralPath (Join-Path $fixtureRun 'ab-stage-manifest.json') -Raw | ConvertFrom-Json
+            if ($runManifest.commit_a -ne '3fda2935051562089dd903b7d1e2518a561ae1e2' -or
+                $runManifest.commit_b -ne '40875e084f3d07d4ed460244544e011514aafb62') {
+              throw 'A/B staging fixture recorded unexpected commits.'
+            }
+            foreach ($group in @('A', 'B')) {
+              $stageRoot = Join-Path $fixtureRun $group
+              $stageManifest = Get-Content -LiteralPath (Join-Path $stageRoot 'source-stage-manifest.json') -Raw | ConvertFrom-Json
+              $patchRecord = Get-Content -LiteralPath (Join-Path $stageRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
+              if ($stageManifest.files.Count -ne 56 -or
+                  $stageManifest.verified_file_count -ne 56 -or
+                  $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+                  $patchRecord.production_source_modified -ne $false) {
+                throw "A/B staging fixture verification failed for $group."
+              }
+            }
+            Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
+          } finally {
+            if (Test-Path -LiteralPath $fixtureRun) { Remove-Item -LiteralPath $fixtureRun -Recurse -Force }
+          }
+
 
 
       - name: Validate visual harness allowlist and project isolation
