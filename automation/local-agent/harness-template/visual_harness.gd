@@ -44,6 +44,15 @@ func _ready() -> void:
 	# Waiting allows table, venue, shader pipelines and the reflection probe to settle.
 	for frame in 24:
 		await get_tree().process_frame
+
+	# Measure 120 rendered-frame intervals after warm-up; preserve raw samples for audit.
+	var frame_times_ms: Array[float] = []
+	var previous_usec := Time.get_ticks_usec()
+	for sample in range(120):
+		await get_tree().process_frame
+		var current_usec := Time.get_ticks_usec()
+		frame_times_ms.append(float(current_usec - previous_usec) / 1000.0)
+		previous_usec = current_usec
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 
@@ -63,6 +72,31 @@ func _ready() -> void:
 		get_tree().quit(3)
 		return
 
+	var sorted_times := frame_times_ms.duplicate()
+	sorted_times.sort()
+	var frame_sum := 0.0
+	var frame_min := INF
+	var frame_max := 0.0
+	for frame_time in frame_times_ms:
+		frame_sum += frame_time
+		frame_min = minf(frame_min, frame_time)
+		frame_max = maxf(frame_max, frame_time)
+	var frame_mean := frame_sum / maxf(1.0, float(frame_times_ms.size()))
+	var frame_p95 := sorted_times[int(floor(float(sorted_times.size() - 1) * 0.95))]
+
+	var ball_regions: Array[Dictionary] = []
+	for index in range(balls.size()):
+		var ball := balls[index]
+		var center := camera.unproject_position(Vector3(ball.location.x, Table.BALL_RADIUS, ball.location.y))
+		var edge := camera.unproject_position(Vector3(ball.location.x + Table.BALL_RADIUS, Table.BALL_RADIUS, ball.location.y))
+		ball_regions.append({
+			"index": index,
+			"value": ball.value,
+			"screen_x": center.x,
+			"screen_y": center.y,
+			"radius_pixels": center.distance_to(edge)
+		})
+
 	var metadata := {
 		"schema": "lucid-visual-capture-v1",
 		"status": "CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED",
@@ -72,6 +106,17 @@ func _ready() -> void:
 		"camera_fov": camera.fov,
 		"fixed_shader_time": FIXED_SHADER_TIME,
 		"warmup_frames": 24,
+		"performance_samples": frame_times_ms,
+		"performance": {
+			"sample_count": frame_times_ms.size(),
+			"mean_frame_ms": frame_mean,
+			"p95_frame_ms": frame_p95,
+			"min_frame_ms": frame_min,
+			"max_frame_ms": frame_max,
+			"mean_fps": 1000.0 / maxf(0.001, frame_mean),
+			"p95_fps": 1000.0 / maxf(0.001, frame_p95)
+		},
+		"ball_regions": ball_regions,
 		"capture_file": CAPTURE_NAME,
 		"user_data_dir": OS.get_user_data_dir(),
 		"viewport_width": get_viewport().size.x,
