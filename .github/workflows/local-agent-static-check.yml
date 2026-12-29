@@ -35,7 +35,8 @@ jobs:
             (Join-Path $root 'New-LucidVisualPixelAudit.ps1'),
             (Join-Path $root 'Invoke-LucidVisualAB.ps1'),
             (Join-Path $root 'Stage-LucidVisualSource.ps1'),
-            (Join-Path $root 'Stage-LucidVisualAB.ps1')
+            (Join-Path $root 'Stage-LucidVisualAB.ps1'),
+            (Join-Path $root 'Lucid-RunControl.ps1')
           )
 
           foreach ($path in $paths) {
@@ -81,6 +82,52 @@ jobs:
             }
           }
           Write-Host 'HARNESS_DETERMINISM_PATCHER_STATIC_SAFETY_OK'
+
+          $runControlPath = Join-Path $root 'Lucid-RunControl.ps1'
+          $runControl = Get-Content -LiteralPath $runControlPath -Raw
+          if ($runControl -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|Remove-Item|Invoke-Expression|ScriptBlock::Create') {
+            throw 'Run-control helper contains network, process, deletion, or dynamic-code primitives.'
+          }
+          foreach ($requiredMarker in @('LOCALAPPDATA', 'stop.request', 'pause.request', 'ReparsePoint')) {
+            if ($runControl -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Run-control helper is missing required marker: $requiredMarker"
+            }
+          }
+          $runnerPath = Join-Path $root 'Invoke-LucidVisualAB.ps1'
+          $runnerText = Get-Content -LiteralPath $runnerPath -Raw
+          foreach ($requiredMarker in @('Get-LucidRunControlRequest', 'New-ControlledExitResult', 'StartTime', 'MainModule.FileName', 'Stop-Process -Id $ProcessId')) {
+            if ($runnerText -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Capture runner is missing a required control or exact-process shutdown guard: $requiredMarker"
+            }
+          }
+          Write-Host 'RUN_CONTROL_AND_EXACT_PROCESS_GUARDS_STATIC_OK'
+
+          $controlFixtureBase = Join-Path $env:RUNNER_TEMP 'lucid-run-control-fixture'
+          $originalLocalAppData = $env:LOCALAPPDATA
+          try {
+            New-Item -ItemType Directory -Force -Path $controlFixtureBase | Out-Null
+            $env:LOCALAPPDATA = $controlFixtureBase
+            $controlFixtureRoot = Join-Path $controlFixtureBase 'LucidSnookerTestAgent'
+            New-Item -ItemType Directory -Force -Path $controlFixtureRoot | Out-Null
+            . $runControlPath
+            if ((Get-LucidRunControlRequest) -ne 'NONE') {
+              throw 'Run-control fixture expected NONE when no markers exist.'
+            }
+            Set-Content -LiteralPath (Join-Path $controlFixtureRoot 'pause.request') -Value 'pause' -Encoding ASCII
+            if ((Get-LucidRunControlRequest) -ne 'PAUSE') {
+              throw 'Run-control fixture did not recognize pause.request.'
+            }
+            Set-Content -LiteralPath (Join-Path $controlFixtureRoot 'stop.request') -Value 'stop' -Encoding ASCII
+            if ((Get-LucidRunControlRequest) -ne 'STOP') {
+              throw 'Run-control fixture did not give stop.request precedence.'
+            }
+            Write-Host 'RUN_CONTROL_WINDOWS_INTEGRATION_OK'
+          } finally {
+            $env:LOCALAPPDATA = $originalLocalAppData
+            if (Test-Path -LiteralPath $controlFixtureBase) {
+              Remove-Item -LiteralPath $controlFixtureBase -Recurse -Force
+            }
+          }
 
           $patchFixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-determinism-fixture'
           try {
