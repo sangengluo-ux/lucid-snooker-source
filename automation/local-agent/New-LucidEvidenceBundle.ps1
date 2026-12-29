@@ -160,7 +160,7 @@ foreach ($group in @('A','B')) {
         sha256 = $sheetHash
     })
 }
-foreach ($rootLog in @('agent-staging.log','agent-capture.log','agent-capture.stdout.log','agent-capture.stderr.log')) {
+foreach ($rootLog in @('agent-staging.log','agent-capture.log','agent-capture.stdout.log','agent-capture.stderr.log','agent-local.log')) {
     $rootLogPath = Join-Path $RunPath $rootLog
     if (Test-Path -LiteralPath $rootLogPath -PathType Leaf) {
         Add-EvidenceFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog"
