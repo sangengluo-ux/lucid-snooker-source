@@ -20,7 +20,7 @@ function Get-LucidRunControlRequest {
         $markerPath = Join-Path $installRoot $markerName
         if (Test-Path -LiteralPath $markerPath) {
             $markerItem = Get-Item -LiteralPath $markerPath -Force
-            if (-not $markerItem.PSIsContainer -or
+            if ($markerItem.PSIsContainer -or
                 ($markerItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                 throw "Agent control marker is not a regular file: $markerName"
             }
