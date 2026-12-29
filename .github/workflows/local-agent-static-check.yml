@@ -83,25 +83,25 @@ jobs:
           $patchFixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-determinism-fixture'
           try {
             New-Item -ItemType Directory -Force -Path $patchFixtureRoot | Out-Null
-            @'
-            shader_type spatial;
-            void fragment() {
-                float t = TIME + 1.0;
-                ALBEDO = vec3(sin(TIME + t));
-            }
-            '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Encoding UTF8
-            @'
-            func _process(delta: float) -> void :
-                _clear_sightline()
-                elapsed += delta
-                if elapsed > 10.0:
-                    elapsed = 0.0
-                for mat in walls:
-                    mat.set_shader_parameter("blend", 0.5)
+          @'
+          shader_type spatial;
+          void fragment() {
+              float t = TIME + 1.0;
+              ALBEDO = vec3(sin(TIME + t));
+          }
+          '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Encoding UTF8
+          @'
+          func _process(delta: float) -> void :
+              _clear_sightline()
+              elapsed += delta
+              if elapsed > 10.0:
+                  elapsed = 0.0
+              for mat in walls:
+                  mat.set_shader_parameter("blend", 0.5)
 
-            func _perimeter(rim: Array) -> void :
-                pass
-            '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Encoding UTF8
+          func _perimeter(rim: Array) -> void :
+              pass
+          '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Encoding UTF8
 
             & $determinismPath -StageRoot $patchFixtureRoot
             $patchedShader = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Raw
