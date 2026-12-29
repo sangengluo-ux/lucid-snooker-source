@@ -14,8 +14,8 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable.' }
 
 $Repository = 'sangengluo-ux/lucid-snooker-source'
-$ManifestCommit = '2f52408124f6cd263b303dcc66f15563161f1ef1'
-$ManifestBlobSha = '386c79aef652b243e155e7294c1dafa3608788b8'
+$ManifestCommit = '5d2ba80d4f4caa2991a5e3de9f5c8a8c04d41aa4'
+$ManifestBlobSha = 'd3e84934f02446d5d1d5c0678d31520fc49f168a'
 $ExpectedPayloadCommit = 'a4d67c9577154837eb9ad5258c7e03e06961001c'
 $LegacyManifestCommit = '2f52408124f6cd263b303dcc66f15563161f1ef1'
 $LegacyManifestBlobSha = '386c79aef652b243e155e7294c1dafa3608788b8'
