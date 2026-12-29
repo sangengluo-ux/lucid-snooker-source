@@ -127,11 +127,11 @@ $legacyHashes = @{}
 $newHashes = @{}
 foreach ($entry in $legacyManifest.files) { $legacyHashes[(Get-ManifestRelativePath ([string]$entry.path))] = [string]$entry.git_blob_sha }
 foreach ($entry in $newManifest.files) { $newHashes[(Get-ManifestRelativePath ([string]$entry.path))] = [string]$entry.git_blob_sha }
-if ($legacyHashes.Count -ne 13 -or $newHashes.Count -ne 13 -or $legacyHashes.Count -ne $newHashes.Count) { throw 'V0.2.2 and V0.2.2 payload inventories do not match.' }
+if ($legacyHashes.Count -ne 13 -or $newHashes.Count -ne 13 -or $legacyHashes.Count -ne $newHashes.Count) { throw 'Previous and refreshed V0.2.2 payload inventories do not match.' }
 
 $changedPaths = @()
 foreach ($relative in $legacyHashes.Keys) {
-    if (-not $newHashes.ContainsKey($relative)) { throw "V0.2.2 removed a V0.2.2 payload file: $relative" }
+    if (-not $newHashes.ContainsKey($relative)) { throw "Refreshed V0.2.2 payload removed a previous file: $relative" }
     if ($legacyHashes[$relative] -ne $newHashes[$relative]) { $changedPaths += $relative }
 }
 $expectedChanges = @('Start-LucidVisualPreview.ps1', 'harness-template/visual_harness.gd')
@@ -159,9 +159,6 @@ foreach ($entry in $legacyManifest.files) {
 }
 
 $StagingRoot = Join-Path $InstallRoot ('v022-previewfix-staging-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $StagingRoot | Out-Null
-Assert-PathTreeNoReparse -BasePath $InstallRoot -TargetPath $StagingRoot
-
 $updates = New-Object System.Collections.Generic.List[object]
 foreach ($entry in $newManifest.files) {
     $relative = Get-ManifestRelativePath ([string]$entry.path)
@@ -189,6 +186,10 @@ foreach ($entry in $newManifest.files) {
 }
 
 if ($updates.Count -ne 2) { throw 'Exactly two V0.2.2 payload files must be downloaded.' }
+
+# Do not allocate an on-disk staging directory until all network downloads are verified.
+New-Item -ItemType Directory -Path $StagingRoot | Out-Null
+Assert-PathTreeNoReparse -BasePath $InstallRoot -TargetPath $StagingRoot
 
 $replaced = New-Object System.Collections.Generic.List[object]
 $backupPaths = @{}
