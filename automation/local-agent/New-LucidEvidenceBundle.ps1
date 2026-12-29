@@ -116,12 +116,23 @@ $reportRoot = Assert-OwnedPath (Join-Path $RunPath 'report')
 $bundleRoot = Join-Path $reportRoot 'evidence-bundle'
 $zipPath = Join-Path $reportRoot 'evidence-bundle.zip'
 if (!(Test-Path -LiteralPath $reportRoot -PathType Container)) { throw 'Completed report folder is missing.' }
-if (Test-Path -LiteralPath $bundleRoot) { throw 'Evidence bundle folder already exists; refusing overwrite.' }
 if (Test-Path -LiteralPath $zipPath) { throw 'Evidence bundle ZIP already exists; refusing overwrite.' }
+if (Test-Path -LiteralPath $bundleRoot) {
+    $existingBundle = Get-Item -LiteralPath $bundleRoot -Force
+    if (($existingBundle.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Existing evidence bundle path is a reparse point; refusing to move it.'
+    }
+    $preservedName = 'evidence-bundle.partial-preserved-{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'), [Guid]::NewGuid().ToString('N').Substring(0,8)
+    $preservedPath = Join-Path $reportRoot $preservedName
+    Move-Item -LiteralPath $bundleRoot -Destination $preservedPath -ErrorAction Stop
+    Write-Output ("INCOMPLETE_EVIDENCE_BUNDLE_PRESERVED={0}" -f $preservedPath)
+}
 New-Item -ItemType Directory -Path $bundleRoot | Out-Null
 $bundleRoot = Assert-OwnedPath $bundleRoot
 
 $copied = New-Object System.Collections.Generic.List[object]
+$skippedOptional = New-Object System.Collections.Generic.List[object]
+$zipTempPath = $null
 function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
     $source = Assert-OwnedPath (Join-Path $RunPath $SourceRelative)
     $destination = Join-Path $bundleRoot $BundleRelative
@@ -197,6 +208,31 @@ function Add-EvidenceTailFile([string]$SourceRelative, [string]$BundleRelative, 
     })
 }
 
+function Add-EvidenceLogFile([string]$SourceRelative, [string]$BundleRelative) {
+    $source = Assert-OwnedPath (Join-Path $RunPath $SourceRelative)
+    $sourceItem = Get-Item -LiteralPath $source -Force
+    if (($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Evidence log reparse point rejected: $SourceRelative"
+    }
+    if ($sourceItem.Length -eq 0) {
+        $skippedOptional.Add([pscustomobject]@{
+            path = ($BundleRelative -replace '\\','/')
+            bytes = [int64]0
+            sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+            skipped = $true
+            reason = 'empty_optional_log'
+        })
+        Write-Output ("EMPTY_OPTIONAL_LOG_SKIPPED={0}" -f $SourceRelative)
+        return
+    }
+    if ($sourceItem.Length -gt 8388608) {
+        Add-EvidenceTailFile -SourceRelative $SourceRelative -BundleRelative $BundleRelative -TailBytes 4194304
+    } else {
+        Add-EvidenceFile -SourceRelative $SourceRelative -BundleRelative $BundleRelative
+    }
+}
+
+try {
 foreach ($required in @('manifest.json','ab-stage-manifest.json','task-manifest.json','task-instructions.md')) {
     if (Test-Path -LiteralPath (Join-Path $RunPath $required) -PathType Leaf) {
         Add-EvidenceFile -SourceRelative $required -BundleRelative $required
@@ -215,7 +251,7 @@ foreach ($group in @('A','B')) {
         $null = Assert-OwnedPath $logRoot
         foreach ($log in @(Get-ChildItem -LiteralPath $logRoot -File -Force)) {
             $null = Assert-OwnedPath $log.FullName
-            Add-EvidenceFile -SourceRelative "$group/logs/$($log.Name)" -BundleRelative "$group/logs/$($log.Name)"
+            Add-EvidenceLogFile -SourceRelative "$group/logs/$($log.Name)" -BundleRelative "$group/logs/$($log.Name)"
         }
     }
 
@@ -238,11 +274,7 @@ foreach ($rootLog in @('agent-staging.log','agent-capture.log','agent-capture.st
         if (($rootLogItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw "Evidence log reparse point rejected: $rootLog"
         }
-        if ($rootLogItem.Length -gt 8388608) {
-            Add-EvidenceTailFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog" -TailBytes 4194304
-        } else {
-            Add-EvidenceFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog"
-        }
+        Add-EvidenceLogFile -SourceRelative $rootLog -BundleRelative "logs/$rootLog"
     }
 }
 foreach ($reportFile in @('REPORT.md','report.json','pixel-audit.json')) {
@@ -261,10 +293,16 @@ $bundleManifest = [ordered]@{
     report_status = [string]$reportData.status
     original_capture_dimensions = '1920x1080'
     contents = $copied.ToArray()
+    skipped_optional_files = $skippedOptional.ToArray()
 }
 $bundleManifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $bundleRoot 'evidence-manifest.json') -Encoding UTF8
 
-[System.IO.Compression.ZipFile]::CreateFromDirectory($bundleRoot, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+$zipTempPath = Join-Path $reportRoot ('evidence-bundle.zip.staging-' + [Guid]::NewGuid().ToString('N'))
+[System.IO.Compression.ZipFile]::CreateFromDirectory($bundleRoot, $zipTempPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+$null = Assert-OwnedPath $zipTempPath
+if (Test-Path -LiteralPath $zipPath) { throw 'Evidence bundle ZIP appeared during packaging; refusing overwrite.' }
+Move-Item -LiteralPath $zipTempPath -Destination $zipPath -ErrorAction Stop
+$zipTempPath = $null
 $null = Assert-OwnedPath $zipPath
 $zipItem = Get-Item -LiteralPath $zipPath
 $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -272,3 +310,25 @@ Write-Output "EVIDENCE_BUNDLE_CREATED=$zipPath"
 Write-Output "EVIDENCE_BUNDLE_BYTES=$($zipItem.Length)"
 Write-Output "EVIDENCE_BUNDLE_SHA256=$zipHash"
 Write-Output "EVIDENCE_BUNDLE_FILES=$($copied.Count + 1)"
+} catch {
+    $failureSuffix = '{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'), [Guid]::NewGuid().ToString('N').Substring(0,8)
+    if (Test-Path -LiteralPath $bundleRoot -PathType Container) {
+        $failedBundle = Join-Path $reportRoot ('evidence-bundle.failed-preserved-' + $failureSuffix)
+        try {
+            Move-Item -LiteralPath $bundleRoot -Destination $failedBundle -ErrorAction Stop
+            Write-Output ("FAILED_EVIDENCE_STAGING_PRESERVED={0}" -f $failedBundle)
+        } catch {
+            Write-Output ("FAILED_EVIDENCE_STAGING_COULD_NOT_BE_MOVED={0}" -f $_.Exception.Message)
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$zipTempPath) -and (Test-Path -LiteralPath $zipTempPath -PathType Leaf)) {
+        $failedZip = Join-Path $reportRoot ('evidence-bundle.zip.failed-preserved-' + $failureSuffix)
+        try {
+            Move-Item -LiteralPath $zipTempPath -Destination $failedZip -ErrorAction Stop
+            Write-Output ("FAILED_EVIDENCE_ZIP_PRESERVED={0}" -f $failedZip)
+        } catch {
+            Write-Output ("FAILED_EVIDENCE_ZIP_COULD_NOT_BE_MOVED={0}" -f $_.Exception.Message)
+        }
+    }
+    throw
+}
