@@ -131,14 +131,14 @@ jobs:
           $packageManifestPath = Join-Path $root 'V02_PAYLOAD_MANIFEST.json'
           $packageManifestText = Get-Content -LiteralPath $packageManifestPath -Raw -Encoding UTF8
           $packageManifest = $packageManifestText | ConvertFrom-Json
-          if ($packageManifest.schema -ne 'lucid-snooker-v02-payload-v1' -or $packageManifest.version -ne '0.2.1' -or $packageManifest.files.Count -ne 13) {
-            throw 'V0.2.1 payload manifest schema, version, or file count is invalid.'
+          if ($packageManifest.schema -ne 'lucid-snooker-v02-payload-v1' -or $packageManifest.version -ne '0.2.2' -or $packageManifest.files.Count -ne 13) {
+            throw 'V0.2.2 payload manifest schema, version, or file count is invalid.'
           }
           $manifestCommitMatch = [regex]::Match($installerText, '(?m)^\$ManifestCommit\s*=\s*''([0-9a-f]{40})''')
           $manifestBlobMatch = [regex]::Match($installerText, '(?m)^\$ManifestBlobSha\s*=\s*''([0-9a-f]{40})''')
           $payloadCommitMatch = [regex]::Match($installerText, '(?m)^\$ExpectedPayloadCommit\s*=\s*''([0-9a-f]{40})''')
           if (-not $manifestCommitMatch.Success -or -not $manifestBlobMatch.Success -or -not $payloadCommitMatch.Success) {
-            throw 'V0.2.1 installer is missing immutable commit/blob pins.'
+            throw 'V0.2.2 installer is missing immutable commit/blob pins.'
           }
           $manifestCommit = $manifestCommitMatch.Groups[1].Value
           $manifestBlobSha = $manifestBlobMatch.Groups[1].Value
@@ -146,19 +146,19 @@ jobs:
           $shortcutMatch = [regex]::Match($installerText, '(?m)^\$ShortcutName\s*=\s*''([^'']+)''')
           $previewShortcutMatch = [regex]::Match($installerText, '(?m)^\$PreviewShortcutName\s*=\s*''([^'']+)''')
           if (-not $shortcutMatch.Success -or -not $previewShortcutMatch.Success) {
-            throw 'V0.2.1 installer is missing one or both desktop shortcut names.'
+            throw 'V0.2.2 installer is missing one or both desktop shortcut names.'
           }
           $installerShortcutName = $shortcutMatch.Groups[1].Value
           $installerPreviewShortcutName = $previewShortcutMatch.Groups[1].Value
           if ($payloadCommit -ne $packageManifest.payload_source_commit -or
               $packageManifest.creates_shortcut -cne $installerShortcutName -or
               $packageManifest.creates_preview_shortcut -cne $installerPreviewShortcutName) {
-            throw 'V0.2.1 installer pins or shortcut names do not match the payload manifest.'
+            throw 'V0.2.2 installer pins or shortcut names do not match the payload manifest.'
           }
           $manifestRef = $manifestCommit + ':automation/local-agent/V02_PAYLOAD_MANIFEST.json'
           $manifestGitBlob = (git rev-parse $manifestRef).Trim()
           if ($LASTEXITCODE -ne 0 -or $manifestGitBlob -ne $manifestBlobSha) {
-            throw 'V0.2.1 manifest commit/blob pin failed Git verification.'
+            throw 'V0.2.2 manifest commit/blob pin failed Git verification.'
           }
           foreach ($entry in $packageManifest.files) {
             $sourcePath = [string]$entry.path
@@ -166,19 +166,24 @@ jobs:
                 $sourcePath -match '(^|/)\.\.?(/|$)' -or
                 $sourcePath.Contains('\') -or
                 [string]$entry.git_blob_sha -notmatch '^[0-9a-f]{40}$') {
-              throw "V0.2.1 payload path/hash is invalid: $sourcePath"
+              throw "V0.2.2 payload path/hash is invalid: $sourcePath"
             }
             $sourceRef = $payloadCommit + ':' + $sourcePath
             $sourceGitBlob = (git rev-parse $sourceRef).Trim()
             if ($LASTEXITCODE -ne 0 -or $sourceGitBlob -ne [string]$entry.git_blob_sha) {
-              throw "V0.2.1 payload Git blob verification failed: $sourcePath"
+              throw "V0.2.2 payload Git blob verification failed: $sourcePath"
             }
           }
           if ($installerText -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|Start-Process|Stop-Process|Invoke-WebRequest|practice\.tscn|online\.gd|update_service\.gd') {
-            throw 'V0.2.1 installer contains a prohibited dynamic-code, registry-startup, process-launch, or unpinned download primitive.'
+            throw 'V0.2.2 installer contains a prohibited dynamic-code, registry-startup, process-launch, or unpinned download primitive.'
           }
           if ($installerText -notmatch 'stagingFull\.StartsWith\(\$installPrefix' -or $installerText -notmatch 'v02-staging-\[0-9a-f\]') {
-            throw 'V0.2.1 installer temporary cleanup is not restricted to its owned staging directory.'
+            throw 'V0.2.2 installer temporary cleanup is not restricted to its owned staging directory.'
+          }
+          foreach ($upgradeMarker in @('$LegacyManifestCommit', '$LegacyManifestBlobSha', 'Legacy V0.2.1 file hash mismatch', 'only Stage-LucidVisualAB.ps1', 'Existing desktop shortcut names and targets will be preserved.')) {
+            if ($installerText -notmatch [regex]::Escape($upgradeMarker)) {
+              throw "V0.2.2 installer is missing its narrowly scoped legacy-upgrade safeguard: $upgradeMarker"
+            }
           }
           Write-Host 'V02_INSTALLER_STATIC_SAFETY_OK'
 
