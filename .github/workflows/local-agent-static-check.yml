@@ -95,7 +95,7 @@ jobs:
           if ($bundleText -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|Invoke-Expression|ScriptBlock::Create|EOS|practice\.tscn|online\.gd|update_service') {
             throw 'Evidence bundle builder contains a network, process, dynamic-code, or protected-game primitive.'
           }
-          foreach ($marker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'System.Drawing', 'ball_regions', 'evidence-manifest.json', 'Compress-Archive', 'SHA256')) {
+          foreach ($marker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'System.Drawing', 'ball_regions', 'evidence-manifest.json', 'ZipFile]::CreateFromDirectory', 'SHA256')) {
             if ($bundleText -notmatch [regex]::Escape($marker)) { throw "Evidence bundler is missing required marker: $marker" }
           }
           Write-Host 'EVIDENCE_BUNDLE_STATIC_SAFETY_OK'
