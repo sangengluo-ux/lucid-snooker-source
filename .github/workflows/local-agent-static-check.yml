@@ -868,9 +868,9 @@ jobs:
             cat "$PREVIEW_CONSOLE" || true
             exit 1
           fi
-          capture_uri="$(sed -n 's/^VISUAL_HARNESS_CAPTURE_CREATED= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
-          metadata_uri="$(sed -n 's/^VISUAL_HARNESS_METADATA= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
-          user_data_dir="$(sed -n 's/^VISUAL_HARNESS_USER_DATA_DIR= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
+          capture_uri="$(sed -n 's/^VISUAL_HARNESS_CAPTURE_CREATED= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\r')"
+          metadata_uri="$(sed -n 's/^VISUAL_HARNESS_METADATA= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\r')"
+          user_data_dir="$(sed -n 's/^VISUAL_HARNESS_USER_DATA_DIR= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\r')"
           if [[ "$capture_uri" != user://previews/lucid_visual_preview_*.png ||
                 "$metadata_uri" != user://previews/lucid_visual_preview_*-metadata.json ||
                 -z "$user_data_dir" || ! -d "$user_data_dir" ]]; then
@@ -891,7 +891,7 @@ jobs:
           png_path = pathlib.Path(sys.argv[1])
           json_path = pathlib.Path(sys.argv[2])
           raw = png_path.read_bytes()
-          if raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or len(raw) < 24:
+          if raw[:8] != b"\x89PNG\r\n\x1a\n" or len(raw) < 24:
               raise SystemExit("Preview PNG signature/header is invalid.")
           width, height = struct.unpack(">II", raw[16:24])
           if (width, height) != (1920, 1080):
