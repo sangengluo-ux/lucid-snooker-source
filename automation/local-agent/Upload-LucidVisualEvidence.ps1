@@ -203,7 +203,10 @@ foreach ($entry in $uploadList) {
     }
     $expectedGitBlob = Get-GitBlobSha1 $bytes
     $blob = Invoke-GitHubApi -Method Post -Uri ($ApiRoot + '/git/blobs') -Token $token -Body $body
-    if ([string]$blob.sha -notmatch '^[0-9a-f]{40}    $blobEntries.Add([pscustomobject]@{
+    if ([string]$blob.sha -notmatch '^[0-9a-f]{40}$' -or [string]$blob.sha -cne $expectedGitBlob) {
+        throw "GitHub Git-blob read-after-write verification failed for $($entry.local_relative)."
+    }
+    $blobEntries.Add([pscustomobject]@{
         path = $entry.remote_path
         mode = '100644'
         type = 'blob'
