@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "status": "idle",
-  "task_id": null,
-  "task_type": null,
-  "stage": null,
+  "status": "queued",
+  "task_id": "stage28-clearcoat-roughness-ab-20261229",
+  "task_type": "visual_ab",
+  "stage": 28,
   "source_repository": "sangengluo-ux/lucid-snooker-source",
   "source_branch": "visual/broadcast-ultra",
-  "a_commit": null,
-  "b_commit": null,
-  "instructions_path": null,
-  "note": "No task queued. Stage 26 is already reported; wait for a separately reviewed task."
+  "a_commit": "8b0666291d563073992bad4fa454220266b0c8af",
+  "b_commit": "d4c9cd7e14c3c4fc786738fb5774dedbf080968a",
+  "instructions_path": "visual_audit/STAGE28_INSTRUCTIONS.md",
+  "note": "One variable only: coat_roughness 0.17 to 0.22. V0.3 local agent will defer while a game or Godot process is active, capture both groups, build and upload evidence automatically."
 }
