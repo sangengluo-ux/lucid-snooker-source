@@ -1,0 +1,419 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$Repository = 'sangengluo-ux/lucid-snooker-source'
+$ToolBranch = 'automation/local-test-agent'
+$QueuePath = 'automation/queue/current.json'
+$QueueUrl = "https://raw.githubusercontent.com/$Repository/$ToolBranch/$QueuePath"
+$Root = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
+$V03Root = Join-Path $Root 'v0.3'
+$LogPath = Join-Path $V03Root 'agent.log'
+$StatePath = Join-Path $V03Root 'state.json'
+$StopPath = Join-Path $V03Root 'stop.request'
+$RunsRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
+$RunnerRoot = $PSScriptRoot
+$StageScript = Join-Path $RunnerRoot 'Stage-LucidVisualAB.ps1'
+$CaptureScript = Join-Path $RunnerRoot 'Invoke-LucidVisualAB.ps1'
+$BundleScript = Join-Path $RunnerRoot 'New-LucidEvidenceBundle.ps1'
+$UploadScript = Join-Path $RunnerRoot 'Upload-LucidVisualEvidence.ps1'
+$PollSeconds = 60
+$Mutex = New-Object System.Threading.Mutex($false, 'Local\LucidSnookerTestAgent_v03')
+
+function Write-AgentLog([string]$Message) {
+    try {
+        if (Test-Path -LiteralPath $LogPath -PathType Leaf) {
+            if ((Get-Item -LiteralPath $LogPath).Length -gt 4194304) {
+                $old = $LogPath + '.1'
+                if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
+                Move-Item -LiteralPath $LogPath -Destination $old
+            }
+        }
+        Add-Content -LiteralPath $LogPath -Value ('{0} {1}' -f [DateTime]::UtcNow.ToString('o'), $Message) -Encoding UTF8
+    } catch { }
+}
+
+function Save-AgentState($State) {
+    $State.updated_utc = [DateTime]::UtcNow.ToString('o')
+    $tmp = $StatePath + '.tmp'
+    $State | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding UTF8
+    if (Test-Path -LiteralPath $StatePath) {
+        [IO.File]::Replace($tmp, $StatePath, $null, $true)
+    } else {
+        Move-Item -LiteralPath $tmp -Destination $StatePath
+    }
+}
+
+function Read-AgentState {
+    if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
+        try { return (Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 | ConvertFrom-Json) } catch {
+            throw 'Agent state file is unreadable; refusing to risk duplicate test execution.'
+        }
+    }
+    return [pscustomobject]@{
+        schema = 'lucid-local-agent-state-v1'
+        current_task_id = ''
+        status = 'IDLE'
+        run_directory = ''
+        last_uploaded_commit = ''
+        updated_utc = [DateTime]::UtcNow.ToString('o')
+    }
+}
+
+function Get-GitHubToken {
+    $git = Get-Command git.exe -ErrorAction SilentlyContinue
+    if ($null -eq $git) { $git = Get-Command git -ErrorAction SilentlyContinue }
+    if ($null -ne $git) {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $git.Source
+        $psi.Arguments = 'credential fill'
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        try {
+            if ($p.Start()) {
+                $outTask = $p.StandardOutput.ReadToEndAsync()
+                $errTask = $p.StandardError.ReadToEndAsync()
+                $p.StandardInput.WriteLine('protocol=https')
+                $p.StandardInput.WriteLine('host=github.com')
+                $p.StandardInput.WriteLine('path=sangengluo-ux/lucid-snooker-source')
+                $p.StandardInput.WriteLine('')
+                $p.StandardInput.Close()
+                if ($p.WaitForExit(30000)) {
+                    $line = @($outTask.Result -split '\r?\n' | Where-Object { $_ -like 'password=*' } | Select-Object -First 1)
+                    if ($line.Count -gt 0) {
+                        $value = $line[0].Substring(9).Trim()
+                        if (-not [string]::IsNullOrWhiteSpace($value)) { return $value }
+                    }
+                } else {
+                    try { $p.Kill() } catch { }
+                }
+            }
+        } finally { $p.Dispose() }
+    }
+
+    $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
+    if ($null -eq $gh) { $gh = Get-Command gh -ErrorAction SilentlyContinue }
+    if ($null -ne $gh) {
+        $psi2 = New-Object System.Diagnostics.ProcessStartInfo
+        $psi2.FileName = $gh.Source
+        $psi2.Arguments = 'auth token --hostname github.com'
+        $psi2.UseShellExecute = $false
+        $psi2.CreateNoWindow = $true
+        $psi2.RedirectStandardOutput = $true
+        $psi2.RedirectStandardError = $true
+        $p2 = New-Object System.Diagnostics.Process
+        $p2.StartInfo = $psi2
+        try {
+            if ($p2.Start()) {
+                $outTask2 = $p2.StandardOutput.ReadToEndAsync()
+                $errTask2 = $p2.StandardError.ReadToEndAsync()
+                if ($p2.WaitForExit(15000) -and $p2.ExitCode -eq 0) {
+                    $candidate = $outTask2.Result.Trim()
+                    if (-not [string]::IsNullOrWhiteSpace($candidate)) { return $candidate }
+                } else {
+                    try { $p2.Kill() } catch { }
+                }
+            }
+        } finally { $p2.Dispose() }
+    }
+    return $null
+}
+
+function Test-GitHubReadAccess([string]$Token) {
+    $headers = @{
+        Authorization = 'Bearer ' + $Token
+        Accept = 'application/vnd.github+json'
+        'X-GitHub-Api-Version' = '2022-11-28'
+        'User-Agent' = 'LucidSnookerTestAgent/0.3'
+    }
+    $repo = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$Repository" -Headers $headers -TimeoutSec 30
+    return ([string]$repo.full_name -ceq $Repository)
+}
+
+function Get-QueueManifest {
+    $url = $QueueUrl + '?v=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $response = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Get -Headers @{
+        'Cache-Control' = 'no-cache'
+        'User-Agent' = 'LucidSnookerTestAgent/0.3'
+    } -TimeoutSec 30
+    if ([int]$response.StatusCode -ne 200) { throw "GitHub queue returned HTTP $([int]$response.StatusCode)." }
+    if ([string]$response.Content.Length -gt 32768) { throw 'Queue manifest exceeds the 32 KB safety limit.' }
+    return ([string]$response.Content | ConvertFrom-Json)
+}
+
+function Test-QueueManifest($Task) {
+    if ($null -eq $Task) { return $false }
+    if ([int]$Task.schema_version -ne 1 -or [string]$Task.status -ne 'queued') { return $false }
+    if ([string]$Task.task_type -ne 'visual_ab') { return $false }
+    if ([int]$Task.stage -lt 1 -or [int]$Task.stage -gt 99) { return $false }
+    if ([string]$Task.source_repository -cne $Repository) { return $false }
+    if ([string]$Task.source_branch -cne 'visual/broadcast-ultra') { return $false }
+    if ([string]$Task.task_id -notmatch '^[a-z0-9][a-z0-9._-]{2,79}$') { return $false }
+    if ([string]$Task.a_commit -notmatch '^[0-9a-f]{40}$') { return $false }
+    if ([string]$Task.b_commit -notmatch '^[0-9a-f]{40}$') { return $false }
+    if ([string]$Task.a_commit -ceq [string]$Task.b_commit) { return $false }
+    if ([string]$Task.instructions_path -notmatch '^visual_audit/STAGE[0-9]{1,2}_INSTRUCTIONS\.md$') { return $false }
+    return $true
+}
+
+function Test-GameRunning {
+    $knownGames = @(
+        'cs2','csgo','valorant','valorant-win64-shipping','r5apex','apex',
+        'fortniteclient-win64-shipping','overwatch','overwatch2','tslgame',
+        'pubg','gta5','gta5_enhanced','cyberpunk2077','eldenring','bg3',
+        'starfield','destiny2','dota2','leagueclient','genshinimpact','yuanshen',
+        'honkaistarrail','zenlesszonezero','minecraft.windows','robloxplayerbeta',
+        'rocketleague','warframe','warthunder','escapefromtarkov',
+        'monsterhunterwilds','blackmythwukong','deltaforceclient','efootball',
+        'fc24','fc25','forzahorizon5','f1_24','palworld','valheim','rust','dayz',
+        'arma3','armareforger','readyornot','rainbowsix','r6','battlefield','cod',
+        'modernwarfare','fallguys_client','helldivers2','hogwartslegacy'
+    )
+    $gameMarkers = @('\steamapps\common\','\epic games\','\xboxgames\','\gog games\','\ubisoft game launcher\games\','\ea games\')
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            if ($process.HasExited) { continue }
+            $name = $process.ProcessName.ToLowerInvariant()
+            if ($name -like 'godot*') { return $true }
+            if ($knownGames -contains $name) { return $true }
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                try {
+                    $exe = $process.MainModule.FileName
+                    if (-not [string]::IsNullOrWhiteSpace($exe)) {
+                        $normalized = $exe.ToLowerInvariant()
+                        foreach ($marker in $gameMarkers) {
+                            if ($normalized.Contains($marker)) { return $true }
+                        }
+                    }
+                } catch { }
+            }
+        } finally {
+            $process.Dispose()
+        }
+    }
+    return $false
+}
+
+function Show-AgentError([string]$Message) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show($Message, 'Lucid Snooker 自动测试代理', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+    } catch { }
+}
+
+function Invoke-Task($Task) {
+    $taskId = [string]$Task.task_id
+    $runDirectory = Join-Path $RunsRoot $taskId
+    if (Test-Path -LiteralPath $runDirectory) {
+        throw "Task run directory already exists; refusing overwrite or duplicate capture: $runDirectory"
+    }
+
+    New-Item -ItemType Directory -Path $runDirectory | Out-Null
+    $state = [pscustomobject]@{
+        schema = 'lucid-local-agent-state-v1'
+        current_task_id = $taskId
+        status = 'STAGING'
+        run_directory = $runDirectory
+        last_uploaded_commit = ''
+        updated_utc = [DateTime]::UtcNow.ToString('o')
+    }
+    Save-AgentState $state
+    Write-AgentLog ("TASK_ACCEPTED task_id={0} stage={1} A={2} B={3}" -f $taskId, [int]$Task.stage, $Task.a_commit, $Task.b_commit)
+
+    if (Test-GameRunning) {
+        Write-AgentLog 'TASK_DEFERRED_GAME_OR_GODOT_RUNNING reason=local_preflight'
+        $state.status = 'DEFERRED_GAME_RUNNING'
+        Save-AgentState $state
+        return
+    }
+
+    Write-AgentLog 'STAGING_A_B_SOURCE'
+    & $StageScript -RunDirectory $runDirectory -CommitA ([string]$Task.a_commit) -CommitB ([string]$Task.b_commit) 2>&1 |
+        Tee-Object -FilePath (Join-Path $runDirectory 'agent-staging.log') -Append
+    if (-not $?) { throw 'A/B immutable source staging failed.' }
+
+    $state.status = 'CAPTURING'
+    Save-AgentState $state
+    Write-AgentLog 'STARTING_LOCAL_AB_CAPTURE'
+
+    $ps51 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $ps51 -PathType Leaf)) { throw 'Windows PowerShell 5.1 executable is unavailable.' }
+    $stdout = Join-Path $runDirectory 'agent-capture.stdout.log'
+    $stderr = Join-Path $runDirectory 'agent-capture.stderr.log'
+    $arguments = @(
+        '-NoProfile',
+        '-ExecutionPolicy Bypass',
+        '-File "' + $CaptureScript + '"',
+        '-RunDirectory "' + $runDirectory + '"',
+        '-Stage ' + [string][int]$Task.stage,
+        '-ConfirmNonGamingSession'
+    ) -join ' '
+    $child = Start-Process -FilePath $ps51 -ArgumentList $arguments -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $stopSent = $false
+    while ($true) {
+        $child.Refresh()
+        if ($child.HasExited) { break }
+        if ((Test-Path -LiteralPath $StopPath -PathType Leaf) -and -not $stopSent) {
+            $stopMarker = Join-Path $Root 'stop-run.request'
+            if (-not (Test-Path -LiteralPath $stopMarker)) {
+                Set-Content -LiteralPath $stopMarker -Value 'stop-current-agent-run' -Encoding ASCII
+            }
+            $stopSent = $true
+            Write-AgentLog 'STOP_REQUEST_FORWARDED_TO_EXACT_AB_RUNNER'
+        }
+        Start-Sleep -Seconds 2
+    }
+    $child.Refresh()
+    $exitCode = $child.ExitCode
+    if (Test-Path -LiteralPath $stdout) {
+        Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
+    }
+    if (Test-Path -LiteralPath $stderr) {
+        Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue | Add-Content -LiteralPath (Join-Path $runDirectory 'agent-capture.log') -Encoding UTF8
+    }
+    if ($exitCode -ne 0) {
+        $state.status = if ($exitCode -eq 10) { 'DEFERRED_GAME_RUNNING' } elseif ($exitCode -eq 11) { 'PAUSED_BY_USER' } elseif ($exitCode -eq 12) { 'STOPPED_BY_USER' } else { 'CAPTURE_FAILED_PRESERVED' }
+        Save-AgentState $state
+        Write-AgentLog ("CAPTURE_NOT_COMPLETE task_id={0} exit_code={1}; run preserved" -f $taskId, $exitCode)
+        return
+    }
+
+    $reportPath = Join-Path $runDirectory 'report\REPORT.md'
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+        throw 'Capture runner returned success without a completed report.'
+    }
+    $state.status = 'CAPTURED_UPLOAD_PENDING'
+    Save-AgentState $state
+    Write-AgentLog 'CAPTURE_COMPLETE_BUILDING_EVIDENCE_BUNDLE'
+
+    & $BundleScript -RunDirectory $runDirectory 2>&1 |
+        Tee-Object -FilePath (Join-Path $runDirectory 'agent-bundle.log') -Append
+    if (-not $?) { throw 'Evidence bundle creation failed; capture files are preserved for upload retry.' }
+
+    Write-AgentLog 'UPLOADING_EVIDENCE_TO_GITHUB'
+    & $UploadScript -RunDirectory $runDirectory 2>&1 |
+        Tee-Object -FilePath (Join-Path $runDirectory 'agent-upload.log') -Append
+    if (-not $?) { throw 'GitHub evidence upload failed; completed local evidence is preserved for upload retry.' }
+
+    $uploadText = Get-Content -LiteralPath (Join-Path $runDirectory 'agent-upload.log') -Raw -ErrorAction SilentlyContinue
+    $commitMatch = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
+    if (-not $commitMatch.Success) { throw 'GitHub uploader did not emit a verified evidence commit SHA.' }
+    $state.status = 'COMPLETED'
+    $state.last_uploaded_commit = $commitMatch.Groups[1].Value
+    Save-AgentState $state
+    Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} commit={1}" -f $taskId, $state.last_uploaded_commit)
+}
+
+try {
+    if (-not $Mutex.WaitOne(0)) { exit 0 }
+    New-Item -ItemType Directory -Force -Path $V03Root, $RunsRoot | Out-Null
+    if (Test-Path -LiteralPath $StopPath) { Remove-Item -LiteralPath $StopPath -Force }
+    if (Test-Path -LiteralPath (Join-Path $Root 'stop-run.request')) { Remove-Item -LiteralPath (Join-Path $Root 'stop-run.request') -Force }
+
+    foreach ($required in @($StageScript,$CaptureScript,$BundleScript,$UploadScript)) {
+        if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required V0.3 module is missing: $required" }
+    }
+
+    Write-AgentLog 'AGENT_START mode=AUTOMATED_VISUAL_AB_POLL_UPLOAD poll_seconds=60'
+    $token = Get-GitHubToken
+    if ([string]::IsNullOrWhiteSpace($token)) {
+        $nl = [Environment]::NewLine
+        $message = '尚未找到本机 GitHub 授权。请先完成一次性授权：' + $nl + $nl +
+            '若安装了 Git Credential Manager，可运行：' + $nl + 'git credential-manager github login' + $nl + $nl +
+            '或者使用 GitHub CLI：' + $nl + 'gh auth login -h github.com -s repo' + $nl + $nl +
+            '授权只保存在当前 Windows 用户的凭据管理器中，不会写入项目、脚本或日志。授权完成后重新启动代理。'
+        Write-AgentLog 'AGENT_STOP reason=GITHUB_AUTH_REQUIRED'
+        Show-AgentError $message
+        exit 20
+    }
+    if (-not (Test-GitHubReadAccess $token)) {
+        Write-AgentLog 'AGENT_STOP reason=GITHUB_REPOSITORY_AUTH_FAILED'
+        Show-AgentError 'GitHub 凭据无法读取 Lucid Snooker 仓库。请检查是否已授权正确的 GitHub 账户。'
+        exit 21
+    }
+    $token = $null
+    Write-AgentLog 'GITHUB_AUTH_READ_CHECK_OK'
+
+    $state = Read-AgentState
+    if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING' -and
+        -not [string]::IsNullOrWhiteSpace([string]$state.run_directory) -and
+        (Test-Path -LiteralPath (Join-Path ([string]$state.run_directory) 'report\REPORT.md'))) {
+        $pendingRun = [string]$state.run_directory
+        Write-AgentLog ("RESUMING_UPLOAD_ONLY task_id={0}" -f $state.current_task_id)
+        if (-not (Test-Path -LiteralPath (Join-Path $pendingRun 'report\evidence-bundle.zip'))) {
+            & $BundleScript -RunDirectory $pendingRun 2>&1 | Tee-Object -FilePath (Join-Path $pendingRun 'agent-bundle.log') -Append
+        }
+        & $UploadScript -RunDirectory $pendingRun 2>&1 | Tee-Object -FilePath (Join-Path $pendingRun 'agent-upload.log') -Append
+        if (-not $?) { throw 'Pending evidence upload retry failed; local artifacts remain intact.' }
+        $uploadText = Get-Content -LiteralPath (Join-Path $pendingRun 'agent-upload.log') -Raw
+        $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
+        if ($match.Success) {
+            $state.status = 'COMPLETED'
+            $state.last_uploaded_commit = $match.Groups[1].Value
+            Save-AgentState $state
+            Write-AgentLog ("PENDING_EVIDENCE_UPLOAD_RECOVERED task_id={0}" -f $state.current_task_id)
+        }
+    } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
+        $state.status = 'INTERRUPTED_PRESERVED'
+        Save-AgentState $state
+        Write-AgentLog 'PREVIOUS_RUN_INTERRUPTED; preserving evidence and refusing automatic duplicate capture'
+    }
+
+    while ($true) {
+        if (Test-Path -LiteralPath $StopPath -PathType Leaf) {
+            Write-AgentLog 'AGENT_STOP requested_by_user'
+            break
+        }
+
+        try {
+            $task = Get-QueueManifest
+            if ([string]$task.status -eq 'queued') {
+                if (-not (Test-QueueManifest $task)) {
+                    Write-AgentLog 'TASK_REJECTED reason=queue_manifest_validation_failed'
+                } else {
+                    $state = Read-AgentState
+                    if ([string]$state.current_task_id -eq [string]$task.task_id) {
+                        if ([string]$state.status -ne 'COMPLETED') {
+                            Write-AgentLog ("TASK_NOT_REPEATED task_id={0} local_status={1}" -f $task.task_id, $state.status)
+                        }
+                    } elseif ([string]$state.status -in @('CAPTURING','STAGING','CAPTURED_UPLOAD_PENDING')) {
+                        Write-AgentLog ("TASK_WAITING_FOR_PREVIOUS_RUN task_id={0} status={1}" -f $state.current_task_id, $state.status)
+                    } else {
+                        if (Test-GameRunning) {
+                            Write-AgentLog 'TASK_DEFERRED_GAME_OR_GODOT_RUNNING; will recheck on next poll'
+                        } else {
+                            Invoke-Task $task
+                        }
+                    }
+                }
+            }
+        } catch {
+            $safeMessage = ($_.Exception.Message -replace '[\r\n]+',' ')
+            Write-AgentLog ("AGENT_ERROR type={0} message={1}" -f $_.Exception.GetType().Name, $safeMessage)
+            $state = Read-AgentState
+            if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
+                Write-AgentLog 'UPLOAD_RETRY_PENDING_LOCAL_EVIDENCE_PRESERVED'
+            }
+        }
+
+        for ($i = 0; $i -lt $PollSeconds; $i += 5) {
+            if (Test-Path -LiteralPath $StopPath -PathType Leaf) { break }
+            Start-Sleep -Seconds 5
+        }
+    }
+} catch {
+    Write-AgentLog ("AGENT_FATAL type={0} message={1}" -f $_.Exception.GetType().Name, ($_.Exception.Message -replace '[\r\n]+',' '))
+    Show-AgentError ("Lucid Snooker 自动测试代理已停止：" + [Environment]::NewLine + $_.Exception.Message)
+    throw
+} finally {
+    try { $Mutex.ReleaseMutex() } catch { }
+    $Mutex.Dispose()
+}
