@@ -155,49 +155,65 @@ jobs:
           }
           $allowed = @{}
           foreach ($entry in $allowlist.files) {
-            if ($entry.path -match '(^|/)(project\.godot|practice\.tscn|practice\.gd|online\.gd|update_service\.gd)
-            if (Test-Path -LiteralPath $patchFixtureRoot) {
-              Remove-Item -LiteralPath $patchFixtureRoot -Recurse -Force
+            if ($entry.path -match '(^|/)(project\.godot|practice\.tscn|practice\.gd|online\.gd|update_service\.gd)$' -or $entry.path -match '^addons/') {
+              throw "Protected project path found in visual allowlist: $($entry.path)"
+            }
+            if ($entry.git_blob_sha -notmatch '^[0-9a-f]{40}$' -or $allowed.ContainsKey($entry.path)) {
+              throw "Invalid or duplicate allowlist entry: $($entry.path)"
+            }
+            $allowed[$entry.path] = $true
+          }
+
+          $workspace = $env:GITHUB_WORKSPACE
+          $resourcePattern = '(?:preload|load)\(\s*["'']res://([^"'']+)["'']'
+          foreach ($sourceFile in @('base_view.gd', 'table_pro.gd', 'arena.gd')) {
+            $sourceText = Get-Content -LiteralPath (Join-Path $workspace $sourceFile) -Raw
+            foreach ($match in [regex]::Matches($sourceText, $resourcePattern)) {
+              $resourcePath = $match.Groups[1].Value
+              if (-not $allowed.ContainsKey($resourcePath)) {
+                throw "Direct visual dependency is missing from the allowlist: $resourcePath"
+              }
             }
           }
-          
-          # Run a disposable Windows integration fixture against the local report builder.
-          $fixtureId = 'ci-fixture-001'
-          $fixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\' + $fixtureId
-          $fixtureFolders = @(
-            (Join-Path $fixtureRoot 'A\captures'),
-            (Join-Path $fixtureRoot 'A\logs'),
-            (Join-Path $fixtureRoot 'B\captures'),
-            (Join-Path $fixtureRoot 'B\logs')
+          $dynamicResources = @(
+            'assets/table_ultra_data.bin',
+            'media/cup.bin',
+            'media/lounge.bin',
+            'media/side.bin',
+            'media/venue/sky.jpg',
+            'media/venue/10-short.jpg',
+            'media/venue/12-tunnel.jpg',
+            'media/venue/A.png',
+            'media/venue/B.jpg',
+            'media/venue/C.png',
+            'media/venue/Home.png',
+            'media/venue/corner.png'
           )
-          try {
-            foreach ($folder in $fixtureFolders) {
-              New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          foreach ($resourcePath in $dynamicResources) {
+            if (-not $allowed.ContainsKey($resourcePath)) {
+              throw "Dynamic visual dependency is missing from the allowlist: $resourcePath"
             }
-
-            $fixtureManifest = [pscustomobject]@{
-              schema_version = 1
-              task_id = $fixtureId
-              stage = 27
-              source_repository = 'sangengluo-ux/lucid-snooker-source'
-              source_branch = 'visual/broadcast-ultra'
-              a_commit = '3fda2935051562089dd903b7d1e2518a561ae1e2'
-              b_commit = '40875e084f3d07d4ed460244544e011514aafb62'
-              created_utc = [DateTime]::UtcNow.ToString('o')
+          }
+          foreach ($entry in $allowlist.files) {
+            if ($entry.path -match '\\.(png|jpe?g|glb)$' -and -not $allowed.ContainsKey($entry.path + '.import')) {
+              throw "Imported visual resource is missing its sidecar: $($entry.path).import"
             }
-            $fixtureManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'manifest.json') -Encoding UTF8
-            Set-Content -LiteralPath (Join-Path $fixtureRoot 'A\logs\capture.log') -Value 'CI-only sample log A' -Encoding UTF8
-            Set-Content -LiteralPath (Join-Path $fixtureRoot 'B\logs\capture.log') -Value 'CI-only sample log B' -Encoding UTF8
-
-            Add-Type -AssemblyName System.Drawing
-            $bmpA = [System.Drawing.Bitmap]::new(8, 8)
-            $bmpB = [System.Drawing.Bitmap]::new(8, 8)
-            try {
-              $bmpA.SetPixel(2, 2, [System.Drawing.Color]::FromArgb(255, 20, 40, 60))
-              $bmpB.SetPixel(2, 2, [System.Drawing.Color]::FromArgb(255, 60, 40, 20))
-              $bmpA.Save((Join-Path $fixtureRoot 'A\captures\wide.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-              $bmpB.Save((Join-Path $fixtureRoot 'B\captures\wide.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-            } finally {
+          }
+          $harnessProject = Get-Content -LiteralPath (Join-Path $root 'harness-template\project.godot') -Raw
+          if ($harnessProject -match '(?im)^\[autoload\]|EOS|Online|UpdateService|practice\.tscn' -or
+              $harnessProject -notmatch 'run/main_scene="res://visual_harness.tscn"' -or
+              $harnessProject -notmatch 'renderer/rendering_method="forward_plus"') {
+            throw 'Isolated harness project configuration contains protected startup behavior or missing fixed settings.'
+          }
+          $harnessScript = Get-Content -LiteralPath (Join-Path $root 'harness-template\visual_harness.gd') -Raw
+          if ($harnessScript -notmatch 'BaseView\.new\(\)' -or
+              $harnessScript -notmatch 'base\.show_balls\(balls\)' -or
+              $harnessScript -notmatch 'CAPTURE_WIDTH := 1920' -or
+              $harnessScript -notmatch 'CAPTURE_HEIGHT := 1080') {
+            throw 'Harness scene script is missing its fixed render/capture contract.'
+          }
+          Write-Host 'VISUAL_HARNESS_ALLOWLIST_AND_ISOLATION_CHECK_OK'
+          } finally {
               $bmpA.Dispose()
               $bmpB.Dispose()
             }
