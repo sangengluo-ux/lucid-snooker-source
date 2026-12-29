@@ -9,6 +9,7 @@ on:
       - '!automation/local-agent/reports/**'
       - 'automation/queue/current.json'
       - '.github/workflows/local-agent-static-check.yml'
+      - '.github/workflows/lucid-local-evidence-artifact.yml'
   workflow_dispatch:
 
 permissions:
@@ -169,6 +170,16 @@ jobs:
             if ($installerV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 installer is missing required safe-install marker: $marker" }
           }
           Write-Host 'V03_INSTALLER_AND_PAYLOAD_PINS_STATIC_SAFETY_OK'
+
+          $artifactWorkflowPath = Join-Path $env:GITHUB_WORKSPACE '.github\workflows\lucid-local-evidence-artifact.yml'
+          $artifactWorkflow = Get-Content -LiteralPath $artifactWorkflowPath -Raw
+          foreach ($marker in @('automation/local-test-agent', 'automation/local-agent/reports/**/evidence-bundle.zip', 'actions/upload-artifact@v4', 'retention-days: 30', 'contents: read')) {
+            if ($artifactWorkflow -notmatch [regex]::Escape($marker)) { throw "Evidence artifact workflow is missing required marker: $marker" }
+          }
+          if ($artifactWorkflow -match '(?i)pull_request|workflow_dispatch|secrets\.') {
+            throw 'Evidence artifact workflow has an unexpected trigger or secret reference.'
+          }
+          Write-Host 'LOCAL_EVIDENCE_ARTIFACT_WORKFLOW_STATIC_OK'
 
           $determinismPath = Join-Path $root 'Set-LucidHarnessDeterminism.ps1'
           $determinism = Get-Content -LiteralPath $determinismPath -Raw
