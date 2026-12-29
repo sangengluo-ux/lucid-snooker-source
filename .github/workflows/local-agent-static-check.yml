@@ -55,7 +55,9 @@ jobs:
               $path, [ref]$tokens, [ref]$parseErrors
             ) | Out-Null
             if ($parseErrors.Count -gt 0) {
-              $parseErrors | ForEach-Object { Write-Host $_.Message }
+              foreach ($parseError in $parseErrors) {
+                Write-Host ("PARSE_ERROR {0}:{1}:{2} {3}" -f $path, $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+              }
               throw "PowerShell parse failed: $path"
             }
             Write-Host "POWERSHELL_PARSE_OK $([IO.Path]::GetFileName($path))"
