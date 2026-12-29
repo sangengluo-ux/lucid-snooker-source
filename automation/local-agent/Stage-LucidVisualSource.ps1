@@ -43,6 +43,14 @@ if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
 }
 $ManifestBytes = [IO.File]::ReadAllBytes($ManifestPath)
 $ManifestHash = (Get-FileHash -LiteralPath $ManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$manifestHeader = [Text.Encoding]::ASCII.GetBytes(('blob ' + $ManifestBytes.Length + [char]0))
+$manifestObject = New-Object byte[] ($manifestHeader.Length + $ManifestBytes.Length)
+[Buffer]::BlockCopy($manifestHeader, 0, $manifestObject, 0, $manifestHeader.Length)
+[Buffer]::BlockCopy($ManifestBytes, 0, $manifestObject, $manifestHeader.Length, $ManifestBytes.Length)
+$manifestSha1 = [Security.Cryptography.SHA1]::Create()
+try { $manifestBlob = ([BitConverter]::ToString($manifestSha1.ComputeHash($manifestObject))).Replace('-', '').ToLowerInvariant() }
+finally { $manifestSha1.Dispose() }
+if ($manifestBlob -ne '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf') { throw 'Pinned allowlist Git blob SHA-1 mismatch.' }
 $Manifest = [Text.Encoding]::UTF8.GetString($ManifestBytes) | ConvertFrom-Json
 if ($Manifest.schema -ne 'lucid-visual-source-allowlist-v1' -or
     $Manifest.repository -ne $Repository -or
