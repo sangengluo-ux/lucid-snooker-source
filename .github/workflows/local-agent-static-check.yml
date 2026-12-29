@@ -100,6 +100,106 @@ jobs:
           }
           Write-Host 'EVIDENCE_BUNDLE_STATIC_SAFETY_OK'
 
+          $fixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-evidence-bundle-fixture-01'
+          if (Test-Path -LiteralPath $fixtureRoot) { throw 'Evidence bundle CI fixture path already exists; refusing overwrite.' }
+          $fixtureParent = Split-Path -Parent $fixtureRoot
+          if (-not (Test-Path -LiteralPath $fixtureParent -PathType Container)) { New-Item -ItemType Directory -Force -Path $fixtureParent | Out-Null }
+          New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+          try {
+            foreach ($name in @('A\captures','A\logs','B\captures','B\logs','report')) {
+              New-Item -ItemType Directory -Force -Path (Join-Path $fixtureRoot $name) | Out-Null
+            }
+            @{ schema='lucid-visual-ab-run-v1'; stage_a='A'; stage_b='B'; commit_a=('a' * 40); commit_b=('b' * 40) } |
+              ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'ab-stage-manifest.json') -Encoding UTF8
+            @{ schema_version=1; task_id='ci-evidence-bundle-fixture-01'; stage=28; source_repository='sangengluo-ux/lucid-snooker-source'; source_branch='visual/broadcast-ultra'; a_commit=('a' * 40); b_commit=('b' * 40) } |
+              ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'manifest.json') -Encoding UTF8
+
+            for ($groupIndex = 0; $groupIndex -lt 2; $groupIndex++) {
+              $group = if ($groupIndex -eq 0) { 'A' } else { 'B' }
+              $bitmap = [System.Drawing.Bitmap]::new(1920, 1080)
+              $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+              try {
+                $graphics.Clear([System.Drawing.Color]::FromArgb(24, 36, 28))
+                for ($ball = 0; $ball -lt 22; $ball++) {
+                  $x = 180 + (($ball % 11) * 150)
+                  $y = 220 + ([Math]::Floor($ball / 11) * 500)
+                  $shade = 220 - (($ball * 7) % 100)
+                  $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb($shade, 70 + (($ball * 3) % 120), 65 + (($ball * 5) % 120)))
+                  try { $graphics.FillEllipse($brush, [int]($x - 14), [int]($y - 14), 28, 28) } finally { $brush.Dispose() }
+                }
+                $bitmap.Save((Join-Path $fixtureRoot "$group\captures\lucid_visual_capture.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+              } finally {
+                $graphics.Dispose()
+                $bitmap.Dispose()
+              }
+
+              $regions = @()
+              for ($ball = 0; $ball -lt 22; $ball++) {
+                $regions += [pscustomobject]@{
+                  index = $ball
+                  value = if ($ball -eq 0) { 0 } else { 1 }
+                  screen_x = [double](180 + (($ball % 11) * 150))
+                  screen_y = [double](220 + ([Math]::Floor($ball / 11) * 500))
+                  radius_pixels = 14.0
+                }
+              }
+              $metadata = [ordered]@{
+                schema = 'lucid-visual-capture-v1'
+                width = 1920
+                height = 1080
+                ball_regions = $regions
+                performance_samples = @()
+              }
+              $metadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fixtureRoot "$group\captures\capture-metadata.json") -Encoding UTF8
+              @{ schema='lucid-visual-ab-stage-v1'; commit=if($group -eq 'A'){('a' * 40)}else{('b' * 40)}; verified_file_count=56 } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot "$group\source-stage-manifest.json") -Encoding UTF8
+              @{ schema='lucid-harness-determinism-patch-v2'; production_source_modified=$false; patches=@() } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot "$group\harness-determinism-patch.json") -Encoding UTF8
+              Set-Content -LiteralPath (Join-Path $fixtureRoot "$group\logs\godot.log") -Value 'CI fixture: capture complete.' -Encoding UTF8
+            }
+            Set-Content -LiteralPath (Join-Path $fixtureRoot 'report\REPORT.md') -Value '# CI evidence bundle fixture' -Encoding UTF8
+            @{ status='READY_FOR_VISUAL_REVIEW'; task_id='ci-evidence-bundle-fixture-01' } |
+              ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'report\report.json') -Encoding UTF8
+            @{ schema='lucid-pixel-audit-v1'; width=1920; height=1080 } |
+              ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'report\pixel-audit.json') -Encoding UTF8
+            Set-Content -LiteralPath (Join-Path $fixtureRoot 'agent-capture.log') -Value 'CI fixture orchestrator log.' -Encoding UTF8
+
+            & $bundlePath -RunDirectory $fixtureRoot
+            $zipPath = Join-Path $fixtureRoot 'report\evidence-bundle.zip'
+            if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw 'Evidence ZIP was not created by the bundler.' }
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+            try {
+              $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+              foreach ($requiredEntry in @(
+                'A/captures/lucid_visual_capture.png',
+                'B/captures/lucid_visual_capture.png',
+                'A/captures/capture-metadata.json',
+                'B/captures/capture-metadata.json',
+                'A-ball-contact-sheet.png',
+                'B-ball-contact-sheet.png',
+                'report/REPORT.md',
+                'report/report.json',
+                'report/pixel-audit.json',
+                'evidence-manifest.json'
+              )) {
+                if ($entries -notcontains $requiredEntry) { throw "Evidence ZIP is missing required entry: $requiredEntry" }
+              }
+            } finally { $zip.Dispose() }
+            foreach ($sheet in @('A-ball-contact-sheet.png','B-ball-contact-sheet.png')) {
+              $sheetPath = Join-Path $fixtureRoot ('report\evidence-bundle\' + $sheet)
+              $image = [System.Drawing.Image]::FromFile($sheetPath)
+              try {
+                if ($image.Width -ne 672 -or $image.Height -ne 1008) { throw "Unexpected ball contact sheet dimensions: $sheet" }
+              } finally { $image.Dispose() }
+            }
+            Write-Host 'EVIDENCE_BUNDLE_WINDOWS_INTEGRATION_OK'
+          } finally {
+            $fixtureItem = Get-Item -LiteralPath $fixtureRoot -Force -ErrorAction SilentlyContinue
+            if ($fixtureItem -and ($fixtureItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+              Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
+            }
+          }
+
           $uploadPath = Join-Path $root 'Upload-LucidVisualEvidence.ps1'
           $uploadText = Get-Content -LiteralPath $uploadPath -Raw
           if ($uploadText -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Remove-Item.*-Recurse|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects') {
