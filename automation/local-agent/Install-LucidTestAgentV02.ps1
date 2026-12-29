@@ -98,7 +98,7 @@ function Get-ManifestRelativePath([string]$SourcePath) {
 
 if ([string]::IsNullOrWhiteSpace($DesktopPath) -or
     -not (Test-Path -LiteralPath $DesktopPath -PathType Container)) {
-    throw 'The current user's desktop folder is unavailable.'
+    throw "The current user's desktop folder is unavailable."
 }
 if (-not (Test-Path -LiteralPath $InstallRoot -PathType Container)) {
     New-Item -ItemType Directory -Path $InstallRoot | Out-Null
