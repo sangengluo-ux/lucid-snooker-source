@@ -801,3 +801,61 @@ jobs:
           assert data.get("capture_output_mode") == "user_data"
           print("GODOT_4_7_2_RUNTIME_CAPTURE_SMOKE_OK", width, height)
           PY
+
+
+      - name: Verify visual preview stays open after capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREVIEW_CONSOLE="$RUNNER_TEMP/lucid-preview-console.log"
+          PREVIEW_ENGINE_LOG="$RUNNER_TEMP/lucid-preview-engine.log"
+          USER_DIR="$HOME/.local/share/LucidSnookerVisualHarness"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path "$PROJECT" --windowed --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy --log-file "$PREVIEW_ENGINE_LOG" -- --ci-smoke --preview > "$PREVIEW_CONSOLE" 2>&1 &
+          preview_pid=$!
+          cleanup_preview() {
+            if kill -0 "$preview_pid" 2>/dev/null; then
+              kill -TERM "$preview_pid" 2>/dev/null || true
+              sleep 1
+              kill -KILL "$preview_pid" 2>/dev/null || true
+            fi
+            wait "$preview_pid" 2>/dev/null || true
+          }
+          trap cleanup_preview EXIT
+          ready=0
+          for attempt in $(seq 1 120); do
+            if grep -q 'VISUAL_HARNESS_PREVIEW_READY' "$PREVIEW_CONSOLE" 2>/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$preview_pid" 2>/dev/null; then
+              echo "Preview process exited before the ready marker."
+              cat "$PREVIEW_CONSOLE" || true
+              exit 1
+            fi
+            sleep 1
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            echo "Preview did not reach the ready marker within 120 seconds."
+            cat "$PREVIEW_CONSOLE" || true
+            exit 1
+          fi
+          sleep 2
+          if ! kill -0 "$preview_pid" 2>/dev/null; then
+            echo "Preview process exited immediately after capture; the window did not stay open."
+            cat "$PREVIEW_CONSOLE" || true
+            exit 1
+          fi
+          PREVIEW_PNG=$(find "$USER_DIR/previews" -maxdepth 1 -type f -name 'lucid_visual_preview_*.png' -size +0c -print -quit)
+          PREVIEW_META=$(find "$USER_DIR/previews" -maxdepth 1 -type f -name 'lucid_visual_preview_*-metadata.json' -size +0c -print -quit)
+          test -n "$PREVIEW_PNG"
+          test -n "$PREVIEW_META"
+          python - "$PREVIEW_META" <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as handle:
+              data = json.load(handle)
+          assert data.get("capture_output_mode") == "preview_user_data", data.get("capture_output_mode")
+          assert data.get("preview_mode") is True, data.get("preview_mode")
+          assert data.get("ci_smoke_mode") is True, data.get("ci_smoke_mode")
+          print("GODOT_PREVIEW_STAYS_OPEN_OK")
+          PY
+          echo "Preview screenshot and metadata created; process stayed alive after capture."
