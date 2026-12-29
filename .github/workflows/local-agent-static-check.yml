@@ -347,7 +347,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
           $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
           New-Item -ItemType Directory -Path $fixtureRun | Out-Null
-          $stagerPath = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent\Stage-LucidVisualAB.ps1'
+          $ciToolRoot = Join-Path $env:RUNNER_TEMP ('lucid-ci-stager-' + $env:GITHUB_RUN_ID)
+          $ciTemplateRoot = Join-Path $ciToolRoot 'harness-template'
+          New-Item -ItemType Directory -Force -Path $ciTemplateRoot | Out-Null
+          $workspaceToolRoot = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
+          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Stage-LucidVisualAB.ps1') -Destination $ciToolRoot
+          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Set-LucidHarnessDeterminism.ps1') -Destination $ciToolRoot
+          foreach ($templateFile in @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')) {
+            Copy-Item -LiteralPath (Join-Path $workspaceToolRoot ('harness-template\' + $templateFile)) -Destination (Join-Path $ciTemplateRoot $templateFile)
+          }
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/automation/local-test-agent/automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json' -OutFile (Join-Path $ciToolRoot 'VISUAL_SOURCE_ALLOWLIST.json') -TimeoutSec 60
+          $stagerPath = Join-Path $ciToolRoot 'Stage-LucidVisualAB.ps1'
           try {
             & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
             if (-not $?) { throw 'Immutable A/B source staging script failed.' }
@@ -363,16 +373,16 @@ jobs:
               if ($stageManifest.files.Count -ne 56 -or
                   $stageManifest.verified_file_count -ne 56 -or
                   $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
-                  $patchRecord.production_source_modified -ne $false) {
+                  $patchRecord.production_source_modified -ne $false -or
+                  $patchRecord.patches.Count -ne 2) {
                 throw "A/B staging fixture verification failed for $group."
               }
             }
             Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
           } finally {
             if (Test-Path -LiteralPath $fixtureRun) { Remove-Item -LiteralPath $fixtureRun -Recurse -Force }
+            if (Test-Path -LiteralPath $ciToolRoot) { Remove-Item -LiteralPath $ciToolRoot -Recurse -Force }
           }
-
-
 
       - name: Validate visual harness allowlist and project isolation
         shell: powershell
@@ -502,7 +512,7 @@ jobs:
           if ($runner -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Remove-Item|online\.gd|update_service|D:\\Godot\\projects') {
             throw 'A/B capture runner contains network, dynamic-code, deletion, or protected-project references.'
           }
-          foreach ($requiredMarker in @('D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe', 'ConfirmNonGamingSession', 'Test-GameActivity', 'DEFERRED_GAME_RUNNING', 'Stop-OwnedGodotProcess', 'StartTime', '--windowed --resolution 1920x1080', '--capture-output=', 'Get-GitBlobSha1', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf', 'New-LucidVisualPixelAudit.ps1', 'New-LucidVisualReport.ps1')) {
+          foreach ($requiredMarker in @('D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe', 'ConfirmNonGamingSession', 'Test-GameActivity', 'DEFERRED_GAME_RUNNING', 'Stop-OwnedGodotProcess', 'StartTime', '--windowed --resolution 1920x1080', '--capture-output=', 'Get-GitBlobSha1', 'original_git_blob_sha', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf', 'New-LucidVisualPixelAudit.ps1', 'New-LucidVisualReport.ps1')) {
             if ($runner -notmatch [regex]::Escape($requiredMarker)) {
               throw "A/B capture runner is missing a safety or execution marker: $requiredMarker"
             }
