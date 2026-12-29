@@ -260,6 +260,27 @@ $zipBlob = [string](($blobEntries | Where-Object { $_.path -eq "automation/local
 $zipReadBack = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/git/blobs/' + $zipBlob) -Token $token
 if ([string]$zipReadBack.sha -cne $zipBlob) { throw 'GitHub read-back verification of evidence-bundle.zip failed.' }
 
+$receiptPath = Join-Path $RunPath 'report\upload-receipt.json'
+$receipt = [ordered]@{
+    schema = 'lucid-snooker-upload-receipt-v1'
+    task_id = $taskId
+    repository = $Repository
+    branch = $Branch
+    commit_sha = $commitSha
+    verified_report_blob = $expectedReportBlob
+    verified_evidence_bundle_blob = $zipBlob
+    files = @($uploadList | ForEach-Object {
+        [pscustomobject]@{
+            path = $_.remote_path
+            bytes = $_.bytes
+            sha256 = $_.sha256
+        }
+    })
+    total_bytes = $totalBytes
+    uploaded_utc = [DateTime]::UtcNow.ToString('o')
+}
+$receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receiptPath -Encoding UTF8
+
 Write-Output 'GITHUB_EVIDENCE_UPLOAD_OK'
 Write-Output "GITHUB_EVIDENCE_COMMIT=$commitSha"
 Write-Output "GITHUB_EVIDENCE_PATH=automation/local-agent/reports/$taskId"
