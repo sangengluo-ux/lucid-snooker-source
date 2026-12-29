@@ -771,6 +771,7 @@ jobs:
           PROJECT="$RUNNER_TEMP/lucid-visual-harness"
           LOG="$RUNNER_TEMP/godot-harness-runtime.log"
           CONSOLE="$RUNNER_TEMP/godot-harness-console.log"
+          USER_DIR="$HOME/.local/share/LucidSnookerVisualHarness"
           set +e
           timeout --signal=TERM --kill-after=15s 240s xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" \
             --path "$PROJECT" --windowed --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy --log-file "$LOG" -- --ci-smoke \
