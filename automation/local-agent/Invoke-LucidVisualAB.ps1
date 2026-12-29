@@ -152,13 +152,16 @@ function Test-GameActivity([int]$IgnoreProcessId = 0) {
 
 function Stop-OwnedGodotProcess([int]$ProcessId, [long]$StartTicks) {
     try {
-        $current = Get-Process -Id $ProcessId -ErrorAction Stop
-        if ($current.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { return }
+        $current = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+        if ($null -eq $current) { return $true }
+        if ($current.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { return $false }
         $currentPath = $current.MainModule.FileName
-        if ([IO.Path]::GetFullPath($currentPath) -ine $GodotPath) { return }
+        if ([IO.Path]::GetFullPath($currentPath) -ine $GodotPath) { return $false }
         Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+        $current.WaitForExit(5000)
+        return $current.HasExited
     } catch {
-        # Process already exited or could not be safely identified; do not target anything else.
+        return $false
     }
 }
 
@@ -180,11 +183,15 @@ function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless
         Start-Sleep -Seconds 1
         $process.Refresh()
         if (Test-GameActivity -IgnoreProcessId $processId) {
-            Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks
+            if (-not (Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks)) {
+                throw 'Safety stop failed; the agent-launched Godot process could not be confirmed closed.'
+            }
             return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = $processId }
         }
         if ([DateTime]::UtcNow -gt $deadline) {
-            Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks
+            if (-not (Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks)) {
+                throw 'Godot phase timed out and the exact agent-launched process could not be confirmed closed.'
+            }
             throw 'Godot phase exceeded its fixed timeout.'
         }
     }
