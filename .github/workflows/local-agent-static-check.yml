@@ -197,8 +197,9 @@ jobs:
                 if ($entries -notcontains $requiredEntry) { throw "Evidence ZIP is missing required entry: $requiredEntry" }
               }
 
-              $oversizedEntry = $zip.GetEntry('logs/agent-capture.stderr.log')
-              $oversizedStream = $oversizedEntry.Open()
+              $oversizedEntry = @($zip.Entries | Where-Object { ([string]$_.FullName -replace '\\','/') -eq 'logs/agent-capture.stderr.log' } | Select-Object -First 1)
+              if ($oversizedEntry.Count -ne 1) { throw 'Oversized log entry was not found in the evidence ZIP.' }
+              $oversizedStream = $oversizedEntry[0].Open()
               $oversizedReader = New-Object System.IO.StreamReader($oversizedStream)
               try { $oversizedBundledText = $oversizedReader.ReadToEnd() }
               finally { $oversizedReader.Dispose(); $oversizedStream.Dispose() }
