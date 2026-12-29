@@ -22,7 +22,7 @@ Last updated: 2026-12-29 (UTC)
 | Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Local evidence report builder | Branch prototype added; Windows PowerShell parsing, static safety checks, and isolated PNG/report integration fixture passed in GitHub Actions | `automation/local-agent/New-LucidVisualReport.ps1`; commit `902b520e7d8650d229e1b4d595acaef1d4d573b4`; successful Windows CI run `52385166048`; not installed or invoked by v0.1 |
-| Automated game launch/capture | Harness template and test-copy determinism patcher added; runtime still disabled | `automation/local-agent/harness-template/` plus `Set-LucidHarnessDeterminism.ps1`; no source staging or Godot launch yet |
+| Automated game launch/capture | Minimal harness template, deterministic patcher, and pinned source stager prototype added; runtime still disabled | `automation/local-agent/harness-template/`, `Set-LucidHarnessDeterminism.ps1`, `VISUAL_SOURCE_ALLOWLIST.json`, and `Stage-LucidVisualSource.ps1`; no Godot launch yet |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 | PC gaming protection | Updated per user preference: defer only while another game is detected; ordinary desktop use does not block tests; bounded test window, pause/resume and safe-stop required | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
@@ -32,7 +32,7 @@ Last updated: 2026-12-29 (UTC)
 
 The report-inventory prototype now has a documented run-manifest schema and a Windows CI parser/static-safety check. A disposable Windows integration fixture has also been added to validate report generation against paired sample PNGs. The integration workflow passed in GitHub Actions run 52385166048: four PowerShell scripts parsed, the report builder passed static safety checks, and a disposable A/B PNG fixture generated a valid one-pair report. This is CI evidence only, not runtime acceptance on the user's PC.
 
-The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. The minimal project/scene capture template and test-copy animation pinning helper now exist. Immutable source staging, Godot runtime validation, A/B capture, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
+The prototype is not deployed to the user's PC and does not change the installed v0.1 monitor. A static visual dependency audit now identifies `base_view.gd` as a plausible test-only rendering entry point and lists its first-pass scripts/assets. The minimal project/scene capture template, test-copy animation pinning helper, and single-commit allowlisted source stager now exist. A/B-specific source staging, Godot runtime validation, capture execution, performance/pixel auditing, preview launch, and secure report upload remain unimplemented.
  
 ## Current task
 
@@ -73,3 +73,10 @@ Added a minimal project template under `automation/local-agent/harness-template/
 Added `Set-LucidHarnessDeterminism.ps1`, which is restricted to agent-owned run folders. It records SHA-256 hashes and applies test-copy-only changes to freeze audience shader time and arena poster transitions while retaining sightline updates. The Windows static-check workflow now parses this script and includes a disposable fixture test. The workflow result has not yet been confirmed; no runtime test has been run.
 
 The template still requires the full immutable source staging module and a complete allowlist. Do not install or run it on the user's PC yet.
+
+
+## Pinned source staging checkpoint — 2026-12-29
+
+Added `VISUAL_SOURCE_ALLOWLIST.json` with 56 exact paths and Git blob SHA-1 values pinned to visual commit `8b0666291d563073992bad4fa454220266b0c8af`. Added `Stage-LucidVisualSource.ps1`, which downloads only those paths from the fixed raw GitHub host and verifies Git blob hashes before accepting them. It rejects path traversal, reparse points, and overwrites, and writes only under the agent-owned run root. The normal project configuration and protected startup files are excluded.
+
+This is a single pinned-baseline staging prototype, not the A/B source copier. It has not been run locally or deployed. The updated Windows static-check workflow is intended to parse and inspect the stager; its run result is not yet confirmed.
