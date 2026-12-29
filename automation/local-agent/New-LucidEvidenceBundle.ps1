@@ -55,14 +55,16 @@ function New-BallContactSheet([string]$ImagePath, [string]$MetadataPath, [string
         $rows = 6
         $cellWidth = 168
         $cellHeight = 168
-        $canvas = New-Object System.Drawing.Bitmap ($columns * $cellWidth), ($rows * $cellHeight)
+        $canvasWidth = [int]($columns * $cellWidth)
+        $canvasHeight = [int]($rows * $cellHeight)
+        $canvas = [System.Drawing.Bitmap]::new($canvasWidth, $canvasHeight)
         $graphics = [System.Drawing.Graphics]::FromImage($canvas)
         $graphics.Clear([System.Drawing.Color]::FromArgb(24, 28, 35))
         $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $font = New-Object System.Drawing.Font('Arial', 9, [System.Drawing.FontStyle]::Bold)
-        $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-        $frameBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(42, 48, 58))
+        $font = [System.Drawing.Font]::new('Arial', 9, [System.Drawing.FontStyle]::Bold)
+        $brush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+        $frameBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(42, 48, 58))
 
         for ($i = 0; $i -lt 22; $i++) {
             $region = $metadata.ball_regions[$i]
@@ -70,22 +72,32 @@ function New-BallContactSheet([string]$ImagePath, [string]$MetadataPath, [string
             $side = [int][Math]::Ceiling($radius * 3.0)
             $left = [int][Math]::Floor([double]$region.screen_x - ($side / 2.0))
             $top = [int][Math]::Floor([double]$region.screen_y - ($side / 2.0))
-            $left = [Math]::Max(0, [Math]::Min($image.Width - $side, $left))
-            $top = [Math]::Max(0, [Math]::Min($image.Height - $side, $top))
-            $side = [Math]::Min($side, [Math]::Min($image.Width - $left, $image.Height - $top))
+            $left = [int][Math]::Max(0, [Math]::Min($image.Width - $side, $left))
+            $top = [int][Math]::Max(0, [Math]::Min($image.Height - $side, $top))
+            $side = [int][Math]::Min($side, [Math]::Min($image.Width - $left, $image.Height - $top))
             if ($side -lt 3) { throw "Ball ROI $i is too small for contact sheet." }
 
-            $column = $i % $columns
-            $row = [Math]::Floor($i / $columns)
-            $x = $column * $cellWidth
-            $y = $row * $cellHeight
-            $graphics.FillRectangle($frameBrush, $x + 5, $y + 5, $cellWidth - 10, $cellHeight - 10)
+            $column = [int]($i % $columns)
+            $rowIndex = [int][Math]::Floor($i / [double]$columns)
+            $x = [int]($column * $cellWidth)
+            $y = [int]($rowIndex * $cellHeight)
+            $frameLeft = [int]($x + 5)
+            $frameTop = [int]($y + 5)
+            $frameWidth = [int]($cellWidth - 10)
+            $frameHeight = [int]($cellHeight - 10)
+            $graphics.FillRectangle($frameBrush, $frameLeft, $frameTop, $frameWidth, $frameHeight)
 
-            $sourceRect = New-Object System.Drawing.Rectangle($left, $top, $side, $side)
-            $destRect = New-Object System.Drawing.Rectangle($x + 15, $y + 12, $cellWidth - 30, 126)
+            $sourceRect = [System.Drawing.Rectangle]::new([int]$left, [int]$top, [int]$side, [int]$side)
+            $destLeft = [int]($x + 15)
+            $destTop = [int]($y + 12)
+            $destWidth = [int]($cellWidth - 30)
+            $destHeight = 126
+            $destRect = [System.Drawing.Rectangle]::new($destLeft, $destTop, $destWidth, $destHeight)
             $graphics.DrawImage($image, $destRect, $sourceRect, [System.Drawing.GraphicsUnit]::Pixel)
             $caption = 'Ball {0} | value {1}' -f [int]$region.index, [int]$region.value
-            $graphics.DrawString($caption, $font, $brush, [single]($x + 13), [single]($y + 142))
+            $captionX = [single]($x + 13)
+            $captionY = [single]($y + 142)
+            $graphics.DrawString($caption, $font, $brush, $captionX, $captionY)
         }
 
         $canvas.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
