@@ -375,7 +375,15 @@ jobs:
               $badPatchHash = $false
               foreach ($patch in $patchRecord.patches) {
                 if ($patch.original_git_blob_sha -notmatch '^[0-9a-f]{40}$') { $badPatchHash = $true }
+              }
+              if ($stageManifest.files.Count -ne 56 -or
+                  $stageManifest.verified_file_count -ne 56 -or
+                  $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
+                  $patchRecord.production_source_modified -ne $false -or
+                  $patchRecord.patches.Count -ne 2 -or
+                  $badPatchHash) {
                 throw "A/B staging fixture verification failed for $group."
+              }
               }
             }
             Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
