@@ -185,12 +185,16 @@ try {
     Copy-Item -LiteralPath $liveReceiptPath -Destination $backupReceiptPath
     $temporaryStagePath = Join-Path $VersionRoot ('Stage-LucidVisualAB.ps1.updating-' + [Guid]::NewGuid().ToString('N'))
     $temporaryReceiptPath = Join-Path $VersionRoot ('v02-install-manifest.json.updating-' + [Guid]::NewGuid().ToString('N'))
+    $replaceStageBackupPath = Join-Path $StagingRoot ('Stage-LucidVisualAB.replace-backup-' + [Guid]::NewGuid().ToString('N') + '.bak')
+    $replaceReceiptBackupPath = Join-Path $StagingRoot ('v02-install-manifest.replace-backup-' + [Guid]::NewGuid().ToString('N') + '.bak')
     try {
         [IO.File]::WriteAllBytes($temporaryStagePath, $stageBytes)
-        [IO.File]::Replace($temporaryStagePath, $liveStagePath, $null)
+        if (Test-Path -LiteralPath $replaceStageBackupPath) { throw 'Unique A/B stager replacement-backup path unexpectedly exists.' }
+        [IO.File]::Replace($temporaryStagePath, $liveStagePath, $replaceStageBackupPath)
         if ((Get-GitBlobSha1 ([IO.File]::ReadAllBytes($liveStagePath))) -ne $stageBlob) { throw 'Updated A/B stager failed post-replacement hash verification.' }
         $receipt | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $temporaryReceiptPath -Encoding UTF8
-        [IO.File]::Replace($temporaryReceiptPath, $liveReceiptPath, $null)
+        if (Test-Path -LiteralPath $replaceReceiptBackupPath) { throw 'Unique receipt replacement-backup path unexpectedly exists.' }
+        [IO.File]::Replace($temporaryReceiptPath, $liveReceiptPath, $replaceReceiptBackupPath)
     } catch {
         Copy-Item -LiteralPath $backupStagePath -Destination $liveStagePath -Force
         Copy-Item -LiteralPath $backupReceiptPath -Destination $liveReceiptPath -Force
