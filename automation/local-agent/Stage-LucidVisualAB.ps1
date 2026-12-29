@@ -83,6 +83,13 @@ $PinnedReviewedCommitPairs = @(
             'visual_audit/STAGE26_REPORT.md',
             'visual_audit/stage26_pixel_audit.json'
         )
+    },
+    [pscustomobject]@{
+        CommitA = '8b0666291d563073992bad4fa454220266b0c8af'
+        CommitB = 'd4c9cd7e14c3c4fc786738fb5774dedbf080968a'
+        ExcludedUnallowlistedPaths = @(
+            'visual_audit/STAGE28_INSTRUCTIONS.md'
+        )
     }
 )
 
