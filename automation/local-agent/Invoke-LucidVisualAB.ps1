@@ -169,7 +169,7 @@ function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless
     }
     $argumentLine = '--path "' + $StageRoot + '" --log-file "' + $LogPath + '"'
     if ($Headless) { $argumentLine = '--headless --editor ' + $argumentLine + ' --quit' }
-    else { $argumentLine += ' -- --capture-output="' + $CaptureOutputDirectory + '"' }
+    else { $argumentLine = '--windowed --resolution 1920x1080 ' + $argumentLine + ' -- --capture-output="' + $CaptureOutputDirectory + '"' }
     $windowStyle = if ($Headless) { 'Hidden' } else { 'Normal' }
     $process = Start-Process -FilePath $GodotPath -ArgumentList $argumentLine -PassThru -WindowStyle $windowStyle
     $processId = $process.Id
