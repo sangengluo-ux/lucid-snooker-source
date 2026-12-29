@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout tool branch
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Parse PowerShell and verify safety invariants
         shell: powershell
@@ -141,10 +143,17 @@ jobs:
           $manifestCommit = $manifestCommitMatch.Groups[1].Value
           $manifestBlobSha = $manifestBlobMatch.Groups[1].Value
           $payloadCommit = $payloadCommitMatch.Groups[1].Value
+          $shortcutMatch = [regex]::Match($installerText, '(?m)^\$ShortcutName\s*=\s*''([^'']+)''')
+          $previewShortcutMatch = [regex]::Match($installerText, '(?m)^\$PreviewShortcutName\s*=\s*''([^'']+)''')
+          if (-not $shortcutMatch.Success -or -not $previewShortcutMatch.Success) {
+            throw 'V0.2.1 installer is missing one or both desktop shortcut names.'
+          }
+          $installerShortcutName = $shortcutMatch.Groups[1].Value
+          $installerPreviewShortcutName = $previewShortcutMatch.Groups[1].Value
           if ($payloadCommit -ne $packageManifest.payload_source_commit -or
-              $packageManifest.creates_shortcut -ne 'Lucid Snooker 自动测试控制台.lnk' -or
-              $packageManifest.creates_preview_shortcut -ne 'Lucid Snooker 画质预览.lnk') {
-            throw 'V0.2.1 installer pins do not match the payload manifest.'
+              $packageManifest.creates_shortcut -cne $installerShortcutName -or
+              $packageManifest.creates_preview_shortcut -cne $installerPreviewShortcutName) {
+            throw 'V0.2.1 installer pins or shortcut names do not match the payload manifest.'
           }
           $manifestRef = $manifestCommit + ':automation/local-agent/V02_PAYLOAD_MANIFEST.json'
           $manifestGitBlob = (git rev-parse $manifestRef).Trim()
@@ -179,6 +188,9 @@ jobs:
             if ($previewLauncher -notmatch [regex]::Escape($requiredMarker)) {
               throw "Visual preview launcher is missing a required approved-baseline or game-safety marker: $requiredMarker"
             }
+          }
+          if ([regex]::Matches($previewLauncher, 'Assert-NoKnownGameRunning').Count -lt 3) {
+            throw 'Visual preview launcher must check known game processes before confirmation and immediately before launch.'
           }
           if ($previewLauncher -match '(?i)Stop-Process|Remove-Item|Set-ItemProperty|New-ItemProperty|Invoke-Expression|practice\.tscn|online\.gd|update_service\.gd') {
             throw 'Visual preview launcher contains a prohibited process, registry, dynamic-code, or protected-project primitive.'
