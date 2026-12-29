@@ -95,7 +95,7 @@ namespace LucidSnooker.Automation {
 '@
 }
 
-function Test-GameActivity {
+function Test-GameActivity([int]$IgnoreProcessId = 0) {
     $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop')
     $safeFullscreenNames = @(
         'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi',
@@ -131,7 +131,7 @@ function Test-GameActivity {
     }
 
     $foreground = [LucidSnooker.Automation.WindowProbe]::Foreground()
-    if ($null -ne $foreground -and $foreground.ProcessId -gt 0) {
+    if ($null -ne $foreground -and $foreground.ProcessId -gt 0 -and $foreground.ProcessId -ne $IgnoreProcessId) {
         $width = $foreground.Right - $foreground.Left
         $height = $foreground.Bottom - $foreground.Top
         $fullscreen = ($foreground.Left -le 2 -and $foreground.Top -le 2 -and
@@ -179,7 +179,7 @@ function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless
     while (-not $process.HasExited) {
         Start-Sleep -Seconds 1
         $process.Refresh()
-        if (Test-GameActivity) {
+        if (Test-GameActivity -IgnoreProcessId $processId) {
             Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks
             return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = $processId }
         }
