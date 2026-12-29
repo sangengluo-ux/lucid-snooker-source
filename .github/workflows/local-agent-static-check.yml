@@ -411,6 +411,7 @@ jobs:
           }
           Write-Host 'PIXEL_AUDIT_STATIC_SAFETY_OK'
 
+          Add-Type -AssemblyName System.Drawing
           Add-Type -Path $csPath -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
           $fixtureRoot = Join-Path $env:RUNNER_TEMP 'lucid-pixel-audit-fixture'
           New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
