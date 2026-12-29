@@ -37,7 +37,7 @@ func _ready() -> void:
 	balls.append(Table.Ball.new(Vector2(-1.18, -0.292), 4))
 	balls.append(Table.Ball.new(Vector2(0.0, 0.0), 5))
 	balls.append(Table.Ball.new(Vector2(0.62, 0.0), 6))
-	balls.append(Table.Ball.new(Vector2(1.45, 0.0), 7)
+	balls.append(Table.Ball.new(Vector2(1.45, 0.0), 7))
 	base.show_balls(balls)
 
 	# The staging step applies the harness-only audience shader time pin.
