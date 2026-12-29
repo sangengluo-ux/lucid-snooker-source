@@ -126,8 +126,12 @@ function Add-EvidenceFile([string]$SourceRelative, [string]$BundleRelative) {
     })
 }
 
-foreach ($required in @('manifest.json','ab-stage-manifest.json')) {
-    Add-EvidenceFile -SourceRelative $required -BundleRelative $required
+foreach ($required in @('manifest.json','ab-stage-manifest.json','task-manifest.json','task-instructions.md')) {
+    if (Test-Path -LiteralPath (Join-Path $RunPath $required) -PathType Leaf) {
+        Add-EvidenceFile -SourceRelative $required -BundleRelative $required
+    } elseif ($required -in @('manifest.json','ab-stage-manifest.json')) {
+        throw "Required run contract file is missing: $required"
+    }
 }
 foreach ($group in @('A','B')) {
     Add-EvidenceFile -SourceRelative "$group/captures/lucid_visual_capture.png" -BundleRelative "$group/captures/lucid_visual_capture.png"
