@@ -41,7 +41,16 @@ while ($cursor.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) 
 }
 
 $manifestPath = Join-Path $PSScriptRoot 'VISUAL_SOURCE_ALLOWLIST.json'
-$manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$manifestBytes = [IO.File]::ReadAllBytes($manifestPath)
+$manifestHeader = [Text.Encoding]::ASCII.GetBytes(('blob ' + $manifestBytes.Length + [char]0))
+$manifestObject = New-Object byte[] ($manifestHeader.Length + $manifestBytes.Length)
+[Buffer]::BlockCopy($manifestHeader, 0, $manifestObject, 0, $manifestHeader.Length)
+[Buffer]::BlockCopy($manifestBytes, 0, $manifestObject, $manifestHeader.Length, $manifestBytes.Length)
+$manifestSha1 = [Security.Cryptography.SHA1]::Create()
+try { $manifestBlob = ([BitConverter]::ToString($manifestSha1.ComputeHash($manifestObject))).Replace('-', '').ToLowerInvariant() }
+finally { $manifestSha1.Dispose() }
+if ($manifestBlob -ne '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf') { throw 'Pinned allowlist Git blob SHA-1 mismatch.' }
+$manifest = [Text.Encoding]::UTF8.GetString($manifestBytes) | ConvertFrom-Json
 if ($manifest.schema -ne 'lucid-visual-source-allowlist-v1' -or
     $manifest.repository -ne $Repository -or
     $manifest.branch -ne $SourceBranch -or
