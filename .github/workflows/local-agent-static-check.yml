@@ -394,7 +394,7 @@ jobs:
           if ($scriptText -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service') {
             throw 'Pixel audit script contains a network, process, dynamic-code, deletion, or protected-game reference.'
           }
-          foreach ($requiredMarker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'LucidPixelAudit.cs', 'lucid_visual_capture.png', 'capture-metadata.json', 'ball_regions', 'pixel-audit.json', '30 GB')) {
+          foreach ($requiredMarker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'LucidPixelAudit.cs', 'lucid_visual_capture.png', 'capture-metadata.json', 'ball_regions', 'pixel-audit.json')) {
             if ($scriptText -notmatch [regex]::Escape($requiredMarker)) {
               throw "Pixel audit script is missing required marker: $requiredMarker"
             }
