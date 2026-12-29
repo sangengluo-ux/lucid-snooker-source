@@ -258,46 +258,66 @@ function Complete-BackfillState([string]$RunDirectory, [string]$ReportTaskId, [s
     $currentState = Read-AgentState
     $currentRun = [string]$currentState.run_directory
     $sameRun = $false
+
     if (-not [string]::IsNullOrWhiteSpace($currentRun)) {
-        try { $sameRun = ([IO.Path]::GetFullPath($currentRun) -ieq [IO.Path]::GetFullPath($RunDirectory)) }
-        catch { $sameRun = $false }
+        try {
+            $sameRun = ([IO.Path]::GetFullPath($currentRun) -ieq [IO.Path]::GetFullPath($RunDirectory))
+        } catch {
+            $sameRun = $false
+        }
     }
 
-    # The state stores the queue task ID; the report stores the run folder ID,
-    # which adds -attempt-NN after a retry. Normalize only that suffix.
+    # Queue state keeps the base task ID; an attempt folder and its report
+    # append "-attempt-NN". Compare both exact and normalized identities.
     $reportBaseTaskId = [regex]::Replace([string]$ReportTaskId, '-attempt-[0-9]{2}$', '')
-    $sameTask = ([string]$currentState.current_task_id -ceq [string]$ReportTaskId) -or
-                ([string]$currentState.current_task_id -ceq $reportBaseTaskId)
-    if ($sameRun -and $sameTask -and
-        [string]$currentState.status -in @('CAPTURE_FAILED_PRESERVED','CAPTURED_UPLOAD_PENDING')) {
-        if ([string]$CommitSha -notmatch '^[0-9a-f]{40}$') {
-            throw 'Verified backfill commit SHA is invalid; refusing to complete local task state.'
-        }
-        $currentState.status = 'COMPLETED'
-        $currentState.last_uploaded_commit = $CommitSha
-        Save-AgentState $currentState
-        Write-AgentLog ("CURRENT_TASK_COMPLETED_FROM_VERIFIED_BACKFILL task_id={0} commit={1}" -f $currentState.current_task_id, $CommitSha)
-        return $true
+    $stateTaskId = [string]$currentState.current_task_id
+    $sameTask = ($stateTaskId -ceq [string]$ReportTaskId) -or
+                ($stateTaskId -ceq $reportBaseTaskId)
+
+    if (-not $sameRun -or -not $sameTask) {
+        return $false
     }
-    return $false
+
+    if ([string]$currentState.status -notin @('CAPTURE_FAILED_PRESERVED', 'CAPTURED_UPLOAD_PENDING')) {
+        return $false
+    }
+
+    if ([string]$CommitSha -notmatch '^[0-9a-f]{40}$') {
+        throw 'Verified backfill commit SHA is invalid; refusing to complete local task state.'
+    }
+
+    $currentState.status = 'COMPLETED'
+    $currentState.last_uploaded_commit = $CommitSha
+    Save-AgentState $currentState
+    Write-AgentLog ("CURRENT_TASK_COMPLETED_FROM_VERIFIED_BACKFILL task_id={0} commit={1}" -f $currentState.current_task_id, $CommitSha)
+    return $true
 }
 
 function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
     $completed = 0
-    if (-not (Test-Path -LiteralPath $RunsRoot -PathType Container)) { return }
+    if (-not (Test-Path -LiteralPath $RunsRoot -PathType Container)) {
+        return
+    }
+
     $rootItem = Get-Item -LiteralPath $RunsRoot -Force
     if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw 'Agent-owned runs root reparse point rejected during evidence backfill.'
     }
 
     foreach ($candidate in @(Get-ChildItem -LiteralPath $RunsRoot -Directory -Force | Sort-Object LastWriteTime)) {
-        if ($completed -ge $MaximumCandidates) { break }
-        try {
-            if (($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            $runDirectory = [IO.Path]::GetFullPath($candidate.FullName)
-            if ((Split-Path -Parent $runDirectory).TrimEnd('\') -ine $RunsRoot.TrimEnd('\')) { continue }
+        if ($completed -ge $MaximumCandidates) {
+            break
+        }
 
-            $receiptPath = Join-Path $runDirectory 'report\upload-receipt.json'
+        try {
+            if (($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                continue
+            }
+
+            $runDirectory = [IO.Path]::GetFullPath($candidate.FullName)
+            if ((Split-Path -Parent $runDirectory).TrimEnd('\') -ine $RunsRoot.TrimEnd('\')) {
+                continue
+            }
 
             $required = @(
                 'manifest.json',
@@ -310,6 +330,7 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
                 'report\report.json',
                 'report\pixel-audit.json'
             )
+
             $complete = $true
             foreach ($relative in $required) {
                 if (-not (Test-Path -LiteralPath (Join-Path $runDirectory $relative) -PathType Leaf)) {
@@ -317,73 +338,92 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
                     break
                 }
             }
-            if (-not $complete) { continue }
+            if (-not $complete) {
+                continue
+            }
 
             $reportData = Get-Content -LiteralPath (Join-Path $runDirectory 'report\report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ([string]$reportData.status -ne 'READY_FOR_VISUAL_REVIEW') { continue }
+            if ([string]$reportData.status -ne 'READY_FOR_VISUAL_REVIEW') {
+                continue
+            }
+
+            $reportTaskId = [string]$reportData.task.task_id
+            if ([string]::IsNullOrWhiteSpace($reportTaskId)) {
+                throw "Report task identity is missing for $($candidate.Name)."
+            }
+
+            $candidateBaseId = [regex]::Replace([string]$candidate.Name, '-attempt-[0-9]{2}$', '')
+            $reportBaseId = [regex]::Replace($reportTaskId, '-attempt-[0-9]{2}$', '')
+            if ($candidate.Name -cne $reportTaskId -and $candidateBaseId -cne $reportBaseId) {
+                throw "Report task identity does not match run folder $($candidate.Name)."
+            }
 
             $completed++
             Write-AgentLog ("BACKFILL_EVIDENCE_FOUND run={0}" -f $candidate.Name)
 
+            $receiptPath = Join-Path $runDirectory 'report\upload-receipt.json'
             $backfillCommit = ''
+
             if (Test-Path -LiteralPath $receiptPath -PathType Leaf) {
+                $receiptItem = Get-Item -LiteralPath $receiptPath -Force
+                if (($receiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+                    $receiptItem.Length -le 0 -or $receiptItem.Length -gt 1048576) {
+                    throw "Existing upload receipt for $($candidate.Name) is not a valid regular file."
+                }
+
                 $uploadReceipt = Get-Content -LiteralPath $receiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ([string]$uploadReceipt.schema -cne 'lucid-snooker-upload-receipt-v1' -or
-                    [string]$uploadReceipt.task_id -cne [string]$reportData.task.task_id -or
-                    [string]$uploadReceipt.repository -cne $Repository -or
-                    [string]$uploadReceipt.branch -cne $ToolBranch -or
-                    [string]$uploadReceipt.commit_sha -notmatch '^[0-9a-f]{40}
-        } catch {
-            $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
-            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
-        }
-    }
-}
- -or
-                    [string]$uploadReceipt.verified_report_blob -notmatch '^[0-9a-f]{40}
-        } catch {
-            $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
-            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
-        }
-    }
-}
- -or
-                    [string]$uploadReceipt.verified_evidence_bundle_blob -notmatch '^[0-9a-f]{40}
-        } catch {
-            $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
-            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
-        }
-    }
-}
-) {
+                $receiptSchema = [string]$uploadReceipt.schema
+                $receiptTaskId = [string]$uploadReceipt.task_id
+                $receiptRepository = [string]$uploadReceipt.repository
+                $receiptBranch = [string]$uploadReceipt.branch
+                $backfillCommit = [string]$uploadReceipt.commit_sha
+                $reportBlob = [string]$uploadReceipt.verified_report_blob
+                $bundleBlob = [string]$uploadReceipt.verified_evidence_bundle_blob
+
+                if ($receiptSchema -cne 'lucid-snooker-upload-receipt-v1' -or
+                    $receiptTaskId -cne $reportTaskId -or
+                    $receiptRepository -cne $Repository -or
+                    $receiptBranch -cne $ToolBranch -or
+                    $backfillCommit -notmatch '^[0-9a-f]{40}$' -or
+                    $reportBlob -notmatch '^[0-9a-f]{40}$' -or
+                    $bundleBlob -notmatch '^[0-9a-f]{40}$') {
                     throw "Existing upload receipt for $($candidate.Name) failed identity or verification checks."
                 }
-                $backfillCommit = [string]$uploadReceipt.commit_sha
+
                 Write-AgentLog ("BACKFILL_EXISTING_UPLOAD_RECEIPT_VERIFIED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
             } else {
-                if (-not (Test-Path -LiteralPath (Join-Path $runDirectory 'report\evidence-bundle.zip') -PathType Leaf)) {
+                $bundleZip = Join-Path $runDirectory 'report\evidence-bundle.zip'
+                if (-not (Test-Path -LiteralPath $bundleZip -PathType Leaf)) {
                     & $BundleScript -RunDirectory $runDirectory 2>&1 |
                         Tee-Object -FilePath (Join-Path $runDirectory 'agent-bundle.log') -Append
-                    if (-not $?) { throw "Backfill evidence bundling failed for $($candidate.Name)." }
+                    if (-not $?) {
+                        throw "Backfill evidence bundling failed for $($candidate.Name)."
+                    }
                 }
 
                 & $UploadScript -RunDirectory $runDirectory 2>&1 |
                     Tee-Object -FilePath (Join-Path $runDirectory 'agent-upload.log') -Append
-                if (-not $?) { throw "Backfill evidence upload failed for $($candidate.Name)." }
+                if (-not $?) {
+                    throw "Backfill evidence upload failed for $($candidate.Name)."
+                }
 
-                $uploadText = Get-Content -LiteralPath (Join-Path $runDirectory 'agent-upload.log') -Raw
+                $uploadLogPath = Join-Path $runDirectory 'agent-upload.log'
+                $uploadText = Get-Content -LiteralPath $uploadLogPath -Raw -Encoding UTF8
                 $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
-                if (-not $match.Success) { throw "Backfill upload for $($candidate.Name) lacks a verified commit SHA." }
+                if (-not $match.Success) {
+                    throw "Backfill upload for $($candidate.Name) lacks a verified commit SHA."
+                }
+
                 $backfillCommit = $match.Groups[1].Value
                 Write-AgentLog ("BACKFILL_EVIDENCE_UPLOADED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
             }
 
-            # A receipt exists only after GitHub read-after-write verification.
-            # It also repairs state missed by a previous successful backfill.
-            $null = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId ([string]$reportData.task.task_id) -CommitSha $backfillCommit
+            # Only a validated uploader receipt or a freshly verified upload
+            # may promote the matching local attempt to COMPLETED.
+            $null = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId $reportTaskId -CommitSha $backfillCommit
         } catch {
-            $safe = ($_.Exception.Message -replace '[\r\n]+',' ')
-            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safe)
+            $safeMessage = ($_.Exception.Message -replace '[\r\n]+', ' ')
+            Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safeMessage)
         }
     }
 }
