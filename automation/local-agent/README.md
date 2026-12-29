@@ -18,7 +18,7 @@ V0.3 is designed to:
 - V0.3 does **not** install a Windows logon startup entry, service, scheduled task, or background auto-start. The user must manually open the desktop control panel and click **启动自动测试**.
 - Before starting, the panel asks the user to confirm that no other game or unrelated Godot project is running.
 - Game detection is enabled by default. If a game or unrelated Godot process appears during capture, the runner stops only the exact Godot process it launched and defers the task. It never closes the other game.
-- **暂停当前任务** stops the agent-owned Godot phase and preserves the existing attempt. **恢复任务** starts a fresh attempt folder; earlier evidence is not overwritten.
+- **暂停当前任务** stops the agent-owned Godot phase and preserves the existing attempt. **恢复任务** starts a fresh attempt folder after an interrupted capture, or retries upload from an already completed report; earlier evidence is not overwritten.
 - **安全关闭代理** safely stops the current agent-owned run and the polling process.
 - **游戏检测覆盖** is off by default. Turning it on requires a separate warning confirmation and temporarily ignores game/fullscreen detection. Stopping the agent clears this override. Use only when the user intentionally accepts the conflict risk.
 - The approved A/B task is not a production release. Diagnostic B must not be merged or installed as the approved preview.
