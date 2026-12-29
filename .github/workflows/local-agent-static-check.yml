@@ -221,7 +221,7 @@ jobs:
           if ($agentV03 -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|practice\.tscn|online\.gd|update_service\.gd|EOS') {
             throw 'V0.3 orchestrator contains dynamic-code, registry-startup, or protected-game references.'
           }
-          foreach ($marker in @('automation/queue/current.json', 'raw.githubusercontent.com', 'LucidSnookerTestAgent_v03', 'Test-QueueManifest', 'Test-GameRunning', 'Stage-LucidVisualAB.ps1', 'Invoke-LucidVisualAB.ps1', 'New-LucidEvidenceBundle.ps1', 'Upload-LucidVisualEvidence.ps1', 'stop.request', 'stop-run.request', 'CAPTURED_UPLOAD_PENDING', 'GITHUB_AUTH_REQUIRED')) {
+          foreach ($marker in @('automation/queue/current.json', 'raw.githubusercontent.com', 'LucidSnookerTestAgent_v03', 'Test-QueueManifest', 'Test-GameRunning', 'Stage-LucidVisualAB.ps1', 'Invoke-LucidVisualAB.ps1', 'New-LucidEvidenceBundle.ps1', 'Upload-LucidVisualEvidence.ps1', 'stop.request', 'stop-run.request', 'pause.request', 'allow-game-override.request', 'AGENT_PAUSED_BY_USER', 'CAPTURED_UPLOAD_PENDING', 'GITHUB_AUTH_REQUIRED')) {
             if ($agentV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 orchestrator is missing required pipeline/safety marker: $marker" }
           }
           if ($agentV03 -match '(?i)Invoke-Command|Enter-PSSession|Start-Job|Register-ScheduledTask|sc\.exe\s+create') {
@@ -234,7 +234,7 @@ jobs:
           if ($controlV03 -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Stop-Process|Remove-Item.*-Recurse|EOS|update_service|practice\.tscn|online\.gd') {
             throw 'V0.3 control panel contains a network, dynamic-code, process-termination, or protected-game primitive.'
           }
-          foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'agent.pid')) {
+          foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'pause.request', 'allow-game-override.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'pauseButton.Add_Click', 'resumeButton.Add_Click', 'overrideButton.Add_Click', '启动前确认', '危险：覆盖游戏检测', 'agent.pid')) {
             if ($controlV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 control panel is missing required start/stop marker: $marker" }
           }
           Write-Host 'V03_START_STOP_CONTROL_STATIC_SAFETY_OK'
