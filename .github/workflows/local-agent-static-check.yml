@@ -612,3 +612,52 @@ jobs:
             exit 1
           fi
           echo 'GODOT_4_7_2_HEADLESS_IMPORT_AND_PARSE_OK'
+
+      - name: Install virtual display and software Vulkan renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers
+
+      - name: Run isolated visual harness and verify capture artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+          PROJECT="$RUNNER_TEMP/lucid-visual-harness"
+          LOG="$RUNNER_TEMP/godot-harness-runtime.log"
+          CONSOLE="$RUNNER_TEMP/godot-harness-console.log"
+          export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" \
+            --path "$PROJECT" --windowed --resolution 1920x1080 --log-file "$LOG" \
+            2>&1 | tee "$CONSOLE"
+          cat "$LOG"
+          if grep -Eiq 'SCRIPT ERROR|Parse Error|VISUAL_HARNESS_CAPTURE_FAILED|ERROR:.*(Failed to load|Parse|Shader|Resource)' "$LOG" "$CONSOLE"; then
+            echo "Godot runtime harness errors detected."
+            exit 1
+          fi
+          USER_DIR="$HOME/.local/share/godot/app_userdata/LucidSnookerVisualHarness"
+          PNG="$USER_DIR/lucid_visual_capture.png"
+          META="$USER_DIR/capture-metadata.json"
+          test -s "$PNG"
+          test -s "$META"
+          python3 - "$PNG" "$META" <<'PY'
+          import json, struct, sys
+          png_path, metadata_path = sys.argv[1:]
+          with open(png_path, "rb") as stream:
+              header = stream.read(24)
+          if header[:8] != b"\x89PNG\r\n\x1a\n":
+              raise SystemExit("Capture is not a valid PNG.")
+          width, height = struct.unpack(">II", header[16:24])
+          with open(metadata_path, "r", encoding="utf-8") as stream:
+              data = json.load(stream)
+          assert (width, height) == (1920, 1080), (width, height)
+          assert data.get("schema") == "lucid-visual-capture-v1"
+          assert data.get("status") == "CAPTURE_CREATED_NOT_VISUALLY_ACCEPTED"
+          assert data.get("width") == 1920 and data.get("height") == 1080
+          assert len(data.get("performance_samples", [])) == 120
+          assert len(data.get("ball_regions", [])) == 22
+          assert data.get("capture_output_mode") == "user_data"
+          print("GODOT_4_7_2_RUNTIME_CAPTURE_SMOKE_OK", width, height)
+          PY
