@@ -488,11 +488,12 @@ try {
                 throw 'Pause marker is not a regular file.'
             }
             $pausedState = Read-AgentState
-            if ([string]$pausedState.status -ne 'PAUSED_BY_USER') {
+            if ([string]$pausedState.status -in @('STAGING','CAPTURING','DEFERRED_GAME_RUNNING')) {
                 $pausedState.status = 'PAUSED_BY_USER'
                 Save-AgentState $pausedState
                 Write-AgentLog 'AGENT_PAUSED_BY_USER; queue polling and new attempts suspended'
             }
+            # Preserve COMPLETED and CAPTURED_UPLOAD_PENDING states while paused.
             Start-Sleep -Seconds 5
             continue
         }
