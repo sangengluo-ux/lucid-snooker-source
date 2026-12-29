@@ -44,7 +44,13 @@ function Save-AgentState($State) {
     $tmp = $StatePath + '.tmp'
     $State | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding UTF8
     if (Test-Path -LiteralPath $StatePath) {
-        [IO.File]::Replace($tmp, $StatePath, $null, $true)
+        # File.Replace requires a valid backup path. Keep the backup beside
+        # state.json so the replacement stays on the same volume.
+        $backup = $StatePath + '.' + [Guid]::NewGuid().ToString('N') + '.bak'
+        [IO.File]::Replace($tmp, $StatePath, $backup, $true)
+        if (Test-Path -LiteralPath $backup -PathType Leaf) {
+            try { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop } catch { }
+        }
     } else {
         Move-Item -LiteralPath $tmp -Destination $StatePath
     }
