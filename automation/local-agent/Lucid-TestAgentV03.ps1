@@ -257,10 +257,25 @@ function Invoke-Task($Task) {
     Save-AgentState $state
     Write-AgentLog ("TASK_ACCEPTED task_id={0} stage={1} A={2} B={3}" -f $taskId, [int]$Task.stage, $Task.a_commit, $Task.b_commit)
 
+    $instructionsUrl = "https://raw.githubusercontent.com/$Repository/visual/broadcast-ultra/$($Task.instructions_path)"
+    $instructionResponse = Invoke-WebRequest -UseBasicParsing -Uri $instructionsUrl -TimeoutSec 30
+    $instructionText = [string]$instructionResponse.Content
+    if (-not $instructionText.Contains([string]$Task.a_commit) -or -not $instructionText.Contains([string]$Task.b_commit)) {
+        throw 'Task instruction document does not contain the exact queued A/B commit pair.'
+    }
+    $Task | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $runDirectory 'task-manifest.json') -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $runDirectory 'task-instructions.md') -Value $instructionText -Encoding UTF8
+
     Write-AgentLog 'STAGING_A_B_SOURCE'
     & $StageScript -RunDirectory $runDirectory -CommitA ([string]$Task.a_commit) -CommitB ([string]$Task.b_commit) 2>&1 |
         Tee-Object -FilePath (Join-Path $runDirectory 'agent-staging.log') -Append
     if (-not $?) { throw 'A/B immutable source staging failed.' }
+    if (Test-Path -LiteralPath $StopPath -PathType Leaf) {
+        $state.status = 'STOPPED_BEFORE_CAPTURE'
+        Save-AgentState $state
+        Write-AgentLog 'STOP_REQUESTED_AFTER_STAGING; capture was not launched'
+        return
+    }
 
     $state.status = 'CAPTURING'
     Save-AgentState $state
@@ -369,7 +384,8 @@ try {
     if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
         Write-AgentLog ("RESUMING_UPLOAD_ONLY task_id={0}" -f $state.current_task_id)
         Complete-PendingUpload $state
-    } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {        $state.status = 'INTERRUPTED_PRESERVED'
+    } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
+        $state.status = 'INTERRUPTED_PRESERVED'
         Save-AgentState $state
         Write-AgentLog 'PREVIOUS_RUN_INTERRUPTED; preserving evidence and refusing automatic duplicate capture'
     }
