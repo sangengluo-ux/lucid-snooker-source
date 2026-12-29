@@ -1,0 +1,273 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$RunDirectory,
+
+    [Parameter(Mandatory = $true)]
+    [ValidateRange(1, 99)]
+    [int]$Stage,
+
+    [switch]$ConfirmNonGamingSession,
+
+    [string]$GodotExecutable = 'D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe'
+)
+
+$ErrorActionPreference = 'Stop'
+$OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
+$RunPath = [IO.Path]::GetFullPath($RunDirectory)
+$OwnedPrefix = $OwnedRoot.TrimEnd('\') + '\'
+$AllowedGodot = @(
+    [IO.Path]::GetFullPath('D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe')
+)
+$GodotPath = [IO.Path]::GetFullPath($GodotExecutable)
+
+if (-not $ConfirmNonGamingSession) { throw 'First runtime acceptance requires -ConfirmNonGamingSession.' }
+if ($AllowedGodot -notcontains $GodotPath) { throw 'Godot executable is not the fixed reviewed 4.7.2 GUI executable.' }
+if (-not (Test-Path -LiteralPath $GodotPath -PathType Leaf)) { throw 'The fixed Godot executable was not found.' }
+if (-not (Test-Path -LiteralPath $OwnedRoot -PathType Container)) { throw 'Agent-owned runs root does not exist.' }
+$ownedItem = Get-Item -LiteralPath $OwnedRoot -Force
+if (($ownedItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Agent-owned runs root reparse point rejected.' }
+if (-not $RunPath.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'RunDirectory must be beneath the fixed agent-owned runs root.' }
+if (-not (Test-Path -LiteralPath $RunPath -PathType Container)) { throw 'RunDirectory must already exist.' }
+if ((Split-Path -Leaf $RunPath) -notmatch '^[a-z0-9][a-z0-9._-]{2,79}$') { throw 'Run folder name must be a lowercase task ID.' }
+$driveName = [IO.Path]::GetPathRoot($RunPath).TrimEnd('\').TrimEnd(':')
+$drive = Get-PSDrive -Name $driveName -ErrorAction Stop
+if ($drive.Free -lt 30GB) { throw 'Disk free space is below the required 30 GB reserve; capture is deferred.' }
+
+$cursor = $RunPath
+while ($cursor.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    $item = Get-Item -LiteralPath $cursor -Force
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse point rejected: $cursor" }
+    $parent = Split-Path -Parent $cursor
+    if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cursor) { break }
+    $cursor = $parent
+}
+
+$runStagePath = Join-Path $RunPath 'ab-stage-manifest.json'
+if (-not (Test-Path -LiteralPath $runStagePath -PathType Leaf)) { throw 'A/B source staging manifest is missing.' }
+$runStage = Get-Content -LiteralPath $runStagePath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($runStage.schema -ne 'lucid-visual-ab-run-v1' -or
+    $runStage.commit_a -notmatch '^[0-9a-f]{40}$' -or
+    $runStage.commit_b -notmatch '^[0-9a-f]{40}$') {
+    throw 'A/B source staging manifest is invalid.'
+}
+
+$taskId = Split-Path -Leaf $RunPath
+$manifestPath = Join-Path $RunPath 'manifest.json'
+if (Test-Path -LiteralPath $manifestPath) {
+    throw 'Run manifest already exists; this capture runner does not overwrite existing run metadata.'
+}
+$runManifest = [ordered]@{
+    schema_version = 1
+    task_id = $taskId
+    stage = $Stage
+    source_repository = 'sangengluo-ux/lucid-snooker-source'
+    source_branch = 'visual/broadcast-ultra'
+    a_commit = $runStage.commit_a
+    b_commit = $runStage.commit_b
+    created_utc = [DateTime]::UtcNow.ToString('o')
+}
+$runManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+
+if (-not ('LucidSnooker.Automation.WindowProbe' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace LucidSnooker.Automation {
+    public static class WindowProbe {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+        public static object Foreground() {
+            IntPtr h = GetForegroundWindow();
+            RECT r;
+            uint pid = 0;
+            if (h == IntPtr.Zero || !GetWindowRect(h, out r)) return null;
+            GetWindowThreadProcessId(h, out pid);
+            return new { ProcessId = (int)pid, Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom,
+                ScreenWidth = GetSystemMetrics(0), ScreenHeight = GetSystemMetrics(1) };
+        }
+    }
+}
+'@
+}
+
+function Test-GameActivity {
+    $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop')
+    $safeFullscreenNames = @(
+        'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi',
+        'vlc', 'potplayer', 'mpv', 'wmplayer', 'moviesandtv', 'photos',
+        'explorer', 'powerpnt', 'obs64', 'notepad', 'code', 'devenv',
+        'discord', 'wechat', 'telegram', 'whatsapp'
+    )
+    $gameMarkers = @(
+        '\steamapps\common\',
+        '\epic games\',
+        '\xboxgames\',
+        '\gog games\',
+        '\ubisoft game launcher\games\',
+        '\ea games\'
+    )
+
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            if ($process.HasExited -or $process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            $name = $process.ProcessName.ToLowerInvariant()
+            if ($knownLauncherNames -contains $name) { continue }
+            $exePath = $process.MainModule.FileName
+            if ([string]::IsNullOrWhiteSpace($exePath)) { continue }
+            $normalized = $exePath.ToLowerInvariant()
+            foreach ($marker in $gameMarkers) {
+                if ($normalized.Contains($marker)) { return $true }
+            }
+        } catch {
+            # Access-denied or short-lived processes are ignored here; fullscreen foreground check follows.
+        } finally {
+            $process.Dispose()
+        }
+    }
+
+    $foreground = [LucidSnooker.Automation.WindowProbe]::Foreground()
+    if ($null -ne $foreground -and $foreground.ProcessId -gt 0) {
+        $width = $foreground.Right - $foreground.Left
+        $height = $foreground.Bottom - $foreground.Top
+        $fullscreen = ($foreground.Left -le 2 -and $foreground.Top -le 2 -and
+            $width -ge ($foreground.ScreenWidth - 4) -and
+            $height -ge ($foreground.ScreenHeight - 4))
+        if ($fullscreen) {
+            try {
+                $foregroundProcess = Get-Process -Id $foreground.ProcessId -ErrorAction Stop
+                $foregroundName = $foregroundProcess.ProcessName.ToLowerInvariant()
+                if ($safeFullscreenNames -notcontains $foregroundName) { return $true }
+            } catch {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
+function Stop-OwnedGodotProcess([int]$ProcessId, [long]$StartTicks) {
+    try {
+        $current = Get-Process -Id $ProcessId -ErrorAction Stop
+        if ($current.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { return }
+        $currentPath = $current.MainModule.FileName
+        if ([IO.Path]::GetFullPath($currentPath) -ine $GodotPath) { return }
+        Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+    } catch {
+        # Process already exited or could not be safely identified; do not target anything else.
+    }
+}
+
+function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless) {
+    if (Test-GameActivity) {
+        Write-Output 'DEFERRED_GAME_RUNNING'
+        return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = 0 }
+    }
+    $argumentLine = '--path "' + $StageRoot + '" --log-file "' + $LogPath + '"'
+    if ($Headless) { $argumentLine = '--headless --editor ' + $argumentLine + ' --quit' }
+    $windowStyle = if ($Headless) { 'Hidden' } else { 'Normal' }
+    $process = Start-Process -FilePath $GodotPath -ArgumentList $argumentLine -PassThru -WindowStyle $windowStyle
+    $processId = $process.Id
+    $startTicks = $process.StartTime.ToUniversalTime().Ticks
+    $deadline = [DateTime]::UtcNow.AddMinutes($(if ($Headless) { 180 } else { 120 }))
+
+    while (-not $process.HasExited) {
+        Start-Sleep -Seconds 1
+        $process.Refresh()
+        if (Test-GameActivity) {
+            Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks
+            return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = $processId }
+        }
+        if ([DateTime]::UtcNow -gt $deadline) {
+            Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks
+            throw 'Godot phase exceeded its fixed timeout.'
+        }
+    }
+    $process.Refresh()
+    return [pscustomobject]@{ deferred = $false; exit_code = $process.ExitCode; process_id = $processId }
+}
+
+foreach ($group in @('A', 'B')) {
+    $stageRoot = Join-Path $RunPath $group
+    $stageManifestPath = Join-Path $stageRoot 'source-stage-manifest.json'
+    $patchRecordPath = Join-Path $stageRoot 'harness-determinism-patch.json'
+    if (-not (Test-Path -LiteralPath $stageManifestPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $patchRecordPath -PathType Leaf)) {
+        throw "Stage manifest or deterministic patch record missing for $group."
+    }
+    $stageManifest = Get-Content -LiteralPath $stageManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $patchRecord = Get-Content -LiteralPath $patchRecordPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $expectedCommit = if ($group -eq 'A') { $runStage.commit_a } else { $runStage.commit_b }
+    if ($stageManifest.commit -ne $expectedCommit -or
+        $stageManifest.verified_file_count -ne 56 -or
+        $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2') {
+        throw "Stage validation failed for $group."
+    }
+
+    $captureRoot = Join-Path $stageRoot 'captures'
+    $logRoot = Join-Path $stageRoot 'logs'
+    foreach ($folder in @($captureRoot, $logRoot)) {
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+        $folderItem = Get-Item -LiteralPath $folder -Force
+        if (($folderItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Capture/log folder reparse point rejected: $folder" }
+    }
+
+    $importLog = Join-Path $logRoot 'import.log'
+    $importResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $importLog -Headless $true
+    if ($importResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
+    if ($importResult.exit_code -ne 0) { throw "Godot headless import/parse failed for $group with exit code $($importResult.exit_code)." }
+
+    $captureLog = Join-Path $logRoot 'godot.log'
+    $captureResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $captureLog -Headless $false
+    if ($captureResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
+    if ($captureResult.exit_code -ne 0) { throw "Godot capture failed for $group with exit code $($captureResult.exit_code)." }
+    if (-not (Test-Path -LiteralPath $captureLog -PathType Leaf)) { throw "Godot capture log missing for $group." }
+
+    $logText = Get-Content -LiteralPath $captureLog -Raw -Encoding UTF8
+    if ($logText -match '(?im)SCRIPT ERROR|Parse Error|ERROR:.*(Failed to load|TableUltra|Shader)') {
+        throw "Godot log contains a script, parse, asset, or shader error for $group."
+    }
+    $userDirMatch = [regex]::Match($logText, 'VISUAL_HARNESS_USER_DATA_DIR=(.+)')
+    if (-not $userDirMatch.Success) { throw "Capture did not report its isolated user-data directory for $group." }
+    $userDataRoot = [IO.Path]::GetFullPath($userDirMatch.Groups[1].Value.Trim())
+    $expectedUserRoot = [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'Godot\app_userdata\LucidSnookerVisualHarness'))
+    if ($userDataRoot -ine $expectedUserRoot) { throw 'Capture user-data directory escaped the harness-specific Godot user folder.' }
+
+    $sourcePng = Join-Path $userDataRoot 'lucid_visual_capture.png'
+    $sourceMetadata = Join-Path $userDataRoot 'capture-metadata.json'
+    if (-not (Test-Path -LiteralPath $sourcePng -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $sourceMetadata -PathType Leaf)) {
+        throw "Godot did not create both capture artifacts for $group."
+    }
+    $destinationPng = Join-Path $captureRoot 'lucid_visual_capture.png'
+    $destinationMetadata = Join-Path $captureRoot 'capture-metadata.json'
+    if ((Test-Path -LiteralPath $destinationPng) -or (Test-Path -LiteralPath $destinationMetadata)) {
+        throw "Capture destination already exists for $group; refusing overwrite."
+    }
+    Copy-Item -LiteralPath $sourcePng -Destination $destinationPng
+    Copy-Item -LiteralPath $sourceMetadata -Destination $destinationMetadata
+
+    Add-Type -AssemblyName System.Drawing
+    $image = [System.Drawing.Image]::FromFile($destinationPng)
+    try {
+        if ($image.Width -ne 1920 -or $image.Height -ne 1080) { throw "Unexpected capture dimensions for $group." }
+    } finally {
+        $image.Dispose()
+    }
+    $meta = Get-Content -LiteralPath $destinationMetadata -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($meta.performance_samples.Count -ne 120 -or $meta.ball_regions.Count -ne 22) {
+        throw "Capture metadata is incomplete for $group."
+    }
+    Write-Output "GODOT_CAPTURE_COMPLETE group=$group commit=$expectedCommit"
+}
+
+& (Join-Path $PSScriptRoot 'New-LucidVisualPixelAudit.ps1') -RunDirectory $RunPath
+if ($LASTEXITCODE -ne 0) { throw 'Pixel audit did not complete successfully.' }
+& (Join-Path $PSScriptRoot 'New-LucidVisualReport.ps1') -RunDirectory $RunPath
+if ($LASTEXITCODE -ne 0) { throw 'Evidence report did not complete successfully.' }
+Write-Output 'LUCID_VISUAL_AB_RUN_COMPLETE'
+Write-Output ("REPORT=" + (Join-Path $RunPath 'report\REPORT.md'))
