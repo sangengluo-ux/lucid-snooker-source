@@ -330,6 +330,9 @@ function Invoke-Task($Task) {
     $state.status = 'CAPTURED_UPLOAD_PENDING'
     Save-AgentState $state
     Write-AgentLog 'CAPTURE_COMPLETE_BUILDING_EVIDENCE_BUNDLE'
+    if (Test-Path -LiteralPath $LogPath -PathType Leaf) {
+        Copy-Item -LiteralPath $LogPath -Destination (Join-Path $runDirectory 'agent-local.log')
+    }
 
     & $BundleScript -RunDirectory $runDirectory 2>&1 |
         Tee-Object -FilePath (Join-Path $runDirectory 'agent-bundle.log') -Append
@@ -382,8 +385,7 @@ try {
 
     $state = Read-AgentState
     if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
-        Write-AgentLog ("RESUMING_UPLOAD_ONLY task_id={0}" -f $state.current_task_id)
-        Complete-PendingUpload $state
+        Write-AgentLog ("RESUMING_UPLOAD_ONLY task_id={0}; upload will retry in the main loop" -f $state.current_task_id)
     } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
         $state.status = 'INTERRUPTED_PRESERVED'
         Save-AgentState $state
