@@ -227,6 +227,11 @@ jobs:
           if ($agentV03 -match '(?i)Invoke-Command|Enter-PSSession|Start-Job|Register-ScheduledTask|sc\.exe\s+create') {
             throw 'V0.3 orchestrator contains a prohibited remote command, job, or service installation primitive.'
           }
+          if ($agentV03 -notmatch [regex]::Escape("$PausePath = Join-Path $Root 'pause.request'")) {
+            throw 'V0.3 orchestrator pause marker does not match the shared run-control reader.'
+          }
+          Write-Host 'V03_PAUSE_MARKER_PATH_ALIGNED_OK'
+
           Write-Host 'V03_AUTOMATED_QUEUE_CAPTURE_UPLOAD_STATIC_SAFETY_OK'
 
           $controlV03Path = Join-Path $root 'Lucid-TestAgentV03-Control.ps1'
@@ -237,6 +242,11 @@ jobs:
           foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'pause.request', 'allow-game-override.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'pauseButton.Add_Click', 'resumeButton.Add_Click', 'overrideButton.Add_Click', '启动前确认', '危险：覆盖游戏检测', 'agent.pid')) {
             if ($controlV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 control panel is missing required start/stop marker: $marker" }
           }
+          if ($controlV03 -notmatch [regex]::Escape("$PausePath = Join-Path $InstallRoot 'pause.request'")) {
+            throw 'V0.3 control panel pause marker does not match the shared run-control reader.'
+          }
+          Write-Host 'V03_CONTROL_PAUSE_MARKER_PATH_ALIGNED_OK'
+
           Write-Host 'V03_START_STOP_CONTROL_STATIC_SAFETY_OK'
 
           $installerV03Path = Join-Path $root 'Install-LucidTestAgentV03.ps1'
