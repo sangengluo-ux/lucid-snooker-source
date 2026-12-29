@@ -13,9 +13,9 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable.' }
 
 $Repository = 'sangengluo-ux/lucid-snooker-source'
-$ManifestCommit = '1b3a7af55a03b5006762095fcf94165f3a69f76e'
-$ManifestBlobSha = 'fca56d1656e096bcf9936d29ad0475bdadd461e8'
-$ExpectedPayloadCommit = 'da3eb3aaeb07d047d770312ed7f0891327ee4695'
+$ManifestCommit = '05d14d604b00da6ccced270d3ee7b6da6da60c82'
+$ManifestBlobSha = 'a92dea1e1bdcabd0a392151fbd17c0e5e970501e'
+$ExpectedPayloadCommit = 'e88d116951870648891031a402d39304c2c68f7b'
 $ManifestPath = 'automation/local-agent/V03_PAYLOAD_MANIFEST.json'
 $InstallRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
 $VersionRoot = Join-Path $InstallRoot 'v0.3'
