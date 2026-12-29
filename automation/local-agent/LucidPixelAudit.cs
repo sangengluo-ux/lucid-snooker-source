@@ -229,6 +229,12 @@ namespace LucidSnooker.Automation
 
                 BallRoiMetrics[] roiA = MeasureBalls(a, regionsA);
                 BallRoiMetrics[] roiB = MeasureBalls(b, regionsB);
+                foreach (BallRoiMetrics roi in roiA) {
+                    if (!roi.valid) throw new InvalidOperationException("A ball ROI is outside the captured view or too small.");
+                }
+                foreach (BallRoiMetrics roi in roiB) {
+                    if (!roi.valid) throw new InvalidOperationException("B ball ROI is outside the captured view or too small.");
+                }
                 return new PixelAuditResult {
                     schema = "lucid-pixel-audit-v1",
                     status = "PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED",
