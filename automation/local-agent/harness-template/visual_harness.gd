@@ -176,6 +176,7 @@ func _ready() -> void:
 		"fixed_shader_time": FIXED_SHADER_TIME,
 		"warmup_frames": warmup_target,
 		"ci_smoke_mode": ci_smoke_mode,
+		"preview_mode": preview_mode,
 		"performance_samples": frame_times_ms,
 		"performance": {
 			"sample_count": frame_times_ms.size(),
