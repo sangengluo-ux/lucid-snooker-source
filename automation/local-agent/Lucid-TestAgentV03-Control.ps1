@@ -193,7 +193,7 @@ $timer.Interval = 1500
 $timer.Add_Tick({
     Update-Panel
     if ($closingRequested -and $null -eq (Get-AgentProcess)) {
-        $closeReady = $true
+        $script:closeReady = $true
         $timer.Stop()
         $form.Close()
     }
