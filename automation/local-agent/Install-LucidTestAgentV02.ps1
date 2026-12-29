@@ -268,7 +268,7 @@ try {
         }
         $shortcut = $wsh.CreateShortcut($shortcutPath)
         $shortcut.TargetPath = $powerShellExe
-        $shortcut.Arguments = '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "' + $scriptPath + '"'
+        $shortcut.Arguments = '-NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "' + $scriptPath + '"'
         $shortcut.WorkingDirectory = $VersionRoot
         $shortcut.IconLocation = (Join-Path $env:WINDIR 'System32\shell32.dll') + ',167'
         $shortcut.Description = $Description
