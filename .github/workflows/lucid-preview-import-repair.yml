@@ -1,0 +1,130 @@
+name: Lucid Preview Import Repair Validation
+
+on:
+  push:
+    branches:
+      - automation/local-test-agent
+    paths:
+      - automation/local-agent/Start-LucidVisualPreview.ps1
+      - automation/local-agent/harness-template/visual_harness.gd
+      - automation/local-agent/Upgrade-LucidTestAgentV022PreviewFix.ps1
+      - automation/local-agent/V02_PAYLOAD_MANIFEST.json
+      - automation/local-agent/Install-LucidTestAgentV02.ps1
+      - .github/workflows/lucid-preview-import-repair.yml
+
+jobs:
+  powershell-5-1-and-pins:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout full history for immutable Git blob verification
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Parse scripts and validate the preview-import repair contract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
+          $paths = @(
+            (Join-Path $root 'Start-LucidVisualPreview.ps1'),
+            (Join-Path $root 'Install-LucidTestAgentV02.ps1'),
+            (Join-Path $root 'Upgrade-LucidTestAgentV022PreviewFix.ps1')
+          )
+          foreach ($path in $paths) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required script missing: $path" }
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              foreach ($parseError in $parseErrors) {
+                Write-Host ("PARSE_ERROR {0}:{1}:{2} {3}" -f $path, $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+              }
+              throw "PowerShell 5.1 parse failed: $path"
+            }
+            Write-Host ("POWERSHELL_5_1_PARSE_OK " + [IO.Path]::GetFileName($path))
+          }
+
+          $manifestPath = Join-Path $root 'V02_PAYLOAD_MANIFEST.json'
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($manifest.version -ne '0.2.2' -or $manifest.files.Count -ne 13 -or
+              $manifest.modifies_v01_monitor -ne $false -or $manifest.starts_capture -ne $false) {
+            throw 'Refreshed V0.2.2 payload manifest identity or safety contract is invalid.'
+          }
+
+          $installer = Get-Content -LiteralPath (Join-Path $root 'Install-LucidTestAgentV02.ps1') -Raw
+          $manifestCommitMatch = [regex]::Match($installer, "(?m)^\$ManifestCommit\s*=\s*'([0-9a-f]{40})'")
+          $manifestBlobMatch = [regex]::Match($installer, "(?m)^\$ManifestBlobSha\s*=\s*'([0-9a-f]{40})'")
+          $payloadCommitMatch = [regex]::Match($installer, "(?m)^\$ExpectedPayloadCommit\s*=\s*'([0-9a-f]{40})'")
+          if (-not $manifestCommitMatch.Success -or -not $manifestBlobMatch.Success -or -not $payloadCommitMatch.Success) {
+            throw 'Installer is missing immutable manifest or payload pins.'
+          }
+          $manifestCommit = $manifestCommitMatch.Groups[1].Value
+          $manifestBlob = $manifestBlobMatch.Groups[1].Value
+          $payloadCommit = $payloadCommitMatch.Groups[1].Value
+          if ($payloadCommit -ne $manifest.payload_source_commit) { throw 'Installer payload commit does not match the manifest.' }
+          $manifestRef = $manifestCommit + ':automation/local-agent/V02_PAYLOAD_MANIFEST.json'
+          $actualManifestBlob = (& git rev-parse $manifestRef).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualManifestBlob -ne $manifestBlob) { throw 'Installer manifest commit/blob pin failed Git verification.' }
+
+          foreach ($entry in $manifest.files) {
+            $sourcePath = [string]$entry.path
+            if ($sourcePath -notmatch '^automation/local-agent/[A-Za-z0-9._/-]+$' -or
+                $sourcePath -match '(^|/)\.\.?(/|$)' -or $sourcePath.Contains('\') -or
+                [string]$entry.git_blob_sha -notmatch '^[0-9a-f]{40}$') {
+              throw "Manifest path/hash is invalid: $sourcePath"
+            }
+            $sourceRef = $payloadCommit + ':' + $sourcePath
+            $actualBlob = (& git rev-parse $sourceRef).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actualBlob -ne [string]$entry.git_blob_sha) {
+              throw "Payload Git blob verification failed: $sourcePath"
+            }
+          }
+          Write-Host 'V022_MANIFEST_INSTALLER_AND_PAYLOAD_PINS_OK'
+
+          $legacyCommit = '081403c5a0cf7e95d07eb4be02661e7c2a34801f'
+          $legacyManifest = (& git show ($legacyCommit + ':automation/local-agent/V02_PAYLOAD_MANIFEST.json')) | ConvertFrom-Json
+          $oldHashes = @{}
+          $newHashes = @{}
+          foreach ($entry in $legacyManifest.files) { $oldHashes[$entry.path.Substring('automation/local-agent/'.Length)] = [string]$entry.git_blob_sha }
+          foreach ($entry in $manifest.files) { $newHashes[$entry.path.Substring('automation/local-agent/'.Length)] = [string]$entry.git_blob_sha }
+          $changes = @()
+          foreach ($relative in $oldHashes.Keys) {
+            if (-not $newHashes.ContainsKey($relative)) { throw "Payload removed a file: $relative" }
+            if ($oldHashes[$relative] -ne $newHashes[$relative]) { $changes += $relative }
+          }
+          $expectedChanges = @('Start-LucidVisualPreview.ps1', 'harness-template/visual_harness.gd')
+          if ($changes.Count -ne 2 -or
+              @($changes | Where-Object { $_ -notin $expectedChanges }).Count -ne 0 -or
+              @($expectedChanges | Where-Object { $_ -notin $changes }).Count -ne 0) {
+            throw 'V0.2.2 repair must change only the preview launcher and fail-fast visual harness.'
+          }
+          Write-Host 'V022_EXACT_TWO_FILE_PAYLOAD_DIFF_OK'
+
+          $repair = Get-Content -LiteralPath (Join-Path $root 'Upgrade-LucidTestAgentV022PreviewFix.ps1') -Raw
+          if ($repair -match '(?i)Invoke-RestMethod|api\.github\.com|Start-Process|Stop-Process|Invoke-Expression|ScriptBlock::Create|EOS|practice\.tscn|online\.gd|update_service') {
+            throw 'Preview repair helper contains a prohibited REST, dynamic-code, process, EOS, or protected-game primitive.'
+          }
+          foreach ($marker in @('File]::Replace', 'ReplaceBackupPath', 'rollbackIndex', 'Get-GitBlobSha1', 'raw.githubusercontent.com', 'ReparsePoint', 'V02_UPGRADE_OK', 'Start-LucidVisualPreview.ps1', 'harness-template/visual_harness.gd')) {
+            if ($repair -notmatch [regex]::Escape($marker)) { throw "Preview repair helper is missing marker: $marker" }
+          }
+          if ($repair -notmatch '\$full\.StartsWith\(\$prefix' -or $repair -notmatch 'v022-previewfix-staging-\[0-9a-f\]') {
+            throw 'Preview repair cleanup is not restricted to its owned staging directory.'
+          }
+          Write-Host 'V022_PREVIEW_REPAIR_STATIC_SAFETY_OK'
+
+          $launcher = Get-Content -LiteralPath (Join-Path $root 'Start-LucidVisualPreview.ps1') -Raw
+          foreach ($marker in @('--headless --editor --path', '--import', 'GODOT_RESOURCE_IMPORT_OK', 'broadcast_camera*.scn', 'Start-Process -FilePath $GodotPath', 'Assert-NoKnownGameRunning')) {
+            if ($launcher -notmatch [regex]::Escape($marker)) { throw "Preview launcher is missing import or safety marker: $marker" }
+          }
+          if ([regex]::Matches($launcher, 'Assert-NoKnownGameRunning').Count -lt 3) { throw 'Known-game detection count is insufficient.' }
+          if ($launcher -match '(?i)Stop-Process|Remove-Item|Set-ItemProperty|New-ItemProperty|Invoke-Expression|practice\.tscn|online\.gd|update_service\.gd') {
+            throw 'Preview launcher contains a prohibited process, registry, dynamic-code, or protected-project primitive.'
+          }
+          Write-Host 'GODOT_RESOURCE_IMPORT_PRELAUNCH_GUARD_OK'
+
+          $harness = Get-Content -LiteralPath (Join-Path $root 'harness-template\visual_harness.gd') -Raw
+          foreach ($marker in @('VISUAL_HARNESS_INITIALIZATION_FAILED', 'ball_materials', 'TableUltra')) {
+            if ($harness -notmatch [regex]::Escape($marker)) { throw "Visual harness is missing fail-closed marker: $marker" }
+          }
+          Write-Host 'VISUAL_HARNESS_FAIL_CLOSED_GUARD_OK'
