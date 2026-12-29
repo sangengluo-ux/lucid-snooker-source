@@ -459,7 +459,7 @@ try {
     $lines.Add('')
     $lines.Add('This report includes quantitative pixel and frame-time metrics when paired capture metadata is present. These metrics are diagnostic evidence, not an automatic quality pass or A/B winner. Matching image dimensions alone do not prove identical camera state or comparable rendering conditions. Log contents are not copied into this report; only file names, sizes, and hashes are recorded.')
     $lines.Add('')
-    $lines.Add('No game was launched, no game source was modified, no network or credential store was accessed, no report was uploaded, and no files were deleted.')
+    $lines.Add('This report-builder step itself did not launch Godot, modify game source, access a network or credential store, upload a report, or delete files. The capture process and its runtime logs are recorded separately in this run.')
 
     $lines | Set-Content -LiteralPath $reportMarkdownPath -Encoding UTF8
 
