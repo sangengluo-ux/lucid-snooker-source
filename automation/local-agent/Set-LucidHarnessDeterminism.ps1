@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $ResolvedRoot = [IO.Path]::GetFullPath($StageRoot)
 $prefix = $OwnedRoot.TrimEnd('\') + '\'
+if (-not (Test-Path -LiteralPath $OwnedRoot -PathType Container)) { throw 'Agent-owned runs root does not exist.' }
+$ownedItem = Get-Item -LiteralPath $OwnedRoot -Force
+if (($ownedItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Agent-owned runs root reparse point rejected.' }
 if (-not $ResolvedRoot.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'StageRoot must be a child of the fixed agent-owned runs directory.'
 }
