@@ -238,7 +238,7 @@ try {
             mean_frame_ms = [double]$meta.performance.mean_frame_ms
             p95_frame_ms = [double]$meta.performance.p95_frame_ms
             mean_fps = [double]$meta.performance.mean_fps
-            p95_fps = [double]$meta.performance.p95_fps
+            p05_fps = [double]$meta.performance.p05_fps
             performance_sample_count = [int]$meta.performance.sample_count
             ball_count = @($meta.ball_regions).Count
         }
@@ -430,7 +430,7 @@ try {
     }
     if ($captureMetadata.ContainsKey('A') -and $captureMetadata.ContainsKey('B')) {
         $lines.Add(('- Mean FPS A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.mean_fps, $captureMetadata.B.mean_fps))
-        $lines.Add(('- P95 FPS A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.p95_fps, $captureMetadata.B.p95_fps))
+        $lines.Add(('- P05 FPS estimate A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.p05_fps, $captureMetadata.B.p05_fps))
         $lines.Add(('- P95 frame time A/B: {0:N2} ms / {1:N2} ms' -f $captureMetadata.A.p95_frame_ms, $captureMetadata.B.p95_frame_ms))
     }
     $lines.Add('')
