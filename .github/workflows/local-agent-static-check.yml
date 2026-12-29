@@ -83,14 +83,15 @@ jobs:
           $patchFixtureRoot = 'D:\Godot\test\LucidSnookerTestAgent\runs\ci-determinism-fixture'
           try {
             New-Item -ItemType Directory -Force -Path $patchFixtureRoot | Out-Null
-          @'
+            $shaderFixture = @'
           shader_type spatial;
           void fragment() {
               float t = TIME + 1.0;
               ALBEDO = vec3(sin(TIME + t));
           }
-          '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Encoding UTF8
-          @'
+          '@
+            $shaderFixture | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Encoding UTF8
+            $arenaFixture = @'
           func _process(delta: float) -> void :
               _clear_sightline()
               elapsed += delta
@@ -101,7 +102,8 @@ jobs:
 
           func _perimeter(rim: Array) -> void :
               pass
-          '@ | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Encoding UTF8
+          '@
+            $arenaFixture | Set-Content -LiteralPath (Join-Path $patchFixtureRoot 'arena.gd') -Encoding UTF8
 
             & $determinismPath -StageRoot $patchFixtureRoot
             $patchedShader = Get-Content -LiteralPath (Join-Path $patchFixtureRoot 'audience_live.gdshader') -Raw
