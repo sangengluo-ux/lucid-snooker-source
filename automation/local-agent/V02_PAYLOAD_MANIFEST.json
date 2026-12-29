@@ -2,7 +2,7 @@
   "schema": "lucid-snooker-v02-payload-v1",
   "version": "0.2.1",
   "repository": "sangengluo-ux/lucid-snooker-source",
-  "payload_source_commit": "fecc01b23ab5ea9b3a2b5914b5a51f1409551658",
+  "payload_source_commit": "62f877a5d73c787da0f9b862af076b2fe69c8dd7",
   "files": [
     {
       "path": "automation/local-agent/harness-template/project.godot",
@@ -50,7 +50,7 @@
     },
     {
       "path": "automation/local-agent/Start-LucidVisualPreview.ps1",
-      "git_blob_sha": "6ded7f9404c4aacb788b90acdfa7923273094e94"
+      "git_blob_sha": "ad7a6195d4511f262bf3b25a5f95a408552f70eb"
     },
     {
       "path": "automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json",
