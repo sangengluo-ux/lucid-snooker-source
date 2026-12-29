@@ -1,0 +1,74 @@
+{
+  "schema": "lucid-snooker-v03-payload-v1",
+  "version": "0.3.0",
+  "repository": "sangengluo-ux/lucid-snooker-source",
+  "payload_source_commit": "627188f17125b6610560f8a3840e0cb72e9271c7",
+  "files": [
+    {
+      "path": "automation/local-agent/Lucid-TestAgentV03.ps1",
+      "git_blob_sha": "d53bf100718e30a8cf7f54fb9dce8653db0b6f39"
+    },
+    {
+      "path": "automation/local-agent/Lucid-TestAgentV03-Control.ps1",
+      "git_blob_sha": "8e3e52c7c07640602e63e754860e9109d89d84c4"
+    },
+    {
+      "path": "automation/local-agent/Stage-LucidVisualAB.ps1",
+      "git_blob_sha": "4d1947d3800946e73908781c6fe0790beb3d01c9"
+    },
+    {
+      "path": "automation/local-agent/Invoke-LucidVisualAB.ps1",
+      "git_blob_sha": "3a1085bd857616c43b5a7becaba499601dc6a64e"
+    },
+    {
+      "path": "automation/local-agent/Lucid-RunControl.ps1",
+      "git_blob_sha": "b220fc0e2ad9791d9e5484460ebd5afee3c53925"
+    },
+    {
+      "path": "automation/local-agent/Set-LucidHarnessDeterminism.ps1",
+      "git_blob_sha": "c36df63562c7575e3f03bca155c22f47f488a76b"
+    },
+    {
+      "path": "automation/local-agent/New-LucidVisualPixelAudit.ps1",
+      "git_blob_sha": "2ca147a0cc13b2884973e64376dd9d600a5e1878"
+    },
+    {
+      "path": "automation/local-agent/New-LucidVisualReport.ps1",
+      "git_blob_sha": "af1dfe3d7328cfc465705bdc6f6416ba0d379d84"
+    },
+    {
+      "path": "automation/local-agent/New-LucidEvidenceBundle.ps1",
+      "git_blob_sha": "a72563e80c11c42fde8c527369d225510d05cf69"
+    },
+    {
+      "path": "automation/local-agent/Upload-LucidVisualEvidence.ps1",
+      "git_blob_sha": "d3559486f588acde0a16c5cb63c801fe9efcd077"
+    },
+    {
+      "path": "automation/local-agent/LucidPixelAudit.cs",
+      "git_blob_sha": "47284a9c8ec771be2753ef7c55a8cf33b20f9db6"
+    },
+    {
+      "path": "automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json",
+      "git_blob_sha": "75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf"
+    },
+    {
+      "path": "automation/local-agent/harness-template/project.godot",
+      "git_blob_sha": "f5661dde91a1cde9ac8ee886e531eee82c7b1166"
+    },
+    {
+      "path": "automation/local-agent/harness-template/visual_harness.gd",
+      "git_blob_sha": "09dd1e3c233cc5f3ec8d21ea129d19438224f605"
+    },
+    {
+      "path": "automation/local-agent/harness-template/visual_harness.tscn",
+      "git_blob_sha": "4dbc75aed7be634e2772d0833ccae7e6f76e9f8c"
+    }
+  ],
+  "install_destination": "%LOCALAPPDATA%\\LucidSnookerTestAgent\\v0.3",
+  "modifies_v01_monitor": false,
+  "modifies_v02_installation": false,
+  "modifies_startup_registry": false,
+  "starts_agent": false,
+  "creates_shortcut": "Lucid Snooker 自动测试代理.lnk"
+}
