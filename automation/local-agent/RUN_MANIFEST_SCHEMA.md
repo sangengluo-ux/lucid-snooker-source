@@ -29,17 +29,31 @@ The example SHAs above are placeholders, not valid test commits. A real run must
 runs/
 └── <task_id>/
     ├── manifest.json
+    ├── ab-stage-manifest.json
     ├── A/
+    │   ├── source-stage-manifest.json
+    │   ├── harness-determinism-patch.json
+    │   ├── project.godot
+    │   ├── visual_harness.tscn
+    │   ├── visual_harness.gd
     │   ├── captures/
-    │   │   └── <fixed-view-name>.png
+    │   │   ├── lucid_visual_capture.png
+    │   │   └── capture-metadata.json
     │   └── logs/
-    │       └── <approved-log-name>.log
+    │       └── godot.log
     ├── B/
+    │   ├── source-stage-manifest.json
+    │   ├── harness-determinism-patch.json
+    │   ├── project.godot
+    │   ├── visual_harness.tscn
+    │   ├── visual_harness.gd
     │   ├── captures/
-    │   │   └── <same-fixed-view-name>.png
+    │   │   ├── lucid_visual_capture.png
+    │   │   └── capture-metadata.json
     │   └── logs/
-    │       └── <approved-log-name>.log
+    │       └── godot.log
     └── report/
+        ├── pixel-audit.json
         ├── REPORT.md
         └── report.json
 ~~~
@@ -60,3 +74,12 @@ The report intentionally does not declare an A/B winner. Image review, region-sp
 ## Activation state
 
 The report builder is currently a branch prototype. It is not yet wired into the installed v0.1 monitor, is not included in the user's local installation, and has not passed a runtime acceptance test on the user's Windows computer. Report upload remains disabled.
+
+
+## Capture metadata and quantitative pixel evidence
+
+The isolated harness writes one lossless PNG and one `capture-metadata.json` per A/B side. Metadata records the fixed 1920×1080 viewport, camera transform/FOV, 24 warm-up frames, 120 frame-time samples, mean/P95 frame time and FPS, and the projected screen-space center/radius of each of the 22 balls.
+
+`New-LucidVisualPixelAudit.ps1` validates both source-stage manifests and deterministic patch records, checks that A/B camera and ball ROI metadata match, then invokes `LucidPixelAudit.cs` to compare the paired PNGs. The audit reports global mean absolute channel difference, changed-pixel fraction, overall brightness/saturation/clipping statistics, and per-ball clipped-pixel fractions. White-ball and red-ball highlight clipping are summarized separately.
+
+`New-LucidVisualReport.ps1` includes the pixel-audit summary and A/B performance summaries when the evidence files are present. The report does not pick a winner or declare a visual-quality pass. Pixel metrics are diagnostic; GPU/driver repeatability and human review remain required.
