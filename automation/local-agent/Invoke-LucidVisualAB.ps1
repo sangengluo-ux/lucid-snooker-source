@@ -46,6 +46,21 @@ while ($cursor.StartsWith($OwnedPrefix, [StringComparison]::OrdinalIgnoreCase)) 
 $runStagePath = Join-Path $RunPath 'ab-stage-manifest.json'
 if (-not (Test-Path -LiteralPath $runStagePath -PathType Leaf)) { throw 'A/B source staging manifest is missing.' }
 $runStage = Get-Content -LiteralPath $runStagePath -Raw -Encoding UTF8 | ConvertFrom-Json
+$allowlistPath = Join-Path $PSScriptRoot 'VISUAL_SOURCE_ALLOWLIST.json'
+if (-not (Test-Path -LiteralPath $allowlistPath -PathType Leaf)) { throw 'Pinned visual allowlist is missing.' }
+$allowlistBytes = [IO.File]::ReadAllBytes($allowlistPath)
+$allowlistHeader = [Text.Encoding]::ASCII.GetBytes(('blob ' + $allowlistBytes.Length + [char]0))
+$allowlistObject = New-Object byte[] ($allowlistHeader.Length + $allowlistBytes.Length)
+[Buffer]::BlockCopy($allowlistHeader, 0, $allowlistObject, 0, $allowlistHeader.Length)
+[Buffer]::BlockCopy($allowlistBytes, 0, $allowlistObject, $allowlistHeader.Length, $allowlistBytes.Length)
+$allowlistSha1 = [Security.Cryptography.SHA1]::Create()
+try { $allowlistBlob = ([BitConverter]::ToString($allowlistSha1.ComputeHash($allowlistObject))).Replace('-', '').ToLowerInvariant() }
+finally { $allowlistSha1.Dispose() }
+if ($allowlistBlob -ne '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf') { throw 'Pinned visual allowlist Git blob SHA mismatch.' }
+$allowlist = [Text.Encoding]::UTF8.GetString($allowlistBytes) | ConvertFrom-Json
+if ($allowlist.schema -ne 'lucid-visual-source-allowlist-v1' -or $allowlist.files.Count -ne 56) { throw 'Pinned visual allowlist schema or file count is invalid.' }
+$allowedPaths = @{}
+foreach ($allowEntry in $allowlist.files) { $allowedPaths[[string]$allowEntry.path] = $true }
 if ($runStage.schema -ne 'lucid-visual-ab-run-v1' -or
     $runStage.commit_a -notmatch '^[0-9a-f]{40}$' -or
     $runStage.commit_b -notmatch '^[0-9a-f]{40}$') {
@@ -93,6 +108,17 @@ namespace LucidSnooker.Automation {
     }
 }
 '@
+}
+
+function Get-GitBlobSha1([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
+    $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
+    [Buffer]::BlockCopy($header, 0, $gitObject, 0, $header.Length)
+    [Buffer]::BlockCopy($bytes, 0, $gitObject, $header.Length, $bytes.Length)
+    $sha1 = [Security.Cryptography.SHA1]::Create()
+    try { return ([BitConverter]::ToString($sha1.ComputeHash($gitObject))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha1.Dispose() }
 }
 
 function Test-GameActivity([int]$IgnoreProcessId = 0) {
@@ -225,10 +251,36 @@ foreach ($group in @('A', 'B')) {
     $expectedCommit = if ($group -eq 'A') { $runStage.commit_a } else { $runStage.commit_b }
     if ($stageManifest.commit -ne $expectedCommit -or
         $stageManifest.verified_file_count -ne 56 -or
+        $stageManifest.files.Count -ne 56 -or
         $patchRecord.schema -ne 'lucid-harness-determinism-patch-v2' -or
         $patchRecord.production_source_modified -ne $false -or
         $patchRecord.patches.Count -ne 2) {
         throw "Stage validation failed for $group."
+    }
+    $stagePrefix = [IO.Path]::GetFullPath($stageRoot).TrimEnd('\') + '\'
+    $seenPaths = @{}
+    foreach ($entry in $stageManifest.files) {
+        $relative = [string]$entry.path
+        if (-not $allowedPaths.ContainsKey($relative) -or $seenPaths.ContainsKey($relative)) {
+            throw "Staged file is not allowlisted or is duplicated: $relative"
+        }
+        $seenPaths[$relative] = $true
+        $filePath = Join-Path $stageRoot ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        $fileFullPath = [IO.Path]::GetFullPath($filePath)
+        if (-not $fileFullPath.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-Path -LiteralPath $fileFullPath -PathType Leaf)) {
+            throw "Staged source file is missing or escaped the stage root: $relative"
+        }
+        $fileItem = Get-Item -LiteralPath $fileFullPath -Force
+        if (($fileItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Staged source reparse point rejected: $relative" }
+        if ((Get-GitBlobSha1 -Path $fileFullPath) -ne [string]$entry.git_blob_sha) {
+            throw "Staged source Git blob SHA mismatch: $relative"
+        }
+    }
+    if ($seenPaths.Count -ne 56) { throw "Staged source allowlist is incomplete for $group." }
+    $actualPatchHash = (Get-FileHash -LiteralPath $patchRecordPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualPatchHash -ne [string]$stageManifest.deterministic_patch_record_sha256) {
+        throw "Deterministic patch record hash mismatch for $group."
     }
 
     $captureRoot = Join-Path $stageRoot 'captures'
