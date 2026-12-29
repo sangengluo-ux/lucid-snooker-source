@@ -123,6 +123,14 @@ function Get-GitBlobSha1([string]$Path) {
 }
 
 function Test-GameActivity([int]$IgnoreProcessId = 0) {
+    $overridePath = Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent\v0.3\allow-game-override.request'
+    if (Test-Path -LiteralPath $overridePath) {
+        $overrideItem = Get-Item -LiteralPath $overridePath -Force
+        if ($overrideItem.PSIsContainer -or (($overrideItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Game-detection override marker is not a regular file.'
+        }
+        return $false
+    }
     $knownLauncherNames = @('steam', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper', 'battle.net', 'battle.net helper', 'ubisoftconnect', 'eadesktop', 'riotclientservices', 'riotclientux', 'rockstarlauncher', 'rockstarservice', 'goggalaxy', 'itch', 'playnite')
     $knownGameNames = @(
         'cs2', 'csgo', 'valorant', 'valorant-win64-shipping', 'r5apex', 'apex',
