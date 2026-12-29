@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Lucid-RunControl.ps1')
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $RunPath = [IO.Path]::GetFullPath($RunDirectory)
 $OwnedPrefix = $OwnedRoot.TrimEnd('\') + '\'
@@ -209,7 +210,29 @@ function Stop-OwnedGodotProcess([int]$ProcessId, [long]$StartTicks) {
     }
 }
 
+function New-ControlledExitResult([string]$ControlRequest, [int]$ProcessId = 0) {
+    $status = if ($ControlRequest -eq 'STOP') { 'STOPPED_BY_USER' } else { 'PAUSED_BY_USER' }
+    $exitCode = if ($ControlRequest -eq 'STOP') { 12 } else { 11 }
+    $record = [ordered]@{
+        schema = 'lucid-runner-control-v1'
+        status = $status
+        phase_utc = [DateTime]::UtcNow.ToString('o')
+        process_id = $ProcessId
+        controlled_process_closed = $true
+    }
+    $record | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $RunPath 'runner-control-status.json') -Encoding UTF8
+    return [pscustomobject]@{
+        deferred = $false
+        paused = ($ControlRequest -eq 'PAUSE')
+        stopped = ($ControlRequest -eq 'STOP')
+        exit_code = $exitCode
+        process_id = $ProcessId
+    }
+}
+
 function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless, [string]$CaptureOutputDirectory) {
+    $initialControl = Get-LucidRunControlRequest
+    if ($initialControl -ne 'NONE') { return (New-ControlledExitResult -ControlRequest $initialControl) }
     if (Test-GameActivity) {
         Write-Output 'DEFERRED_GAME_RUNNING'
         return [pscustomobject]@{ deferred = $true; exit_code = 10; process_id = 0 }
@@ -226,6 +249,13 @@ function Invoke-GodotPhase([string]$StageRoot, [string]$LogPath, [bool]$Headless
     while (-not $process.HasExited) {
         Start-Sleep -Seconds 1
         $process.Refresh()
+        $controlRequest = Get-LucidRunControlRequest
+        if ($controlRequest -ne 'NONE') {
+            if (-not (Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks)) {
+                throw 'User control request arrived, but the exact agent-launched Godot process could not be confirmed closed.'
+            }
+            return (New-ControlledExitResult -ControlRequest $controlRequest -ProcessId $processId)
+        }
         if (Test-GameActivity -IgnoreProcessId $processId) {
             if (-not (Stop-OwnedGodotProcess -ProcessId $processId -StartTicks $startTicks)) {
                 throw 'Safety stop failed; the agent-launched Godot process could not be confirmed closed.'
@@ -340,11 +370,15 @@ foreach ($group in @('A', 'B')) {
 
     $importLog = Join-Path $logRoot 'import.log'
     $importResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $importLog -Headless $true -CaptureOutputDirectory $captureRoot
+    if ($importResult.stopped) { Write-Output 'STOPPED_BY_USER'; exit 12 }
+    if ($importResult.paused) { Write-Output 'PAUSED_BY_USER'; exit 11 }
     if ($importResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
     if ($importResult.exit_code -ne 0) { throw "Godot headless import/parse failed for $group with exit code $($importResult.exit_code)." }
 
     $captureLog = Join-Path $logRoot 'godot.log'
     $captureResult = Invoke-GodotPhase -StageRoot $stageRoot -LogPath $captureLog -Headless $false -CaptureOutputDirectory $captureRoot
+    if ($captureResult.stopped) { Write-Output 'STOPPED_BY_USER'; exit 12 }
+    if ($captureResult.paused) { Write-Output 'PAUSED_BY_USER'; exit 11 }
     if ($captureResult.deferred) { Write-Output 'DEFERRED_GAME_RUNNING'; exit 10 }
     if ($captureResult.exit_code -ne 0) { throw "Godot capture failed for $group with exit code $($captureResult.exit_code)." }
     if (-not (Test-Path -LiteralPath $captureLog -PathType Leaf)) { throw "Godot capture log missing for $group." }
@@ -377,6 +411,14 @@ foreach ($group in @('A', 'B')) {
         throw "Capture metadata is incomplete for $group."
     }
     Write-Output "GODOT_CAPTURE_COMPLETE group=$group commit=$expectedCommit"
+}
+
+$finalControl = Get-LucidRunControlRequest
+if ($finalControl -ne 'NONE') {
+    $controlledResult = New-ControlledExitResult -ControlRequest $finalControl
+    if ($controlledResult.stopped) { Write-Output 'STOPPED_BY_USER'; exit 12 }
+    Write-Output 'PAUSED_BY_USER'
+    exit 11
 }
 
 & (Join-Path $PSScriptRoot 'New-LucidVisualPixelAudit.ps1') -RunDirectory $RunPath
