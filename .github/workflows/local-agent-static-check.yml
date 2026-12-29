@@ -40,7 +40,8 @@ jobs:
             (Join-Path $root 'Invoke-LucidVisualAB.ps1'),
             (Join-Path $root 'Stage-LucidVisualSource.ps1'),
             (Join-Path $root 'Stage-LucidVisualAB.ps1'),
-            (Join-Path $root 'Lucid-RunControl.ps1')
+            (Join-Path $root 'Lucid-RunControl.ps1'),
+            (Join-Path $root 'Lucid-TestAgent-Control.ps1')
           )
 
           foreach ($path in $paths) {
@@ -105,6 +106,18 @@ jobs:
             }
           }
           Write-Host 'RUN_CONTROL_AND_EXACT_PROCESS_GUARDS_STATIC_OK'
+
+          $controlUiPath = Join-Path $root 'Lucid-TestAgent-Control.ps1'
+          $controlUi = Get-Content -LiteralPath $controlUiPath -Raw
+          if ($controlUi -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Stop-Process|Remove-Item.*-Recurse|update_service|EOS|D:\\Godot\\projects') {
+            throw 'Control panel contains an unsafe network, dynamic-code, process termination, or protected-project primitive.'
+          }
+          foreach ($requiredMarker in @('pause.request', 'stop-run.request', 'stop.request', 'Get-ControlMarkerPath', 'ReparsePoint', 'explorer.exe', 'notepad.exe')) {
+            if ($controlUi -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Control panel is missing a required fixed-path marker or safe UI action: $requiredMarker"
+            }
+          }
+          Write-Host 'WINDOWS_CONTROL_PANEL_STATIC_SAFETY_OK'
 
           $controlFixtureBase = Join-Path $env:RUNNER_TEMP 'lucid-run-control-fixture'
           $originalLocalAppData = $env:LOCALAPPDATA
