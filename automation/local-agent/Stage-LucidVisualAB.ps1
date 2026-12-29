@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $Repository = 'sangengluo-ux/lucid-snooker-source'
 $SourceBranch = 'visual/broadcast-ultra'
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
@@ -144,8 +145,18 @@ foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name =
         }
         if (Test-Path -LiteralPath $destinationFull) { throw "Refusing overwrite: $relative" }
 
-        $uri = 'https://raw.githubusercontent.com/' + $Repository + '/' + $item.Commit + '/' + $relative
-        Invoke-WebRequest -Uri $uri -OutFile $destinationFull -UseBasicParsing -TimeoutSec 60
+        $reuseFromA = $item.Name -eq 'B' -and
+            $relative -notin @('arena.gd', 'audience_live.gdshader') -and
+            $stageItems[0].Tree.ContainsKey($relative) -and
+            [string]$stageItems[0].Tree[$relative] -eq $expectedBlob
+        if ($reuseFromA) {
+            $sourceAPath = Join-Path (Join-Path $RunPath 'A') ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
+            if (-not (Test-Path -LiteralPath $sourceAPath -PathType Leaf)) { throw "A-side reuse source missing: $relative" }
+            Copy-Item -LiteralPath $sourceAPath -Destination $destinationFull
+        } else {
+            $uri = 'https://raw.githubusercontent.com/' + $Repository + '/' + $item.Commit + '/' + $relative
+            Invoke-WebRequest -Uri $uri -OutFile $destinationFull -UseBasicParsing -TimeoutSec 120
+        }
         $bytes = [IO.File]::ReadAllBytes($destinationFull)
         $header = [Text.Encoding]::ASCII.GetBytes(('blob ' + $bytes.Length + [char]0))
         $gitObject = New-Object byte[] ($header.Length + $bytes.Length)
