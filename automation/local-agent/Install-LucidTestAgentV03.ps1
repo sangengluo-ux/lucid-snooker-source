@@ -102,7 +102,7 @@ if (-not (Test-Path -LiteralPath $RunsRoot -PathType Container)) {
     throw "Agent-owned test root is missing: $RunsRoot"
 }
 if (-not (Test-Path -LiteralPath $DesktopPath -PathType Container)) {
-    throw 'The current user's desktop folder is unavailable.'
+    throw "The current user desktop folder is unavailable."
 }
 $drive = Get-PSDrive -Name 'D' -ErrorAction Stop
 if ($drive.Free -lt 30GB) { throw 'D: free space is below the 30 GB reserve.' }
