@@ -91,6 +91,13 @@ if ([Math]::Abs([double]$regions.A.camera_fov - [double]$regions.B.camera_fov) -
     throw 'A/B camera FOV differs; pixel comparison would not be controlled.'
 }
 
+# Compile the C# audit types before constructing typed BallRegion arrays.
+$auditSource = Join-Path $PSScriptRoot 'LucidPixelAudit.cs'
+if (-not (Test-Path -LiteralPath $auditSource -PathType Leaf)) { throw 'Pixel audit engine source is missing.' }
+if (-not ('LucidSnooker.Automation.PixelAudit' -as [type])) {
+    Add-Type -Path $auditSource -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
+}
+
 $regionA = New-Object 'LucidSnooker.Automation.BallRegion[]' 22
 $regionB = New-Object 'LucidSnooker.Automation.BallRegion[]' 22
 for ($i = 0; $i -lt 22; $i++) {
@@ -106,11 +113,6 @@ for ($i = 0; $i -lt 22; $i++) {
     }
 }
 
-$auditSource = Join-Path $PSScriptRoot 'LucidPixelAudit.cs'
-if (-not (Test-Path -LiteralPath $auditSource -PathType Leaf)) { throw 'Pixel audit engine source is missing.' }
-if (-not ('LucidSnooker.Automation.PixelAudit' -as [type])) {
-    Add-Type -Path $auditSource -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
-}
 $result = [LucidSnooker.Automation.PixelAudit]::Analyze(
     $captures.A,
     $captures.B,
