@@ -124,7 +124,11 @@ if ($null -ne $knownPair) {
         throw 'Pinned reviewed pair does not contain the required base_view.gd allowlist entry.'
     }
     # The exact B-side base_view blob is pinned per reviewed pair.
-    if ([string]$knownPair.BBaseViewBlob -notmatch '^[0-9a-f]{40}
+    if ([string]$knownPair.BBaseViewBlob -notmatch '^[0-9a-f]{40}$') {
+        throw 'Pinned reviewed pair has an invalid B-side base_view blob SHA.'
+    }
+    $treeB['base_view.gd'] = [string]$knownPair.BBaseViewBlob
+    $changedPaths = @('base_view.gd')
 } else {
     # Uncatalogued pairs keep the stricter REST-backed ancestry and tree validation.
     $validationMode = 'GITHUB_REST_VALIDATION'
