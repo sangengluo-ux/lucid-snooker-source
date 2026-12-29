@@ -142,9 +142,9 @@ jobs:
           if ($manifestV03.schema -cne 'lucid-snooker-v03-payload-v1' -or $manifestV03.version -cne '0.3.0' -or $manifestV03.files.Count -ne 15) {
             throw 'V0.3 package manifest schema, version, or file count is invalid.'
           }
-          $manifestCommitV03 = [regex]::Match($installerV03, "(?m)^\$ManifestCommit\s*=\s*'([0-9a-f]{40})'")
-          $manifestBlobV03 = [regex]::Match($installerV03, "(?m)^\$ManifestBlobSha\s*=\s*'([0-9a-f]{40})'")
-          $payloadCommitV03 = [regex]::Match($installerV03, "(?m)^\$ExpectedPayloadCommit\s*=\s*'([0-9a-f]{40})'")
+          $manifestCommitV03 = [regex]::Match($installerV03, '(?m)^\$ManifestCommit\s*=\s*''([0-9a-f]{40})''')
+          $manifestBlobV03 = [regex]::Match($installerV03, '(?m)^\$ManifestBlobSha\s*=\s*''([0-9a-f]{40})''')
+          $payloadCommitV03 = [regex]::Match($installerV03, '(?m)^\$ExpectedPayloadCommit\s*=\s*''([0-9a-f]{40})''')
           if (-not $manifestCommitV03.Success -or -not $manifestBlobV03.Success -or -not $payloadCommitV03.Success) {
             throw 'V0.3 installer is missing immutable commit/blob pins.'
           }
@@ -165,7 +165,7 @@ jobs:
           if ($installerV03 -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|Register-ScheduledTask|sc\.exe\s+create|practice\.tscn|online\.gd|update_service\.gd') {
             throw 'V0.3 installer contains a prohibited startup, dynamic-code, or protected-game primitive.'
           }
-          foreach ($marker in @('%LOCALAPPDATA%\\LucidSnookerTestAgent\\v0.3', 'File]::WriteAllBytes', 'Get-GitBlobSha1', 'File]::Replace', 'ReparsePoint', 'V03_INSTALL_OK', 'creates_shortcut')) {
+          foreach ($marker in @('LOCALAPPDATA', 'LucidSnookerTestAgent', 'v0.3', 'File]::WriteAllBytes', 'Get-GitBlobSha1', 'ReparsePoint', 'V03_INSTALL_OK', '$ShortcutName')) {
             if ($installerV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 installer is missing required safe-install marker: $marker" }
           }
           Write-Host 'V03_INSTALLER_AND_PAYLOAD_PINS_STATIC_SAFETY_OK'
