@@ -167,6 +167,13 @@ foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name =
         Copy-Item -LiteralPath $templatePath -Destination (Join-Path $stageRoot $templateFile)
     }
 
+    $patcherPath = Join-Path $PSScriptRoot 'Set-LucidHarnessDeterminism.ps1'
+    if (-not (Test-Path -LiteralPath $patcherPath -PathType Leaf)) { throw 'Harness determinism patcher is missing.' }
+    & $patcherPath -StageRoot $stageRoot | Out-Null
+    $patchRecordPath = Join-Path $stageRoot 'harness-determinism-patch.json'
+    if (-not (Test-Path -LiteralPath $patchRecordPath -PathType Leaf)) { throw 'Harness determinism patch record was not created.' }
+    $patchRecordHash = (Get-FileHash -LiteralPath $patchRecordPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
     $stageRecord = [ordered]@{
         schema = 'lucid-visual-ab-stage-v1'
         repository = $Repository
@@ -177,6 +184,7 @@ foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name =
         total_bytes = $totalBytes
         files = @($verified)
         harness_template_files = @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')
+        deterministic_patch_record_sha256 = $patchRecordHash
         created_utc = [DateTime]::UtcNow.ToString('o')
     }
     $stageRecord | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stageRoot 'source-stage-manifest.json') -Encoding UTF8
