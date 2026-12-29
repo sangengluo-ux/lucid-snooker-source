@@ -101,7 +101,7 @@ func _ready() -> void:
 		get_tree().quit(3)
 		return
 
-	var sorted_times := frame_times_ms.duplicate()
+	var sorted_times: Array[float] = frame_times_ms.duplicate()
 	sorted_times.sort()
 	var frame_sum := 0.0
 	var frame_min := INF
@@ -111,7 +111,7 @@ func _ready() -> void:
 		frame_min = minf(frame_min, frame_time)
 		frame_max = maxf(frame_max, frame_time)
 	var frame_mean := frame_sum / maxf(1.0, float(frame_times_ms.size()))
-	var frame_p95 := sorted_times[int(floor(float(sorted_times.size() - 1) * 0.95))]
+	var frame_p95: float = float(sorted_times[int(floor(float(sorted_times.size() - 1) * 0.95))])
 
 	var ball_regions: Array[Dictionary] = []
 	for index in range(balls.size()):
