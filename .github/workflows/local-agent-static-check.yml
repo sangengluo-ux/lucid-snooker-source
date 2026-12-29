@@ -374,7 +374,7 @@ jobs:
               $patchRecord = Get-Content -LiteralPath (Join-Path $stageRoot 'harness-determinism-patch.json') -Raw | ConvertFrom-Json
               $badPatchHash = $false
               foreach ($patch in $patchRecord.patches) {
-                if ($patch.original_git_blob_sha -notmatch '^[0-9a-f]{40}
+                if ($patch.original_git_blob_sha -notmatch '^[0-9a-f]{40}$') { $badPatchHash = $true }
                 throw "A/B staging fixture verification failed for $group."
               }
             }
