@@ -2,7 +2,7 @@
   "schema": "lucid-snooker-v03-payload-v1",
   "version": "0.3.0",
   "repository": "sangengluo-ux/lucid-snooker-source",
-  "payload_source_commit": "9a9b2fed3bc98942f474528558c81082d0a6837b",
+  "payload_source_commit": "a2a7c9ba87db3696e2a660ed89e5c0a618396be1",
   "files": [
     {
       "path": "automation/local-agent/Lucid-TestAgentV03.ps1",
@@ -10,7 +10,7 @@
     },
     {
       "path": "automation/local-agent/Lucid-TestAgentV03-Control.ps1",
-      "git_blob_sha": "273c895d40964ddde9ef6ad80717c674821ebadd"
+      "git_blob_sha": "550bfbb439ce5bb9fea4171e4cdbd823e0143fd9"
     },
     {
       "path": "automation/local-agent/Stage-LucidVisualAB.ps1",
