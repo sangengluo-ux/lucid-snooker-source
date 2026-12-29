@@ -476,6 +476,18 @@ jobs:
           }
           Write-Host 'A_B_CAPTURE_RUNNER_STATIC_SAFETY_OK'
 
+          $ciStagerPath = Join-Path $root 'ci\Stage-GodotCiHarness.py'
+          $ciStager = Get-Content -LiteralPath $ciStagerPath -Raw
+          if ($ciStager -match '(?i)subprocess|os\.system|urllib|requests|socket|shutil\.rmtree|os\.remove|unlink\(') {
+            throw 'Godot CI harness stager contains network, process, or deletion primitives.'
+          }
+          foreach ($requiredMarker in @('EXPECTED_COMMIT', 'git_blob_sha', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf', 'shutil.copyfile', 'audience_live.gdshader', 'arena.gd')) {
+            if ($ciStager -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Godot CI harness stager is missing required safety marker: $requiredMarker"
+            }
+          }
+          Write-Host 'GODOT_CI_STAGER_STATIC_SAFETY_OK'
+
           Add-Type -AssemblyName System.Drawing
           Add-Type -Path $csPath -ReferencedAssemblies @('System.dll', 'System.Core.dll', 'System.Drawing.dll')
           $fixtureRoot = Join-Path $env:RUNNER_TEMP 'lucid-pixel-audit-fixture'
