@@ -469,7 +469,7 @@ jobs:
           if ($runner -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Remove-Item|EOS|online\.gd|update_service|practice\.tscn|D:\\Godot\\projects') {
             throw 'A/B capture runner contains network, dynamic-code, deletion, or protected-project references.'
           }
-          foreach ($requiredMarker in @('D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe', 'ConfirmNonGamingSession', 'Test-GameActivity', 'DEFERRED_GAME_RUNNING', 'Stop-OwnedGodotProcess', 'StartTime', '--capture-output=', 'New-LucidVisualPixelAudit.ps1', 'New-LucidVisualReport.ps1')) {
+          foreach ($requiredMarker in @('D:\Godot\4.7.2\Godot_v4.7.2-stable_win64.exe', 'ConfirmNonGamingSession', 'Test-GameActivity', 'DEFERRED_GAME_RUNNING', 'Stop-OwnedGodotProcess', 'StartTime', '--windowed --resolution 1920x1080', '--capture-output=', 'Get-GitBlobSha1', '75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf', 'New-LucidVisualPixelAudit.ps1', 'New-LucidVisualReport.ps1')) {
             if ($runner -notmatch [regex]::Escape($requiredMarker)) {
               throw "A/B capture runner is missing a safety or execution marker: $requiredMarker"
             }
