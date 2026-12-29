@@ -68,9 +68,9 @@ if ($arenaMatches.Count -ne 1) {
 $arenaHash = (Get-FileHash -LiteralPath $arenaPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $arenaReplacement = @(
     'func _process(delta: float) -> void :'
-    '    _clear_sightline()'
-    '    for mat in walls:'
-    '        mat.set_shader_parameter("blend", 1.0)'
+    "`t_clear_sightline()"
+    "`tfor mat in walls:"
+    "`t`tmat.set_shader_parameter(`"blend`", 1.0)"
     ''
 ) -join [Environment]::NewLine
 $arenaPatched = [regex]::Replace($arenaSource, $arenaPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $arenaReplacement }, 1)
