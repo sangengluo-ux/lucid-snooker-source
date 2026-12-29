@@ -177,6 +177,8 @@ if ($null -ne $knownPair) {
     $treeA = Get-CommitTreeMap -Commit $CommitA
     $treeB = Get-CommitTreeMap -Commit $CommitB
 }
+$sourceRoots = @{}
+
 function Invoke-PinnedRawDownload([string]$Uri, [string]$Destination) {
     $maximumAttempts = 5
     for ($attempt = 1; $attempt -le $maximumAttempts; $attempt++) {
@@ -190,7 +192,28 @@ function Invoke-PinnedRawDownload([string]$Uri, [string]$Destination) {
                 if ($null -ne $_.Exception.Response) {
                     $statusCode = [int]$_.Exception.Response.StatusCode
                     $headerValue = [string]$_.Exception.Response.Headers['Retry-After']
-                    if ($headerValue -match '^\d+foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name = 'B'; Commit = $CommitB; Tree = $treeB })) {
+                    if ($headerValue -match '^\d+$') { $retryAfter = [int]$headerValue }
+                }
+            } catch { }
+
+            $transient = ($statusCode -in @(0, 429, 500, 502, 503, 504))
+            if (-not $transient -or $attempt -ge $maximumAttempts) {
+                throw
+            }
+
+            $backoff = [int][Math]::Min(45, (3 * [Math]::Pow(2, $attempt - 1)))
+            $delay = [Math]::Max($backoff, [Math]::Min(60, $retryAfter))
+            Write-Warning ("Pinned raw download transient failure (HTTP {0}); retry {1}/{2} in {3}s." -f $statusCode, ($attempt + 1), $maximumAttempts, $delay)
+            Start-Sleep -Seconds $delay
+            if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+                Remove-Item -LiteralPath $Destination -Force
+            }
+        }
+    }
+    throw 'Pinned raw download exhausted its bounded retry policy.'
+}
+
+foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name = 'B'; Commit = $CommitB; Tree = $treeB })) {
     $stageRoot = Join-Path $RunPath $item.Name
     if (Test-Path -LiteralPath $stageRoot) { throw "A/B stage folder already exists: $($item.Name)" }
     New-Item -ItemType Directory -Path $stageRoot | Out-Null
