@@ -284,7 +284,7 @@ jobs:
           if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|online\.gd|update_service|practice\.tscn') {
             throw 'A/B source stager contains a process, dynamic-code, deletion, or protected-game reference.'
           }
-          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json')) {
+          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json', 'PinnedReviewedCommitPairs', 'PINNED_REVIEWED_COMMIT_PAIR', '3fda2935051562089dd903b7d1e2518a561ae1e2', '8b0666291d563073992bad4fa454220266b0c8af', '40875e084f3d07d4ed460244544e011514aafb62', '3afdfa991dcc6f2b2f68505f18b3207f2db968f9')) {
             if ($abStager -notmatch [regex]::Escape($requiredMarker)) {
               throw "A/B source stager is missing required marker: $requiredMarker"
             }
@@ -502,6 +502,7 @@ jobs:
           Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/automation/local-test-agent/automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json' -OutFile (Join-Path $ciToolRoot 'VISUAL_SOURCE_ALLOWLIST.json') -TimeoutSec 60
           $stagerPath = Join-Path $ciToolRoot 'Stage-LucidVisualAB.ps1'
           try {
+            function Invoke-RestMethod { throw 'Pinned reviewed A/B pair must not call the GitHub REST API.' }
             & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
             if (-not $?) { throw 'Immutable A/B source staging script failed.' }
             $runManifest = Get-Content -LiteralPath (Join-Path $fixtureRun 'ab-stage-manifest.json') -Raw | ConvertFrom-Json
@@ -523,6 +524,7 @@ jobs:
             }
             Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
           } finally {
+            Remove-Item -LiteralPath Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
             if (Test-Path -LiteralPath $fixtureRun) { Remove-Item -LiteralPath $fixtureRun -Recurse -Force }
             if (Test-Path -LiteralPath $ciToolRoot) { Remove-Item -LiteralPath $ciToolRoot -Recurse -Force }
           }
