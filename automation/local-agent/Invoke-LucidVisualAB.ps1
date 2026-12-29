@@ -241,6 +241,15 @@ foreach ($group in @('A', 'B')) {
         if (($metadataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Stage metadata reparse point rejected: $metadataFile" }
     }
     $projectPath = Join-Path $stageRoot 'project.godot'
+    $harnessScriptPath = Join-Path $stageRoot 'visual_harness.gd'
+    if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $harnessScriptPath -PathType Leaf)) {
+        throw "Isolated harness project or script is missing for $group."
+    }
+    foreach ($templatePath in @($projectPath, $harnessScriptPath)) {
+        $templateItem = Get-Item -LiteralPath $templatePath -Force
+        if (($templateItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Harness template reparse point rejected: $templatePath" }
+    }
     $projectText = Get-Content -LiteralPath $projectPath -Raw -Encoding UTF8
     if ($projectText -match '(?im)^\[autoload\]|EOS|Online|UpdateService|practice\.tscn' -or
         $projectText -notmatch 'run/main_scene="res://visual_harness.tscn"') {
