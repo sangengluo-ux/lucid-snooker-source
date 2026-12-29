@@ -71,7 +71,7 @@ jobs:
           if ($determinism -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Invoke-Expression|Remove-Item|EOS|project\.godot|update_service') {
             throw 'Harness determinism patcher contains a forbidden network, process, deletion, EOS, project, or updater reference.'
           }
-          foreach ($requiredMarker in @('D:\\Godot\\test\\LucidSnookerTestAgent\\runs', 'audience_live.gdshader', 'Get-FileHash', 'harness-determinism-patch.json', 'test-copy-only')) {
+          foreach ($requiredMarker in @('D:\\Godot\\test\\LucidSnookerTestAgent\\runs', 'audience_live.gdshader', 'Get-FileHash', 'harness-determinism-patch.json', 'arena.gd', 'test-copy-only')) {
             if ($determinism -notmatch [regex]::Escape($requiredMarker)) {
               throw "Harness determinism patcher is missing required marker: $requiredMarker"
             }
