@@ -347,7 +347,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
           $fixtureRun = Join-Path $runRoot ('ci-stage-fixture-' + $env:GITHUB_RUN_ID)
           New-Item -ItemType Directory -Path $fixtureRun | Out-Null
-          $stagerPath = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent\Stage-LucidVisualAB.ps1'
+          $ciToolRoot = Join-Path $env:RUNNER_TEMP ('lucid-ci-stager-' + $env:GITHUB_RUN_ID)
+          $ciTemplateRoot = Join-Path $ciToolRoot 'harness-template'
+          New-Item -ItemType Directory -Force -Path $ciTemplateRoot | Out-Null
+          $workspaceToolRoot = Join-Path $env:GITHUB_WORKSPACE 'automation\local-agent'
+          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Stage-LucidVisualAB.ps1') -Destination $ciToolRoot
+          Copy-Item -LiteralPath (Join-Path $workspaceToolRoot 'Set-LucidHarnessDeterminism.ps1') -Destination $ciToolRoot
+          foreach ($templateFile in @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')) {
+            Copy-Item -LiteralPath (Join-Path $workspaceToolRoot ('harness-template\' + $templateFile)) -Destination (Join-Path $ciTemplateRoot $templateFile)
+          }
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/sangengluo-ux/lucid-snooker-source/automation/local-test-agent/automation/local-agent/VISUAL_SOURCE_ALLOWLIST.json' -OutFile (Join-Path $ciToolRoot 'VISUAL_SOURCE_ALLOWLIST.json') -TimeoutSec 60
+          $stagerPath = Join-Path $ciToolRoot 'Stage-LucidVisualAB.ps1'
           try {
             & $stagerPath -RunDirectory $fixtureRun -CommitA '3fda2935051562089dd903b7d1e2518a561ae1e2' -CommitB '40875e084f3d07d4ed460244544e011514aafb62'
             if (-not $?) { throw 'Immutable A/B source staging script failed.' }
@@ -370,6 +380,7 @@ jobs:
             Write-Host 'IMMUTABLE_AB_SOURCE_STAGING_WINDOWS_INTEGRATION_OK'
           } finally {
             if (Test-Path -LiteralPath $fixtureRun) { Remove-Item -LiteralPath $fixtureRun -Recurse -Force }
+            if (Test-Path -LiteralPath $ciToolRoot) { Remove-Item -LiteralPath $ciToolRoot -Recurse -Force }
           }
 
 
