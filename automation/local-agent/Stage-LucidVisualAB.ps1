@@ -193,7 +193,7 @@ foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name =
         branch_head_at_stage = $branchHead
         verified_file_count = $verified.Count
         total_bytes = $totalBytes
-        files = @($verified)
+        files = $verified.ToArray()
         harness_template_files = @('project.godot', 'visual_harness.tscn', 'visual_harness.gd')
         deterministic_patch_record_sha256 = $patchRecordHash
         created_utc = [DateTime]::UtcNow.ToString('o')
