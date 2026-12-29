@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage28-clearcoat-roughness-ab-20261229-attempt-02",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-29T18:05:55.6595454Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/REPORT.md",
+                      "bytes":  1940,
+                      "sha256":  "c8507cdfab0453c607ef65246207a9d652636bec05ce623e76c5053bfc2ecb60"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/report.json",
+                      "bytes":  8537,
+                      "sha256":  "0968fecf9fae5f4a5f80f02bf5a258b9bb672fff8dab6d7abf95e529bb46abb2"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/pixel-audit.json",
+                      "bytes":  21184,
+                      "sha256":  "c5d6886f3bd4dca02414e3618a83f2c8af4bee7a31ea5bd96b0cbb97ccd9ed29"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/evidence-bundle.zip",
+                      "bytes":  5119172,
+                      "sha256":  "4f78ccfef0b0431e173acb6a2d8ec397f8b4fbac599d267387ff13324b375376"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/A-ball-contact-sheet.png",
+                      "bytes":  777633,
+                      "sha256":  "35f363b90989a31f738822aebb86fc77478736fe02be3f701a3555f11cbac970"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage28-clearcoat-roughness-ab-20261229-attempt-02/B-ball-contact-sheet.png",
+                      "bytes":  779674,
+                      "sha256":  "7815e7cd6189bb849428ca73cc8140640206bfcc5d3bfb21f321eb824e1c9b34"
+                  }
+              ]
+}
