@@ -141,7 +141,7 @@ function Test-GameActivity([int]$IgnoreProcessId = 0) {
         'chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi',
         'vlc', 'potplayer', 'mpv', 'wmplayer', 'moviesandtv', 'photos',
         'explorer', 'powerpnt', 'obs64', 'notepad', 'code', 'devenv',
-        'discord', 'wechat', 'telegram', 'whatsapp'
+        'discord', 'wechat', 'telegram', 'whatsapp', 'qq', 'dingtalk', 'feishu', 'lark', 'slack', 'teams', 'zoom', 'doubao', 'muse', 'bilibili', 'netflix', 'youku', 'iqiyi', 'tencentvideo', 'qqmusic', 'cloudmusic', 'word', 'excel', 'powerpnt', 'outlook', 'onenote', 'wps', 'wpswriter', 'wpsspreadsheet', 'wpspresentation'
     )
     $gameMarkers = @(
         '\steamapps\common\',
