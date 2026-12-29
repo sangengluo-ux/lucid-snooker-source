@@ -147,8 +147,8 @@ foreach ($item in @(@{ Name = 'A'; Commit = $CommitA; Tree = $treeA }, @{ Name =
 
         $reuseFromA = $item.Name -eq 'B' -and
             $relative -notin @('arena.gd', 'audience_live.gdshader') -and
-            $stageItems[0].Tree.ContainsKey($relative) -and
-            [string]$stageItems[0].Tree[$relative] -eq $expectedBlob
+            $treeA.ContainsKey($relative) -and
+            [string]$treeA[$relative] -eq $expectedBlob
         if ($reuseFromA) {
             $sourceAPath = Join-Path (Join-Path $RunPath 'A') ($relative.Replace('/', [IO.Path]::DirectorySeparatorChar))
             if (-not (Test-Path -LiteralPath $sourceAPath -PathType Leaf)) { throw "A-side reuse source missing: $relative" }
