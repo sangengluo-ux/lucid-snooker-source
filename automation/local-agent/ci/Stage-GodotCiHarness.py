@@ -33,6 +33,8 @@ def main() -> None:
 
     manifest_path = workspace / "automation" / "local-agent" / "VISUAL_SOURCE_ALLOWLIST.json"
     manifest_bytes = manifest_path.read_bytes()
+    if git_blob_sha(manifest_bytes) != "75b5ffc6f2c3b924b9f1a532b496c9b05a2909bf":
+        raise SystemExit("Pinned allowlist manifest Git blob SHA mismatch.")
     manifest = json.loads(manifest_bytes.decode("utf-8-sig"))
     if (
         manifest.get("schema") != "lucid-visual-source-allowlist-v1"
