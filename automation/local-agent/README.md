@@ -60,3 +60,17 @@ The automation branch now contains a first local evidence-inventory prototype:
 The helper is designed to read only one run folder directly beneath D:\Godot\test\LucidSnookerTestAgent\runs\. It checks the fixed repository/branch and commit fields, A/B PNG readability, screenshot filename pairing, image dimensions, file size limits, SHA-256 hashes, and reparse-point boundaries. It writes a Markdown and JSON inventory inside that same run folder.
 
 This is not the full v0.2 runner. It does not create A/B copies, launch Godot, capture screenshots, measure pixel regions or FPS, upload files, or alter the installed v0.1 monitor. It has not yet passed runtime acceptance on the user's PC. Do not run or install this prototype manually yet.
+
+
+## v0.2 visual harness and pixel audit prototypes
+
+The automation branch now contains these gated prototypes:
+
+- `VISUAL_SOURCE_ALLOWLIST.json`: 56 exact source/resource paths pinned to an immutable visual commit, each with a Git blob SHA-1.
+- `Stage-LucidVisualAB.ps1`: verifies that A/B commits are ancestors of the visual branch, rejects changes outside the fixed visual allowlist, downloads only allowlisted files, verifies each Git blob SHA-1, copies the isolated harness template, and applies the same deterministic test-copy patch to A and B.
+- `harness-template/`: independent Godot project with no production autoloads, a fixed 1920×1080 viewport, fixed camera, fixed 22-ball snooker layout, 120 frame-time samples, ball screen-space ROI metadata, and lossless PNG capture.
+- `Set-LucidHarnessDeterminism.ps1`: test-copy-only animation pinning for the audience shader and arena poster transition.
+- `New-LucidVisualPixelAudit.ps1` and `LucidPixelAudit.cs`: A/B image comparison, global clipping/brightness/saturation metrics, and per-ball ROI clipping measurements.
+- `New-LucidVisualReport.ps1`: now designed to combine paired screenshots, capture performance summaries, and pixel-audit metrics in the Markdown/JSON report.
+
+The Windows static workflow validates PowerShell parsing, source allowlist closure, harness startup isolation, and disposable pixel-audit fixtures. This is still not a deployed runtime runner: the source stager and Godot capture have not been executed on the user's PC, the Godot scene script has not yet been validated by the actual Godot 4.7.2 parser, and report upload remains disabled. Do not run or install these prototypes manually yet.
