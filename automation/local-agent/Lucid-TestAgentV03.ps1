@@ -461,9 +461,13 @@ try {
     } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
         $state.status = 'INTERRUPTED_PRESERVED'
         Save-AgentState $state
-        Write-AgentLog 'PREVIOUS_RUN_INTERRUPTED; preserving evidence and refusing automatic duplicate capture'
+        Write-AgentLog 'PREVIOUS_RUN_INTERRUPTED; preserved old attempt and will retry in a new attempt folder'
     }
 
+    Write-AgentLog 'SCANNING_COMPLETED_LEGACY_RUNS_FOR_AUTOMATIC_EVIDENCE_BACKFILL'
+    Complete-BackfillEvidence -MaximumCandidates 5
+
+    $pollCount = 0
     while ($true) {
         if (Test-Path -LiteralPath $StopPath -PathType Leaf) {
             Write-AgentLog 'AGENT_STOP requested_by_user'
@@ -476,6 +480,11 @@ try {
                 Complete-PendingUpload $state
             }
 
+            $pollCount++
+            if (($pollCount % 5) -eq 0) {
+                Complete-BackfillEvidence -MaximumCandidates 5
+            }
+
             $task = Get-QueueManifest
             if ([string]$task.status -eq 'queued') {
                 if (-not (Test-QueueManifest $task)) {
@@ -483,8 +492,28 @@ try {
                 } else {
                     $state = Read-AgentState
                     if ([string]$state.current_task_id -eq [string]$task.task_id) {
-                        if ([string]$state.status -ne 'COMPLETED') {
-                            Write-AgentLog ("TASK_NOT_REPEATED task_id={0} local_status={1}" -f $task.task_id, $state.status)
+                        $localStatus = [string]$state.status
+                        if ($localStatus -eq 'COMPLETED') {
+                            Write-AgentLog ("TASK_ALREADY_COMPLETED task_id={0}" -f $task.task_id)
+                        } elseif ($localStatus -in @('DEFERRED_GAME_RUNNING','PAUSED_BY_USER','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED')) {
+                            if (Test-GameRunning) {
+                                Write-AgentLog ("TASK_RETRY_DEFERRED_GAME_RUNNING task_id={0} status={1}" -f $task.task_id, $localStatus)
+                            } else {
+                                $nextAttempt = 1
+                                if ($state.PSObject.Properties.Name -contains 'run_attempt') {
+                                    $nextAttempt = [int]$state.run_attempt + 1
+                                }
+                                if ($nextAttempt -gt 8) {
+                                    $state.status = 'RETRY_LIMIT_REACHED'
+                                    Save-AgentState $state
+                                    Write-AgentLog ("TASK_RETRY_LIMIT_REACHED task_id={0}; old attempts preserved" -f $task.task_id)
+                                } else {
+                                    Write-AgentLog ("TASK_RETRY_START task_id={0} attempt={1} after={2}" -f $task.task_id, $nextAttempt, $localStatus)
+                                    Invoke-Task -Task $task -Attempt $nextAttempt
+                                }
+                            }
+                        } else {
+                            Write-AgentLog ("TASK_NOT_REPEATED task_id={0} local_status={1}" -f $task.task_id, $localStatus)
                         }
                     } elseif ([string]$state.status -in @('CAPTURING','STAGING','CAPTURED_UPLOAD_PENDING')) {
                         Write-AgentLog ("TASK_WAITING_FOR_PREVIOUS_RUN task_id={0} status={1}" -f $state.current_task_id, $state.status)
@@ -492,7 +521,7 @@ try {
                         if (Test-GameRunning) {
                             Write-AgentLog 'TASK_DEFERRED_GAME_OR_GODOT_RUNNING; will recheck on next poll'
                         } else {
-                            Invoke-Task $task
+                            Invoke-Task -Task $task -Attempt 1
                         }
                     }
                 }
@@ -503,6 +532,10 @@ try {
             $state = Read-AgentState
             if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
                 Write-AgentLog 'UPLOAD_RETRY_PENDING_LOCAL_EVIDENCE_PRESERVED'
+            } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
+                $state.status = 'CAPTURE_FAILED_PRESERVED'
+                Save-AgentState $state
+                Write-AgentLog 'TASK_ERROR_CAPTURE_FAILED_PRESERVED; no automatic retry for an unclassified capture error'
             }
         }
 
