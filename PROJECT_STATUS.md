@@ -22,7 +22,7 @@ Last updated: 2026-12-29 (UTC)
 | Local preflight | Completed; project/test roots exist, Godot executables found under `D:\\Godot\\4.7.2`, display 2048×1152, D: free 506.8 GB | User-provided output. Runtime version query did not return output; version is inferred from path/name only, not runtime-confirmed |
 | v0.2 preflight probe | Published and executed; basic environment discovery succeeded | `automation/local-agent/Probe-LucidTestEnvironment.ps1`; bounded discovery only, no game launch or network access |
 | Local evidence report builder | Branch prototype added; Windows PowerShell parsing, static safety checks, and isolated PNG/report integration fixture passed in GitHub Actions | `automation/local-agent/New-LucidVisualReport.ps1`; commit `902b520e7d8650d229e1b4d595acaef1d4d573b4`; successful Windows CI run `52385166048`; not installed or invoked by v0.1 |
-| Automated game launch/capture | Not implemented | No approved deterministic capture harness found in inspected project scripts |
+| Automated game launch/capture | Blocked pending isolated harness | Static startup review found EOS-related autoloads, an EOS client-secret setting, and an updater autoload in the normal project configuration; normal project launch is prohibited for v0.2 capture |
 | Automated report upload | Not implemented | No credential-safe write-back mechanism configured |
 | Local storage retention | Policy designed: temporary A/B copies, latest 3 archived runs retained locally, long-term small reports/metrics, 30 GB free-space reserve, cleanup limited to agent-owned paths | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation still pending |
 | PC gaming protection | Updated per user preference: defer only while another game is detected; ordinary desktop use does not block tests; bounded test window, pause/resume and safe-stop required | `automation/local-agent/V0.2_IMPLEMENTATION_PLAN.md`; implementation and acceptance test pending |
@@ -50,3 +50,10 @@ Design and implement v0.2 in gated stages. The first-stage preflight script has 
 ## Current operator action
 
 No further local command is required now. Continue static design of the test-only rendering harness; a runtime version query can be revisited later without blocking source-staging design. The user does not need to keep ChatGPT or Doubao open for v0.1 monitoring. Windows must remain powered on and the user session signed in for the monitor to poll.
+
+
+## Startup isolation security gate — 2026-12-29
+
+Static review added `automation/local-agent/STARTUP_ISOLATION_SECURITY_REVIEW.md`. The normal project startup is not an acceptable automated-test entry point: `project.godot` declares EOS-related autoloads and `UpdateService`, and contains an EOS client-secret setting. No secret value is copied into the review. Do not launch the normal project for automated capture or preview, even from a copied folder.
+
+The next task is a clean, minimal test-harness dependency audit. The harness must not include the production project configuration, EOS addon/configuration, online manager, or updater. No runtime capture or preview is enabled until this isolation is demonstrated. The owner should rotate the EOS client secret because it is present in repository history.
