@@ -50,7 +50,7 @@ Verify the source and runtime values before capture. If anything other than `coa
 - Never close another game or unrelated Godot process.
 - Graphical capture and report upload are permitted only after the user manually opens the V0.3 control panel and confirms the non-gaming-session prompt. The agent must not auto-start at Windows logon, run as a service, or start a task before that explicit user action.
 - Game detection must remain enabled by default. The manual override is an explicit, visibly warned user control and must never turn on automatically. If a game or unrelated Godot process is detected while override is off, defer or stop the agent-owned capture without closing the other process.
-- The user must retain visible pause, resume, and safe-stop controls. Resume creates a fresh attempt directory and preserves all earlier evidence.
+- The user must retain visible pause, resume, and safe-stop controls. If capture was interrupted, resume creates a fresh attempt directory and preserves all earlier evidence. If a complete report is waiting for upload, resume retries that upload without recapturing or overwriting the report.
 
 ## 4. Capture and comparison
 
