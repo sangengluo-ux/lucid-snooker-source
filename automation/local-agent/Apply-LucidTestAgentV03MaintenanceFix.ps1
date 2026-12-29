@@ -16,12 +16,12 @@ $PreviousHashes = @{
     'New-LucidEvidenceBundle.ps1' = '875e534fdbe27139d490a5c15c87da76a2776f89'
 }
 
-$FixedPayloadCommit = '729718f301c046c9b35e86f50fb17434babad225'
-$FixedManifestCommit = '2495b996d466bf19d9a2e05119fa8d325ce8ccd5'
-$FixedManifestBlob = '3127ad74061c00e602fe2610d02903e3ef47e235'
+$FixedPayloadCommit = '7377640733d7bac1427e51ca2f588332e756c9b6'
+$FixedManifestCommit = 'e78e0741be0f06f644f50f5a48c96dfcb8806737'
+$FixedManifestBlob = 'cc9f3af29d3640d1fabddf95c9d1d4979f47e53e'
 $FixedHashes = @{
     'Lucid-TestAgentV03.ps1' = 'adbc299750822b8f39c10d96473aca222bbed5a0'
-    'Lucid-TestAgentV03-Control.ps1' = '6208dde82fd3813ac39b5bde8151c558225a5a97'
+    'Lucid-TestAgentV03-Control.ps1' = 'bdf9f17bb7822215817194df79865e0d4a7f507b'
     'New-LucidEvidenceBundle.ps1' = 'ae57b34d0ebfa72ef552021348d8e96d322f2896'
 }
 
