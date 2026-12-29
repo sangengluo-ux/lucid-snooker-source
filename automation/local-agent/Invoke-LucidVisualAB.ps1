@@ -154,10 +154,11 @@ function Test-GameActivity([int]$IgnoreProcessId = 0) {
 
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
         try {
-            if ($process.HasExited -or $process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            if ($process.HasExited) { continue }
             $name = $process.ProcessName.ToLowerInvariant()
             if ($knownLauncherNames -contains $name) { continue }
             if ($knownGameNames -contains $name) { return $true }
+            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
             $exePath = $process.MainModule.FileName
             if ([string]::IsNullOrWhiteSpace($exePath)) { continue }
             $normalized = $exePath.ToLowerInvariant()
