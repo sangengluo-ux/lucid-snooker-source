@@ -833,7 +833,6 @@ jobs:
           fi
           test -x "$GODOT"
           test -f "$PROJECT/project.godot"
-          USER_DIR="$HOME/.local/share/LucidSnookerVisualHarness"
           xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --path "$PROJECT" --windowed --resolution 1920x1080 --rendering-method gl_compatibility --audio-driver Dummy --log-file "$PREVIEW_ENGINE_LOG" -- --ci-smoke --preview > "$PREVIEW_CONSOLE" 2>&1 &
           preview_pid=$!
           cleanup_preview() {
@@ -869,5 +868,53 @@ jobs:
             cat "$PREVIEW_CONSOLE" || true
             exit 1
           fi
-          echo "Preview ready marker reached and Godot remained alive after capture."
+          capture_uri="$(sed -n 's/^VISUAL_HARNESS_CAPTURE_CREATED= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
+          metadata_uri="$(sed -n 's/^VISUAL_HARNESS_METADATA= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
+          user_data_dir="$(sed -n 's/^VISUAL_HARNESS_USER_DATA_DIR= *//p' "$PREVIEW_CONSOLE" | tail -n 1 | tr -d '\\r')"
+          if [[ "$capture_uri" != user://previews/lucid_visual_preview_*.png ||
+                "$metadata_uri" != user://previews/lucid_visual_preview_*-metadata.json ||
+                -z "$user_data_dir" || ! -d "$user_data_dir" ]]; then
+            echo "Preview did not report valid user-data PNG/metadata locations."
+            cat "$PREVIEW_CONSOLE" || true
+            exit 1
+          fi
+          preview_png="$user_data_dir/previews/${capture_uri##*/}"
+          preview_json="$user_data_dir/previews/${metadata_uri##*/}"
+          test -s "$preview_png"
+          test -s "$preview_json"
+          python3 - "$preview_png" "$preview_json" <<'PY'
+          import json
+          import pathlib
+          import struct
+          import sys
+
+          png_path = pathlib.Path(sys.argv[1])
+          json_path = pathlib.Path(sys.argv[2])
+          raw = png_path.read_bytes()
+          if raw[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or len(raw) < 24:
+              raise SystemExit("Preview PNG signature/header is invalid.")
+          width, height = struct.unpack(">II", raw[16:24])
+          if (width, height) != (1920, 1080):
+              raise SystemExit(f"Preview PNG dimensions are {width}x{height}, expected 1920x1080.")
+          metadata = json.loads(json_path.read_text(encoding="utf-8"))
+          performance = metadata.get("performance", {})
+          if metadata.get("width") != 1920 or metadata.get("height") != 1080:
+              raise SystemExit("Preview metadata dimensions are invalid.")
+          if metadata.get("preview_mode") is not True or metadata.get("ci_smoke_mode") is not True:
+              raise SystemExit("Preview metadata does not confirm preview + CI smoke mode.")
+          if metadata.get("capture_output_mode") != "preview_user_data":
+              raise SystemExit("Preview metadata has an unexpected output mode.")
+          if metadata.get("capture_file") != png_path.name:
+              raise SystemExit("Preview metadata capture filename does not match the PNG.")
+          if performance.get("sample_count") != 8 or len(metadata.get("performance_samples", [])) != 8:
+              raise SystemExit("Preview metadata does not contain the expected eight smoke samples.")
+          if len(metadata.get("ball_regions", [])) != 22:
+              raise SystemExit("Preview metadata does not contain all 22 ball regions.")
+          print("PREVIEW_PNG_AND_METADATA_OK 1920x1080 samples=8 ball_rois=22")
+          PY
+          if ! kill -0 "$preview_pid" 2>/dev/null; then
+            echo "Preview process exited while its PNG and metadata were being verified."
+            exit 1
+          fi
+          echo "Preview screenshot, metadata, and keep-open behavior verified."
 
