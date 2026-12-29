@@ -14,6 +14,7 @@ $V03Root = Join-Path $Root 'v0.3'
 $LogPath = Join-Path $V03Root 'agent.log'
 $StatePath = Join-Path $V03Root 'state.json'
 $StopPath = Join-Path $V03Root 'stop.request'
+$PidPath = Join-Path $V03Root 'agent.pid'
 $RunsRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
 $RunnerRoot = $PSScriptRoot
 $StageScript = Join-Path $RunnerRoot 'Stage-LucidVisualAB.ps1'
@@ -209,6 +210,34 @@ function Show-AgentError([string]$Message) {
     } catch { }
 }
 
+function Complete-PendingUpload($State) {
+    $pendingRun = [string]$State.run_directory
+    if ([string]::IsNullOrWhiteSpace($pendingRun) -or
+        -not (Test-Path -LiteralPath (Join-Path $pendingRun 'report\REPORT.md') -PathType Leaf)) {
+        throw 'Pending-upload state does not point to a complete local report.'
+    }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $pendingRun 'report\evidence-bundle.zip') -PathType Leaf)) {
+        Write-AgentLog 'REBUILDING_MISSING_EVIDENCE_BUNDLE'
+        & $BundleScript -RunDirectory $pendingRun 2>&1 |
+            Tee-Object -FilePath (Join-Path $pendingRun 'agent-bundle.log') -Append
+        if (-not $?) { throw 'Evidence bundle rebuild failed; local files remain preserved.' }
+    }
+
+    Write-AgentLog ("RETRYING_EVIDENCE_UPLOAD task_id={0}" -f $State.current_task_id)
+    & $UploadScript -RunDirectory $pendingRun 2>&1 |
+        Tee-Object -FilePath (Join-Path $pendingRun 'agent-upload.log') -Append
+    if (-not $?) { throw 'GitHub evidence upload retry failed; local files remain preserved.' }
+
+    $uploadText = Get-Content -LiteralPath (Join-Path $pendingRun 'agent-upload.log') -Raw
+    $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
+    if (-not $match.Success) { throw 'Upload log does not contain a verified GitHub commit SHA.' }
+    $State.status = 'COMPLETED'
+    $State.last_uploaded_commit = $match.Groups[1].Value
+    Save-AgentState $State
+    Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} commit={1}" -f $State.current_task_id, $State.last_uploaded_commit)
+}
+
 function Invoke-Task($Task) {
     $taskId = [string]$Task.task_id
     $runDirectory = Join-Path $RunsRoot $taskId
@@ -227,13 +256,6 @@ function Invoke-Task($Task) {
     }
     Save-AgentState $state
     Write-AgentLog ("TASK_ACCEPTED task_id={0} stage={1} A={2} B={3}" -f $taskId, [int]$Task.stage, $Task.a_commit, $Task.b_commit)
-
-    if (Test-GameRunning) {
-        Write-AgentLog 'TASK_DEFERRED_GAME_OR_GODOT_RUNNING reason=local_preflight'
-        $state.status = 'DEFERRED_GAME_RUNNING'
-        Save-AgentState $state
-        return
-    }
 
     Write-AgentLog 'STAGING_A_B_SOURCE'
     & $StageScript -RunDirectory $runDirectory -CommitA ([string]$Task.a_commit) -CommitB ([string]$Task.b_commit) 2>&1 |
@@ -323,6 +345,7 @@ try {
     }
 
     Write-AgentLog 'AGENT_START mode=AUTOMATED_VISUAL_AB_POLL_UPLOAD poll_seconds=60'
+    Set-Content -LiteralPath $PidPath -Value ([string]$PID) -Encoding ASCII
     $token = Get-GitHubToken
     if ([string]::IsNullOrWhiteSpace($token)) {
         $nl = [Environment]::NewLine
@@ -343,26 +366,10 @@ try {
     Write-AgentLog 'GITHUB_AUTH_READ_CHECK_OK'
 
     $state = Read-AgentState
-    if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING' -and
-        -not [string]::IsNullOrWhiteSpace([string]$state.run_directory) -and
-        (Test-Path -LiteralPath (Join-Path ([string]$state.run_directory) 'report\REPORT.md'))) {
-        $pendingRun = [string]$state.run_directory
+    if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
         Write-AgentLog ("RESUMING_UPLOAD_ONLY task_id={0}" -f $state.current_task_id)
-        if (-not (Test-Path -LiteralPath (Join-Path $pendingRun 'report\evidence-bundle.zip'))) {
-            & $BundleScript -RunDirectory $pendingRun 2>&1 | Tee-Object -FilePath (Join-Path $pendingRun 'agent-bundle.log') -Append
-        }
-        & $UploadScript -RunDirectory $pendingRun 2>&1 | Tee-Object -FilePath (Join-Path $pendingRun 'agent-upload.log') -Append
-        if (-not $?) { throw 'Pending evidence upload retry failed; local artifacts remain intact.' }
-        $uploadText = Get-Content -LiteralPath (Join-Path $pendingRun 'agent-upload.log') -Raw
-        $match = [regex]::Match([string]$uploadText, '(?m)^GITHUB_EVIDENCE_COMMIT=([0-9a-f]{40})')
-        if ($match.Success) {
-            $state.status = 'COMPLETED'
-            $state.last_uploaded_commit = $match.Groups[1].Value
-            Save-AgentState $state
-            Write-AgentLog ("PENDING_EVIDENCE_UPLOAD_RECOVERED task_id={0}" -f $state.current_task_id)
-        }
-    } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
-        $state.status = 'INTERRUPTED_PRESERVED'
+        Complete-PendingUpload $state
+    } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {        $state.status = 'INTERRUPTED_PRESERVED'
         Save-AgentState $state
         Write-AgentLog 'PREVIOUS_RUN_INTERRUPTED; preserving evidence and refusing automatic duplicate capture'
     }
@@ -374,6 +381,11 @@ try {
         }
 
         try {
+            $state = Read-AgentState
+            if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
+                Complete-PendingUpload $state
+            }
+
             $task = Get-QueueManifest
             if ([string]$task.status -eq 'queued') {
                 if (-not (Test-QueueManifest $task)) {
@@ -414,6 +426,12 @@ try {
     Show-AgentError ("Lucid Snooker 自动测试代理已停止：" + [Environment]::NewLine + $_.Exception.Message)
     throw
 } finally {
+    if (Test-Path -LiteralPath $PidPath -PathType Leaf) {
+        try {
+            $storedPid = [int](Get-Content -LiteralPath $PidPath -Raw)
+            if ($storedPid -eq $PID) { Remove-Item -LiteralPath $PidPath -Force }
+        } catch { }
+    }
     try { $Mutex.ReleaseMutex() } catch { }
     $Mutex.Dispose()
 }
