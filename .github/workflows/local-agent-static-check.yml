@@ -47,7 +47,12 @@ jobs:
             (Join-Path $root 'Lucid-TestAgent-Control.ps1'),
             (Join-Path $root 'Install-LucidTestAgentV02.ps1'),
             (Join-Path $root 'Upgrade-LucidTestAgentV022.ps1'),
-            (Join-Path $root 'Start-LucidVisualPreview.ps1')
+            (Join-Path $root 'Start-LucidVisualPreview.ps1'),
+            (Join-Path $root 'Lucid-TestAgentV03.ps1'),
+            (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
+            (Join-Path $root 'New-LucidEvidenceBundle.ps1'),
+            (Join-Path $root 'Upload-LucidVisualEvidence.ps1'),
+            (Join-Path $root 'Install-LucidTestAgentV03.ps1')
           )
 
           foreach ($path in $paths) {
@@ -83,6 +88,87 @@ jobs:
             }
           }
           Write-Host 'REPORT_BUILDER_STATIC_SAFETY_OK'
+
+          $bundlePath = Join-Path $root 'New-LucidEvidenceBundle.ps1'
+          $bundleText = Get-Content -LiteralPath $bundlePath -Raw
+          if ($bundleText -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|Invoke-Expression|ScriptBlock::Create|EOS|practice\.tscn|online\.gd|update_service') {
+            throw 'Evidence bundle builder contains a network, process, dynamic-code, or protected-game primitive.'
+          }
+          foreach ($marker in @('D:\Godot\test\LucidSnookerTestAgent\runs', 'ReparsePoint', 'System.Drawing', 'ball_regions', 'evidence-manifest.json', 'Compress-Archive', 'SHA256')) {
+            if ($bundleText -notmatch [regex]::Escape($marker)) { throw "Evidence bundler is missing required marker: $marker" }
+          }
+          Write-Host 'EVIDENCE_BUNDLE_STATIC_SAFETY_OK'
+
+          $uploadPath = Join-Path $root 'Upload-LucidVisualEvidence.ps1'
+          $uploadText = Get-Content -LiteralPath $uploadPath -Raw
+          if ($uploadText -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Remove-Item.*-Recurse|EOS|practice\.tscn|online\.gd|update_service|D:\Godot\projects') {
+            throw 'Evidence uploader contains a dynamic-code, process-control, deletion, or protected-game primitive.'
+          }
+          foreach ($marker in @('git credential fill', 'gh auth token', 'raw.githubusercontent.com', 'api.github.com', 'automation/local-test-agent', 'Get-GitBlobSha1', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/', 'SHA256', 'GITHUB_EVIDENCE_UPLOAD_OK')) {
+            if ($uploadText -notmatch [regex]::Escape($marker)) { throw "Evidence uploader is missing required marker: $marker" }
+          }
+          if ($uploadText -match '(?im)Set-Content.*(token|password)|Add-Content.*(token|password)|ConvertTo-SecureString.*-AsPlainText') {
+            throw 'Evidence uploader appears to persist a credential.'
+          }
+          Write-Host 'CREDENTIAL_SAFE_GITHUB_EVIDENCE_UPLOADER_STATIC_OK'
+
+          $agentV03Path = Join-Path $root 'Lucid-TestAgentV03.ps1'
+          $agentV03 = Get-Content -LiteralPath $agentV03Path -Raw
+          if ($agentV03 -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|practice\.tscn|online\.gd|update_service\.gd|EOS') {
+            throw 'V0.3 orchestrator contains dynamic-code, registry-startup, or protected-game references.'
+          }
+          foreach ($marker in @('automation/queue/current.json', 'raw.githubusercontent.com', 'LucidSnookerTestAgent_v03', 'Test-QueueManifest', 'Test-GameRunning', 'Stage-LucidVisualAB.ps1', 'Invoke-LucidVisualAB.ps1', 'New-LucidEvidenceBundle.ps1', 'Upload-LucidVisualEvidence.ps1', 'stop.request', 'stop-run.request', 'CAPTURED_UPLOAD_PENDING', 'GITHUB_AUTH_REQUIRED')) {
+            if ($agentV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 orchestrator is missing required pipeline/safety marker: $marker" }
+          }
+          if ($agentV03 -match '(?i)Invoke-Command|Enter-PSSession|Start-Job|Register-ScheduledTask|sc\.exe\s+create') {
+            throw 'V0.3 orchestrator contains a prohibited remote command, job, or service installation primitive.'
+          }
+          Write-Host 'V03_AUTOMATED_QUEUE_CAPTURE_UPLOAD_STATIC_SAFETY_OK'
+
+          $controlV03Path = Join-Path $root 'Lucid-TestAgentV03-Control.ps1'
+          $controlV03 = Get-Content -LiteralPath $controlV03Path -Raw
+          if ($controlV03 -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Stop-Process|Remove-Item.*-Recurse|EOS|update_service|practice\.tscn|online\.gd') {
+            throw 'V0.3 control panel contains a network, dynamic-code, process-termination, or protected-game primitive.'
+          }
+          foreach ($marker in @('启动自动测试', '安全关闭代理', 'Lucid-TestAgentV03.ps1', 'stop.request', 'Add_FormClosing', 'Request-AgentStop', 'agent.pid')) {
+            if ($controlV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 control panel is missing required start/stop marker: $marker" }
+          }
+          Write-Host 'V03_START_STOP_CONTROL_STATIC_SAFETY_OK'
+
+          $installerV03Path = Join-Path $root 'Install-LucidTestAgentV03.ps1'
+          $installerV03 = Get-Content -LiteralPath $installerV03Path -Raw
+          $manifestV03Path = Join-Path $root 'V03_PAYLOAD_MANIFEST.json'
+          $manifestV03 = Get-Content -LiteralPath $manifestV03Path -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($manifestV03.schema -cne 'lucid-snooker-v03-payload-v1' -or $manifestV03.version -cne '0.3.0' -or $manifestV03.files.Count -ne 15) {
+            throw 'V0.3 package manifest schema, version, or file count is invalid.'
+          }
+          $manifestCommitV03 = [regex]::Match($installerV03, "(?m)^\$ManifestCommit\s*=\s*'([0-9a-f]{40})'")
+          $manifestBlobV03 = [regex]::Match($installerV03, "(?m)^\$ManifestBlobSha\s*=\s*'([0-9a-f]{40})'")
+          $payloadCommitV03 = [regex]::Match($installerV03, "(?m)^\$ExpectedPayloadCommit\s*=\s*'([0-9a-f]{40})'")
+          if (-not $manifestCommitV03.Success -or -not $manifestBlobV03.Success -or -not $payloadCommitV03.Success) {
+            throw 'V0.3 installer is missing immutable commit/blob pins.'
+          }
+          if ($payloadCommitV03.Groups[1].Value -cne $manifestV03.payload_source_commit) {
+            throw 'V0.3 installer payload commit pin does not match its manifest.'
+          }
+          $manifestGitBlobV03 = (git rev-parse ($manifestCommitV03.Groups[1].Value + ':automation/local-agent/V03_PAYLOAD_MANIFEST.json')).Trim()
+          if ($LASTEXITCODE -ne 0 -or $manifestGitBlobV03 -cne $manifestBlobV03.Groups[1].Value) {
+            throw 'V0.3 manifest commit/blob pin failed Git verification.'
+          }
+          foreach ($entry in $manifestV03.files) {
+            $sourceRefV03 = $manifestV03.payload_source_commit + ':' + [string]$entry.path
+            $actualV03 = (git rev-parse $sourceRefV03).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actualV03 -cne [string]$entry.git_blob_sha) {
+              throw "V0.3 payload blob pin failed: $($entry.path)"
+            }
+          }
+          if ($installerV03 -match '(?i)Invoke-Expression|ScriptBlock::Create|Set-ItemProperty|New-ItemProperty|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|Register-ScheduledTask|sc\.exe\s+create|practice\.tscn|online\.gd|update_service\.gd') {
+            throw 'V0.3 installer contains a prohibited startup, dynamic-code, or protected-game primitive.'
+          }
+          foreach ($marker in @('%LOCALAPPDATA%\\LucidSnookerTestAgent\\v0.3', 'File]::WriteAllBytes', 'Get-GitBlobSha1', 'File]::Replace', 'ReparsePoint', 'V03_INSTALL_OK', 'creates_shortcut')) {
+            if ($installerV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 installer is missing required safe-install marker: $marker" }
+          }
+          Write-Host 'V03_INSTALLER_AND_PAYLOAD_PINS_STATIC_SAFETY_OK'
 
           $determinismPath = Join-Path $root 'Set-LucidHarnessDeterminism.ps1'
           $determinism = Get-Content -LiteralPath $determinismPath -Raw
