@@ -498,10 +498,14 @@ jobs:
 
           $abStagerPath = Join-Path $root 'Stage-LucidVisualAB.ps1'
           $abStager = Get-Content -LiteralPath $abStagerPath -Raw
-          if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item|online\.gd|update_service|practice\.tscn') {
-            throw 'A/B source stager contains a process, dynamic-code, deletion, or protected-game reference.'
+          if ($abStager -match '(?i)Start-Process|Invoke-Expression|ScriptBlock::Create|Remove-Item.*-Recurse|Remove-Item.*D:\\Godot\\projects|Remove-Item.*D:\\Godot\\test\\LUCID|online\.gd|update_service|practice\.tscn') {
+            throw 'A/B source stager contains a process, dynamic-code, broad deletion, or protected-game reference.'
           }
-          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json', 'PinnedReviewedCommitPairs', 'PINNED_REVIEWED_COMMIT_PAIR', '3fda2935051562089dd903b7d1e2518a561ae1e2', '8b0666291d563073992bad4fa454220266b0c8af', '40875e084f3d07d4ed460244544e011514aafb62', '3afdfa991dcc6f2b2f68505f18b3207f2db968f9')) {
+          $removeCalls = [regex]::Matches($abStager, '(?im)^\\s*Remove-Item\\b')
+          if ($removeCalls.Count -gt 1 -or ($removeCalls.Count -eq 1 -and $abStager -notmatch '(?im)Remove-Item\\s+-LiteralPath\\s+\\$Destination\\s+-Force')) {
+            throw 'A/B stager may only remove the single partial raw-download file at its fixed destination.'
+          }
+          foreach ($requiredMarker in @('api.github.com', 'raw.githubusercontent.com', 'VISUAL_SOURCE_ALLOWLIST.json', 'Get-CommitTreeMap', 'Assert-CommitOnVisualBranch', 'GitHub API file cap', '30 GB reserve', 'source-stage-manifest.json', 'PinnedReviewedCommitPairs', 'PINNED_REVIEWED_COMMIT_PAIR', '3fda2935051562089dd903b7d1e2518a561ae1e2', '8b0666291d563073992bad4fa454220266b0c8af', '40875e084f3d07d4ed460244544e011514aafb62', '3afdfa991dcc6f2b2f68505f18b3207f2db968f9', 'd4c9cd7e14c3c4fc786738fb5774dedbf080968a', '4b554024504779086e9f7d5ce364b64f6a6963ea', 'BBaseViewBlob')) {
             if ($abStager -notmatch [regex]::Escape($requiredMarker)) {
               throw "A/B source stager is missing required marker: $requiredMarker"
             }
