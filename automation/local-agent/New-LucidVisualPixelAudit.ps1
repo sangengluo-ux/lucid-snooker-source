@@ -74,8 +74,9 @@ foreach ($group in @('A', 'B')) {
         $meta.ball_regions.Count -ne 22) {
         throw "Capture metadata failed fixed resolution, sample count, or ball-layout checks for $group."
     }
-    if ($meta.user_data_dir -notmatch 'LucidSnookerVisualHarness') {
-        throw "Capture user-data directory is not isolated for group $group."
+    if ($meta.capture_output_mode -ne 'direct_agent_run_folder' -or
+        [IO.Path]::GetFullPath([string]$meta.capture_output_dir) -ine [IO.Path]::GetFullPath($captureRoot)) {
+        throw "Capture output directory is not the exact agent-owned capture folder for group $group."
     }
     $captures[$group] = $imagePath
     $regions[$group] = $meta
