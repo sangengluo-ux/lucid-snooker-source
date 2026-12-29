@@ -30,7 +30,8 @@ jobs:
             (Join-Path $root 'Install-LucidTestAgent.ps1'),
             (Join-Path $root 'Lucid-TestAgent.ps1'),
             (Join-Path $root 'Uninstall-LucidTestAgent.ps1'),
-            (Join-Path $root 'New-LucidVisualReport.ps1')
+            (Join-Path $root 'New-LucidVisualReport.ps1'),
+            (Join-Path $root 'Set-LucidHarnessDeterminism.ps1')
           )
 
           foreach ($path in $paths) {
@@ -64,6 +65,18 @@ jobs:
             }
           }
           Write-Host 'REPORT_BUILDER_STATIC_SAFETY_OK'
+
+          $determinismPath = Join-Path $root 'Set-LucidHarnessDeterminism.ps1'
+          $determinism = Get-Content -LiteralPath $determinismPath -Raw
+          if ($determinism -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Start-Process|Invoke-Expression|Remove-Item|EOS|project\.godot|update_service') {
+            throw 'Harness determinism patcher contains a forbidden network, process, deletion, EOS, project, or updater reference.'
+          }
+          foreach ($requiredMarker in @('D:\\Godot\\test\\LucidSnookerTestAgent\\runs', 'audience_live.gdshader', 'Get-FileHash', 'harness-determinism-patch.json', 'test-copy-only')) {
+            if ($determinism -notmatch [regex]::Escape($requiredMarker)) {
+              throw "Harness determinism patcher is missing required marker: $requiredMarker"
+            }
+          }
+          Write-Host 'HARNESS_DETERMINISM_PATCHER_STATIC_SAFETY_OK'
           
           # Run a disposable Windows integration fixture against the local report builder.
           $fixtureId = 'ci-fixture-001'
