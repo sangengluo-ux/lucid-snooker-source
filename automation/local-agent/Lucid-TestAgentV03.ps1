@@ -148,8 +148,9 @@ function Get-QueueManifest {
         'User-Agent' = 'LucidSnookerTestAgent/0.3'
     } -TimeoutSec 30
     if ([int]$response.StatusCode -ne 200) { throw "GitHub queue returned HTTP $([int]$response.StatusCode)." }
-    if ([string]$response.Content.Length -gt 32768) { throw 'Queue manifest exceeds the 32 KB safety limit.' }
-    return ([string]$response.Content | ConvertFrom-Json)
+    $content = [string]$response.Content
+    if ($content.Length -gt 32768) { throw 'Queue manifest exceeds the 32 KB safety limit.' }
+    return ($content | ConvertFrom-Json)
 }
 
 function Test-QueueManifest($Task) {
