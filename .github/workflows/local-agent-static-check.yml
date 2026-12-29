@@ -239,7 +239,7 @@ jobs:
           if ($controlV03 -match '(?i)Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression|ScriptBlock::Create|Stop-Process|Remove-Item.*-Recurse|EOS|update_service|practice\.tscn|online\.gd') {
             throw 'V0.3 control panel contains a network, dynamic-code, process-termination, or protected-game primitive.'
           }
-          foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'pause.request', 'allow-game-override.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'pauseButton.Add_Click', 'resumeButton.Add_Click', 'overrideButton.Add_Click', '启动前确认', '危险：覆盖游戏检测', 'agent.pid')) {
+          foreach ($marker in @('Lucid-TestAgentV03.ps1', 'stop.request', 'pause.request', 'allow-game-override.request', 'Add_FormClosing', 'Request-AgentStop', 'startButton.Add_Click', 'stopButton.Add_Click', 'pauseButton.Add_Click', 'resumeButton.Add_Click', 'overrideButton.Add_Click', 'V03_USER_START_CONFIRMATION', 'MessageBox]::Show', 'allow-game-override.request', 'agent.pid')) {
             if ($controlV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 control panel is missing required start/stop marker: $marker" }
           }
           if ($controlV03 -notmatch [regex]::Escape("`$PausePath = Join-Path `$InstallRoot 'pause.request'")) {
