@@ -321,7 +321,7 @@ jobs:
           if ($recoveryUpdater -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Register-ScheduledTask|sc\.exe\s+create|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects|Remove-Item.*-Recurse') {
             throw 'V0.3 recovery updater contains a prohibited process, startup, deletion, EOS, or protected-project primitive.'
           }
-          foreach ($marker in @('d143ee08d7cdd5d5e02c0b62040f65fdecc10ef9', 'f13ee17a93cdbff29eff5b4b8827a34cd63a5f60', 'LucidSnookerTestAgent\v0.3', 'Mutex]::OpenExisting', 'stop.request', 'WaitOne', 'Get-GitBlobSha1', 'File]::Replace', 'Parser]::ParseFile', 'V03_RECOVERY_UPDATE_OK', 'V03_AGENT_NOT_STARTED=true')) {
+          foreach ($marker in @('d143ee08d7cdd5d5e02c0b62040f65fdecc10ef9', 'f13ee17a93cdbff29eff5b4b8827a34cd63a5f60', 'LucidSnookerTestAgent\v0.3', 'Threading.Mutex]::new', 'stop.request', 'WaitOne', 'Get-GitBlobSha1', 'File]::Replace', 'Parser]::ParseFile', 'V03_RECOVERY_UPDATE_OK', 'V03_AGENT_NOT_STARTED=true', 'ExpectedManifestBlobSha', 'ReceiptTempPath', 'ReceiptBackupPath', 'payload_source_commit', 'ReleaseMutex', 'WaitOne(1000)')) {
             if ($recoveryUpdater -notmatch [regex]::Escape($marker)) { throw "V0.3 recovery updater is missing required safety marker: $marker" }
           }
           Write-Host 'V03_RECOVERY_UPDATER_STATIC_SAFETY_OK'
