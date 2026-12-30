@@ -127,32 +127,6 @@ func _process(delta: float) -> void :
 		for mat in walls:
 			mat.set_shader_parameter("blend", smoothstep(0.0, 2.0, elapsed))
 
-func _led_board_texture() -> Texture2D:
-	# 世锦赛式围屏：深藏青底板 + 金色赛事字标，替换原先的卡通插画贴图。
-	var vp: = SubViewport.new()
-	vp.size = Vector2i(640, 120)
-	vp.transparent_bg = false
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var bg: = ColorRect.new()
-	bg.color = Color("#080d18")
-	bg.size = Vector2(640, 120)
-	vp.add_child(bg)
-	var font: = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
-	font.font_weight = 700
-	var label: = Label.new()
-	label.text = "LUCID SNOOKER"
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", 46)
-	label.add_theme_color_override("font_color", Color("#f2d7a3"))
-	label.position = Vector2(0, 30)
-	label.size = Vector2(640, 60)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	vp.add_child(label)
-	add_child(vp)
-	return vp.get_texture()
-
 func _perimeter(rim: Array) -> void :
 	var board: = _led_board_texture()
 	for key in ["Home", "A", "B", "C"]:
@@ -308,6 +282,32 @@ func set_crowd_excite(value: float) -> void :
 func set_crowd_look(value: float) -> void :
 	for mat in _aud_mats:
 		mat.set_shader_parameter("look", clampf(value, -1.0, 1.0))
+
+func _led_board_texture() -> Texture2D:
+	# 世锦赛式围屏：深藏青底板 + 金色赛事字标，替换原先的卡通插画贴图。
+	var vp: = SubViewport.new()
+	vp.size = Vector2i(640, 120)
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var bg: = ColorRect.new()
+	bg.color = Color("#080d18")
+	bg.size = Vector2(640, 120)
+	vp.add_child(bg)
+	var font: = SystemFont.new()
+	font.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
+	font.font_weight = 700
+	var label: = Label.new()
+	label.text = "LUCID SNOOKER"
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", 46)
+	label.add_theme_color_override("font_color", Color("#f2d7a3"))
+	label.position = Vector2(0, 30)
+	label.size = Vector2(640, 60)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vp.add_child(label)
+	add_child(vp)
+	return vp.get_texture()
 
 func _build_audience() -> void :
 	# 八面看台：6 面为 9 排真实克鲁斯堡现场观众，分别贴在 9 级真实阶梯上，
