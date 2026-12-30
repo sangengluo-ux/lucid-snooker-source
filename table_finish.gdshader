@@ -52,7 +52,7 @@ void fragment(){
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.088,.158,.098)*(1.+nap*1.55);
+		c=vec3(.115,.215,.130)*(1.+nap*1.55);
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);

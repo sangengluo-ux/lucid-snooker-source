@@ -240,10 +240,10 @@ func _light_room() -> void :
 	var world: = WorldEnvironment.new()
 	var env: = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#101319")
+	env.background_color = Color("#171c26")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#7c869c")
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.70
 	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
@@ -252,10 +252,10 @@ func _light_room() -> void :
 	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.16
+	env.glow_intensity = 0.12
 	env.glow_strength = 0.82
 	env.glow_bloom = 0.025
-	env.glow_hdr_threshold = 1.18
+	env.glow_hdr_threshold = 1.25
 	env.glow_hdr_scale = 1.2
 	env.ssr_enabled = true
 	env.ssr_max_steps = 64
@@ -304,8 +304,8 @@ func _light_room() -> void :
 		lamp.position = Vector3(x, 2.55, 0.0)
 		lamp.look_at(Vector3(x * 0.7, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 3.2
-		lamp.light_specular = 0.38
+		lamp.light_energy = 3.0
+		lamp.light_specular = 0.22
 		lamp.spot_range = 9.0
 		lamp.spot_angle = 46.0
 		lamp.spot_angle_attenuation = 0.3
