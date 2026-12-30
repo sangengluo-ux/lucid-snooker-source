@@ -1,0 +1,433 @@
+﻿{
+    "schema":  "lucid-pixel-audit-v1",
+    "status":  "PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED",
+    "width":  1920,
+    "height":  1080,
+    "compared_pixels":  2073600,
+    "mean_absolute_channel_difference":  2.823072595164609,
+    "changed_pixel_fraction_over_8":  0.071780960648148151,
+    "image_a":  {
+                    "mean_red":  42.826228298611113,
+                    "mean_green":  61.054157986111115,
+                    "mean_blue":  61.064105902777776,
+                    "mean_luminance":  57.179618374035421,
+                    "mean_saturation":  0.39936362260164032,
+                    "clipped_any_fraction":  0.0038006365740740739,
+                    "near_white_fraction":  0,
+                    "dark_fraction":  0
+                },
+    "image_b":  {
+                    "mean_red":  43.979475308641973,
+                    "mean_green":  62.215881558641975,
+                    "mean_blue":  61.932136863425924,
+                    "mean_luminance":  58.318335222870239,
+                    "mean_saturation":  0.39314199207812073,
+                    "clipped_any_fraction":  0.0047588734567901234,
+                    "near_white_fraction":  0,
+                    "dark_fraction":  0
+                },
+    "ball_rois_a":  [
+                        {
+                            "index":  0,
+                            "value":  0,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.17910447761194029,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  175.95237611940291,
+                            "valid":  true
+                        },
+                        {
+                            "index":  1,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.086956521739130432,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  42.64876811594204,
+                            "valid":  true
+                        },
+                        {
+                            "index":  2,
+                            "value":  1,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.073529411764705885,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  41.199688235294104,
+                            "valid":  true
+                        },
+                        {
+                            "index":  3,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.36231884057971014,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  63.449321739130447,
+                            "valid":  true
+                        },
+                        {
+                            "index":  4,
+                            "value":  1,
+                            "sample_pixels":  72,
+                            "clipped_any_fraction":  0.069444444444444448,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  42.325722222222204,
+                            "valid":  true
+                        },
+                        {
+                            "index":  5,
+                            "value":  1,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.34328358208955223,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  63.32250447761195,
+                            "valid":  true
+                        },
+                        {
+                            "index":  6,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.33333333333333331,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  61.9057768115942,
+                            "valid":  true
+                        },
+                        {
+                            "index":  7,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.072463768115942032,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  40.9653391304348,
+                            "valid":  true
+                        },
+                        {
+                            "index":  8,
+                            "value":  1,
+                            "sample_pixels":  71,
+                            "clipped_any_fraction":  0.323943661971831,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  63.74576901408448,
+                            "valid":  true
+                        },
+                        {
+                            "index":  9,
+                            "value":  1,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.31343283582089554,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  60.4879791044776,
+                            "valid":  true
+                        },
+                        {
+                            "index":  10,
+                            "value":  1,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.30882352941176472,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  61.548597058823532,
+                            "valid":  true
+                        },
+                        {
+                            "index":  11,
+                            "value":  1,
+                            "sample_pixels":  72,
+                            "clipped_any_fraction":  0.055555555555555552,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  40.343749999999993,
+                            "valid":  true
+                        },
+                        {
+                            "index":  12,
+                            "value":  1,
+                            "sample_pixels":  70,
+                            "clipped_any_fraction":  0.3,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  64.841111428571438,
+                            "valid":  true
+                        },
+                        {
+                            "index":  13,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.36231884057971014,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  66.5135333333333,
+                            "valid":  true
+                        },
+                        {
+                            "index":  14,
+                            "value":  1,
+                            "sample_pixels":  66,
+                            "clipped_any_fraction":  0.33333333333333331,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  64.132903030303012,
+                            "valid":  true
+                        },
+                        {
+                            "index":  15,
+                            "value":  1,
+                            "sample_pixels":  66,
+                            "clipped_any_fraction":  0.30303030303030304,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  61.918415151515163,
+                            "valid":  true
+                        },
+                        {
+                            "index":  16,
+                            "value":  2,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.16176470588235295,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  137.32007352941181,
+                            "valid":  true
+                        },
+                        {
+                            "index":  17,
+                            "value":  3,
+                            "sample_pixels":  61,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  68.649367213114743,
+                            "valid":  true
+                        },
+                        {
+                            "index":  18,
+                            "value":  4,
+                            "sample_pixels":  76,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  49.163257894736859,
+                            "valid":  true
+                        },
+                        {
+                            "index":  19,
+                            "value":  5,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  52.051568115942032,
+                            "valid":  true
+                        },
+                        {
+                            "index":  20,
+                            "value":  6,
+                            "sample_pixels":  70,
+                            "clipped_any_fraction":  0.12857142857142856,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  93.601365714285748,
+                            "valid":  true
+                        },
+                        {
+                            "index":  21,
+                            "value":  7,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  23.664202898550723,
+                            "valid":  true
+                        }
+                    ],
+    "ball_rois_b":  [
+                        {
+                            "index":  0,
+                            "value":  0,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.11940298507462686,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  184.58568358208962,
+                            "valid":  true
+                        },
+                        {
+                            "index":  1,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  52.686823188405832,
+                            "valid":  true
+                        },
+                        {
+                            "index":  2,
+                            "value":  1,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.014705882352941176,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  54.248650000000026,
+                            "valid":  true
+                        },
+                        {
+                            "index":  3,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.014492753623188406,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  84.68109275362319,
+                            "valid":  true
+                        },
+                        {
+                            "index":  4,
+                            "value":  1,
+                            "sample_pixels":  72,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  51.308391666666637,
+                            "valid":  true
+                        },
+                        {
+                            "index":  5,
+                            "value":  1,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.014925373134328358,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  83.677713432835816,
+                            "valid":  true
+                        },
+                        {
+                            "index":  6,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.014492753623188406,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  82.256991304347821,
+                            "valid":  true
+                        },
+                        {
+                            "index":  7,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.014492753623188406,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  51.749886956521756,
+                            "valid":  true
+                        },
+                        {
+                            "index":  8,
+                            "value":  1,
+                            "sample_pixels":  71,
+                            "clipped_any_fraction":  0.014084507042253521,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  84.551608450704208,
+                            "valid":  true
+                        },
+                        {
+                            "index":  9,
+                            "value":  1,
+                            "sample_pixels":  67,
+                            "clipped_any_fraction":  0.029850746268656716,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  84.003352238805988,
+                            "valid":  true
+                        },
+                        {
+                            "index":  10,
+                            "value":  1,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.029411764705882353,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  81.537976470588234,
+                            "valid":  true
+                        },
+                        {
+                            "index":  11,
+                            "value":  1,
+                            "sample_pixels":  72,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  52.053808333333336,
+                            "valid":  true
+                        },
+                        {
+                            "index":  12,
+                            "value":  1,
+                            "sample_pixels":  70,
+                            "clipped_any_fraction":  0.028571428571428571,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  82.307725714285723,
+                            "valid":  true
+                        },
+                        {
+                            "index":  13,
+                            "value":  1,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0.043478260869565216,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  83.729489855072458,
+                            "valid":  true
+                        },
+                        {
+                            "index":  14,
+                            "value":  1,
+                            "sample_pixels":  66,
+                            "clipped_any_fraction":  0.015151515151515152,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  82.739869696969663,
+                            "valid":  true
+                        },
+                        {
+                            "index":  15,
+                            "value":  1,
+                            "sample_pixels":  66,
+                            "clipped_any_fraction":  0.015151515151515152,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  81.93154848484852,
+                            "valid":  true
+                        },
+                        {
+                            "index":  16,
+                            "value":  2,
+                            "sample_pixels":  68,
+                            "clipped_any_fraction":  0.044117647058823532,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  123.64463823529417,
+                            "valid":  true
+                        },
+                        {
+                            "index":  17,
+                            "value":  3,
+                            "sample_pixels":  61,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  72.76736065573769,
+                            "valid":  true
+                        },
+                        {
+                            "index":  18,
+                            "value":  4,
+                            "sample_pixels":  76,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  52.182473684210507,
+                            "valid":  true
+                        },
+                        {
+                            "index":  19,
+                            "value":  5,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  61.418371014492749,
+                            "valid":  true
+                        },
+                        {
+                            "index":  20,
+                            "value":  6,
+                            "sample_pixels":  70,
+                            "clipped_any_fraction":  0.014285714285714285,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  86.853388571428553,
+                            "valid":  true
+                        },
+                        {
+                            "index":  21,
+                            "value":  7,
+                            "sample_pixels":  69,
+                            "clipped_any_fraction":  0,
+                            "near_white_fraction":  0,
+                            "mean_luminance":  40.784591304347821,
+                            "valid":  true
+                        }
+                    ],
+    "white_ball_clipped_fraction_a":  0.17910447761194029,
+    "white_ball_clipped_fraction_b":  0.11940298507462686,
+    "red_balls_mean_clipped_fraction_a":  0.24278453078468079,
+    "red_balls_mean_clipped_fraction_b":  0.01658728360784343
+}
