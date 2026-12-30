@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage43-ledcrowd-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T21:57:38.7038496Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/REPORT.md",
+                      "bytes":  3914,
+                      "sha256":  "117492b49006d7769916e0af42dbfbce5da73002156316207f2dc5053da4124a"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/report.json",
+                      "bytes":  20304,
+                      "sha256":  "9e218341a6667b4f384d1e15e4600529df90db6ee55d508b0c45a70eced3bbcd"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/pixel-audit.json",
+                      "bytes":  20447,
+                      "sha256":  "6b9f45605aa6d6c7fdccd614723f41e283c1d2881b53fb51fce8b4e95dc96704"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34189136,
+                      "sha256":  "351c44ae29bc070db570c8e3069dc0ae03a51413d7b3b7e1e271b0b89f805bee"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  918692,
+                      "sha256":  "978b8197046a58d71a14c5f2ff2eb89ce23630d1a25c833f62267c06a2873e1e"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage43-ledcrowd-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  918728,
+                      "sha256":  "c3de23b97151f268337e18d0364fad6c45635fbff13cee8dc54e30af26fe4a52"
+                  }
+              ]
+}
