@@ -25,7 +25,7 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 20.0) = 6.5;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 6.0;
 uniform float spark_power : hint_range(20.0, 4000.0) = 900.0;
 uniform float spark_gain : hint_range(0.0, 8.0) = 0.35;
 
@@ -86,8 +86,8 @@ void fragment() {
 		vec2 hit = world_pos.xz + r.xz * t;
 		// 扩散布 3.10 × 0.92 m，圆角 0.10 m，边缘按 0.12 m 柔化
 		vec2 q = abs(hit) - vec2(1.58, 0.60);
-		float sd = length(max(q - 0.22, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.22;
-		sheet = 1.0 - smoothstep(-0.26, 0.26, sd);
+		float sd = length(max(q - 0.30, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.30;
+		sheet = 1.0 - smoothstep(-0.55, 0.55, sd);
 		// 布后是四条并行灯条，透过扩散布只剩很淡的明暗起伏
 		float zc = abs(mod(hit.y + 0.36, 0.24) - 0.12);
 		float line = 1.0 - smoothstep(0.050, 0.160, zc);
