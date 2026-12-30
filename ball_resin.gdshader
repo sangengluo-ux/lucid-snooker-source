@@ -9,7 +9,7 @@ uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
 uniform vec3 key_color : source_color = vec3(1.0, 0.96, 0.82);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.62;
+uniform float key_gain : hint_range(0.0, 3.0) = 0.85;
 uniform vec3 sky_color : source_color = vec3(0.34, 0.37, 0.40);
 uniform float sky_gain : hint_range(0.0, 1.5) = 0.20;
 
@@ -25,7 +25,7 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 20.0) = 6.7;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 4.6;
 uniform float spark_power : hint_range(20.0, 4000.0) = 900.0;
 uniform float spark_gain : hint_range(0.0, 8.0) = 0.35;
 
@@ -47,8 +47,8 @@ float lamp_weight(vec3 p, vec3 n, vec3 lamp) {
 	vec3 l = d / max(dist, 0.0001);
 	float lam = max(dot(n, l), 0.0);
 	// 顶灯是带灯罩的 1.65 能量聚光，按距离衰减 + 平滑平方化，避免锐利边界。
-	float att = 1.0 / (1.0 + 0.30 * dist * dist);
-	float shaped = pow(lam, 1.35);
+	float att = 1.0 / (1.0 + 0.14 * dist * dist);
+	float shaped = pow(lam, 0.95);
 	return shaped * att;
 }
 
@@ -74,7 +74,7 @@ void fragment() {
 	vec3 diffuse = key_color * key * key_gain
 		+ sky_color * sky * sky_gain
 		+ mix(felt_tint, key_color, 0.22) * bounce * bounce_gain;
-	diffuse *= ao;
+	diffuse *= ao * (1.0 - 0.09 * smoothstep(0.78, 0.99, n.y));
 
 	// 顶部灯架：克鲁斯堡用的是「条形灯 + 一层白扩散布」（BBC 1978 年 John Crowther 设计），
 	// 布面就悬在球桌正上方，所以球面上读到的是一片边缘很软的圆角矩形柔光，
@@ -88,6 +88,8 @@ void fragment() {
 		vec2 q = abs(hit) - vec2(1.58, 0.60);
 		float sd = length(max(q - 0.30, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.30;
 		sheet = 1.0 - smoothstep(-0.55, 0.55, sd);
+		// 球顶最上缘反射到的是扩散布更外侧/更暗的穹顶，真值里 t=-0.8 一带比中上部暗 10-20 级
+		sheet *= 1.0 - 0.32 * smoothstep(0.70, 0.96, n.y);
 		// 布后是四条并行灯条，透过扩散布只剩很淡的明暗起伏
 		float zc = abs(mod(hit.y + 0.36, 0.24) - 0.12);
 		float line = 1.0 - smoothstep(0.050, 0.160, zc);
