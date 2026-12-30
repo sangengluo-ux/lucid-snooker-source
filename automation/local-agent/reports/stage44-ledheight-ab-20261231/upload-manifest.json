@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage44-ledheight-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T22:11:20.1912445Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/REPORT.md",
+                      "bytes":  3915,
+                      "sha256":  "2faac2ccdcad84e70b9e881eff49306d8f19f522b3ef44d4301c01ce99130f5e"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/report.json",
+                      "bytes":  20299,
+                      "sha256":  "b05331b4b82c738316dc026ede3993e54d1ee6ee6848242f1f981c00baa54013"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/pixel-audit.json",
+                      "bytes":  20449,
+                      "sha256":  "906a7eb848e1753ef92fae20d390e02f520e836f8b3a6545eed8e4b70e2a8789"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/evidence-bundle.zip",
+                      "bytes":  33954814,
+                      "sha256":  "88da723c1c5dcb42bce8da4b2037e492a242a8ee0a7ede3ca255b8d026d1d766"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  918728,
+                      "sha256":  "c3de23b97151f268337e18d0364fad6c45635fbff13cee8dc54e30af26fe4a52"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage44-ledheight-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  918728,
+                      "sha256":  "c3de23b97151f268337e18d0364fad6c45635fbff13cee8dc54e30af26fe4a52"
+                  }
+              ]
+}
