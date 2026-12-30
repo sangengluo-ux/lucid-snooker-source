@@ -282,6 +282,7 @@ func _light_room() -> void :
 	env.volumetric_fog_ambient_inject = 0.35
 	world.environment = env
 	add_child(world)
+	_add_shadow_lift()
 	var key: = DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-65, -32, 0)
 	key.light_color = Color("#ffe2bd")
@@ -305,7 +306,7 @@ func _light_room() -> void :
 		lamp.look_at(Vector3(x * 0.7, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
 		lamp.light_energy = 1.65
-		lamp.light_specular = 0.06
+		lamp.light_specular = 0.030
 		lamp.spot_range = 9.0
 		lamp.spot_angle = 46.0
 		lamp.spot_angle_attenuation = 0.3
@@ -324,6 +325,36 @@ func _light_room() -> void :
 	add_child(probe)
 	self.ball_reflections = probe
 	_refresh_ball_reflections.call_deferred()
+
+func _add_shadow_lift() -> void :
+	# 转播级黑位：真实信号没有死黑，暗部按 (1-c)^2 曲线抬起，只影响暗部，中高光几乎不动。
+	var layer: = CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	var rect: = ColorRect.new()
+	rect.anchor_right = 1.0
+	rect.anchor_bottom = 1.0
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh: = Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float lift = 0.070;
+uniform float lo = 0.10;
+uniform float hi = 0.40;
+void fragment() {
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	float l = max(c.r, max(c.g, c.b));
+	float t = 1.0 - smoothstep(lo, hi, l);
+	vec3 out_c = c + lift * t;
+	COLOR = vec4(min(out_c, vec3(1.0)), 1.0);
+}
+"""
+	var mat: = ShaderMaterial.new()
+	mat.shader = sh
+	rect.material = mat
+	layer.add_child(rect)
+
 
 func _refresh_ball_reflections() -> void :
 	if not ball_reflections:
