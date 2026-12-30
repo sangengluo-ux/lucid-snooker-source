@@ -1,4 +1,4 @@
-# STAGE40 — 台呢与全图分级按广播真值校准（荧光绿 → 真实呢面）
+﻿# STAGE40 — 台呢与全图分级按广播真值校准（荧光绿 → 真实呢面）
 
 - 分支：`visual/broadcast-ultra`
 - 阶段起点：`09a0f719`（Stage39 文档；代码等同 `aff63074`）
@@ -137,3 +137,26 @@ vec3 out_c = pow(clamp(c + lift * t, 0.0, 1.0), vec3(gamma_lift));  // lift=0.00
 - 探针：`run_probe.ps1 -Tag <x>`（workspace，复制 5 个源文件：`arena.gd`、`base_view.gd`、`ball_resin.gdshader`、`contact_shadow.gdshader`、`table_finish.gdshader` + 2 张观众 PNG；本轮已把 `table_finish.gdshader` 加进复制清单，否则改台呢等于没改）
 - 官方 A/B：`Stage-LucidVisualAB.ps1` + `Invoke-LucidVisualAB.ps1 -Stage 40 -ConfirmNonGamingSession`
 - 全图/台呢指标：`[RefStats]::Analyze(<png>)`
+
+## 6b. Stage40b：近景台呢降亮（提交 52c148bb）
+
+Stage40 定版在 **近景 w1 视角**下台呢偏白偏 mint（约 `(150,205,150) sat 0.27`），比真值亮且失去饱和度：近距离光池叠加高亮度，ACES 在高光端把颜色往白里推。宽景过线、近景一眼假，等于没做完。
+
+改动只有 `table_finish.gdshader` 两行：
+
+- 光池幅度 `c*=.780+.380*light_pool` → `c*=.820+.300*light_pool`
+- 台呢自发光 `EMISSION=c*(.112+.078*light_pool)` → `EMISSION=c*(.078+.048*light_pool)`
+
+实测：
+
+| 项 | 数值 |
+| --- | --- |
+| 宽景台呢 | (87.3, 165.2, 104.7) sat 0.473 |
+| 近景 w1 台呢 | (97.4, 180.6, 113.2) sat 0.462（旧版 150,205,150 / 0.27） |
+| 全图 | p1=3 p5=3 p50=49 p90=139 p99=229 mean 57.5 |
+
+官方 A/B `stage40c-nearfelt-ab-20261231`：A=`86784f21` → B=`52c148bb`，MAE 1.1649、变化像素 9.147%、球体区零变化、FPS 183.6/184.0、P95 5.64/5.60 ms、>10ms 帧 0。
+
+台呢相关门槛本次全部通过（R 87.3 / G 165.2 / B 104.7 / sat 0.473），B 值 104.7 落在 §3.2 的 ≤110 内；但真值 112.1 仍超上限，维护口径的建议不变。
+
+**已试并否决**：把台呢底色整体加深 8%（`c=(.1693,.2857,.2048)`）→ 宽景跌到 (79.9,160.7,93.8)、p90=134 跌出门槛。这是“压暗换过线”，不采纳，也不要再试。
