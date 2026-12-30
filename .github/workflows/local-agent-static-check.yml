@@ -51,6 +51,7 @@ jobs:
             (Join-Path $root 'Start-LucidVisualPreview.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03RecoveryRepair.ps1'),
+            (Join-Path $root 'Test-LucidTestAgentV03BackfillState.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03MaintenanceFix.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03EmptyLogBundleFix.ps1'),
@@ -324,6 +325,13 @@ jobs:
             if ($recoveryUpdater -notmatch [regex]::Escape($marker)) { throw "V0.3 recovery updater is missing required safety marker: $marker" }
           }
           Write-Host 'V03_RECOVERY_UPDATER_STATIC_SAFETY_OK'
+
+          $backfillTestPath = Join-Path $root 'Test-LucidTestAgentV03BackfillState.ps1'
+          $backfillTestText = Get-Content -LiteralPath $backfillTestPath -Raw
+          foreach ($marker in @('Complete-BackfillState', 'BACKFILL_TEST_EXACT_RUN_COMPLETED', 'BACKFILL_TEST_TASK_MISMATCH_REJECTED', 'BACKFILL_TEST_MATCHED_ATTEMPT_PATH_RECONCILED', 'BACKFILL_TEST_ATTEMPT_MISMATCH_REJECTED', 'BACKFILL_TEST_NONRECOVERABLE_STATUS_REJECTED', 'BACKFILL_TEST_ALREADY_COMPLETED_IDEMPOTENT', 'V03_BACKFILL_STATE_UNIT_TESTS_OK')) {
+            if ($backfillTestText -notmatch [regex]::Escape($marker)) { throw "V0.3 backfill state unit test is missing marker: $marker" }
+          }
+          & $backfillTestPath
 
           Write-Host 'V03_AUTOMATED_QUEUE_CAPTURE_UPLOAD_STATIC_SAFETY_OK'
 
