@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 
 // 转播级树脂台球：球面光照完全由解析式模型给出，不参与场景灯光求交，
@@ -9,7 +9,7 @@ uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
 uniform vec3 key_color : source_color = vec3(1.0, 0.95, 0.86);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.22;
+uniform float key_gain : hint_range(0.0, 3.0) = 1.32;
 uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
 uniform float sky_gain : hint_range(0.0, 1.5) = 0.50;
 
@@ -25,10 +25,10 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 20.0) = 6.0;
-uniform float pane_gain : hint_range(0.0, 40.0) = 8.0;
-uniform float spark_power : hint_range(20.0, 800.0) = 420.0;
-uniform float spark_gain : hint_range(0.0, 8.0) = 1.3;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 2.8;
+uniform float pane_gain : hint_range(0.0, 40.0) = 0.6;
+uniform float spark_power : hint_range(20.0, 800.0) = 900.0;
+uniform float spark_gain : hint_range(0.0, 8.0) = 3.4;
 
 uniform float contact_ao : hint_range(0.0, 1.0) = 0.30;
 uniform float fill_glow : hint_range(0.0, 0.2) = 0.002;
@@ -85,7 +85,7 @@ void fragment() {
 		vec2 hit = world_pos.xz + r.xz * t;
 		vec2 d_wide = abs(hit) - vec2(1.52, 0.34);
 		float sd_wide = length(max(d_wide, vec2(0.0))) + min(max(d_wide.x, d_wide.y), 0.0);
-		soft = 1.0 - smoothstep(-0.10, 0.34, sd_wide);
+		soft = pow(max(dot(r, normalize(vec3(0.02, 1.0, 0.10))), 0.0), 46.0);
 		// 一整排灯板：一条连续亮带，中间保留两道细小灯框缝隙
 		vec2 d = vec2(abs(hit.x) - 0.84, abs(hit.y) - 0.108);
 		float sd = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
