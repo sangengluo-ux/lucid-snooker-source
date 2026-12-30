@@ -140,7 +140,12 @@ try {
     # Prepare the updated install receipt before replacing either installed file.
     $receipt.payload_source_commit = $AgentCommit
     $receipt.payload_manifest_blob_sha = $ExpectedManifestBlobSha
-    $receipt.updated_utc = [DateTime]::UtcNow.ToString('o')
+    $updatedUtc = [DateTime]::UtcNow.ToString('o')
+    if ($receipt.PSObject.Properties.Name -contains 'updated_utc') {
+        $receipt.updated_utc = $updatedUtc
+    } else {
+        $receipt | Add-Member -NotePropertyName 'updated_utc' -NotePropertyValue $updatedUtc
+    }
     $mainEntry = @($receipt.files | Where-Object { [string]$_.relative_path -ceq 'Lucid-TestAgentV03.ps1' })
     if ($mainEntry.Count -ne 1) {
         throw 'The existing V0.3 receipt does not contain exactly one main-agent file entry.'
@@ -148,7 +153,7 @@ try {
     $mainEntry[0].git_blob_sha = $ExpectedAgentBlobSha
     $mainEntry[0].bytes = [int64]$bytes.Length
     $receiptJson = $receipt | ConvertTo-Json -Depth 8
-    [IO.File]::WriteAllText($ReceiptTempPath, $receiptJson, (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($ReceiptTempPath, $receiptJson, [System.Text.UTF8Encoding]::new($false))
     Assert-RegularPath -Path $ReceiptTempPath
 
     # Both replacements are same-volume atomic operations and keep backups.
