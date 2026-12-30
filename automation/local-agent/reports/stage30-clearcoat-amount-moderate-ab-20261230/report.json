@@ -1,0 +1,161 @@
+﻿{
+    "schema_version":  1,
+    "report_type":  "LucidSnooker-v0.2-local-evidence-inventory",
+    "created_utc":  "2026-12-30T12:34:18.3979349Z",
+    "status":  "READY_FOR_VISUAL_REVIEW",
+    "task":  {
+                 "task_id":  "stage30-clearcoat-amount-moderate-ab-20261230",
+                 "stage":  30,
+                 "source_repository":  "sangengluo-ux/lucid-snooker-source",
+                 "source_branch":  "visual/broadcast-ultra",
+                 "a_commit":  "a5f132027dfffe78900ed75c5a65d18dbf533e85",
+                 "b_commit":  "3812b3d01d6fbd2a2006b28ba07e12faae08ff2a"
+             },
+    "capture_summary":  {
+                            "a_count":  1,
+                            "b_count":  1,
+                            "paired_count":  1,
+                            "only_in_a":  [
+
+                                          ],
+                            "only_in_b":  [
+
+                                          ],
+                            "pairs":  [
+                                          {
+                                              "name":  "lucid_visual_capture.png",
+                                              "a_sha256":  "0a7b114450d6c8f0daf70f2ede6695663e339e64ef2f99e8b34fe5ea145a9071",
+                                              "b_sha256":  "c4344ba85656a8cc5ca931a7c221e28c669b41a6d7e3c32b538d12e045e21f77",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          }
+                                      ]
+                        },
+    "screenshots":  {
+                        "a":  [
+                                  {
+                                      "name":  "lucid_visual_capture.png",
+                                      "relative_path":  "A/captures/lucid_visual_capture.png",
+                                      "bytes":  1782242,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "0a7b114450d6c8f0daf70f2ede6695663e339e64ef2f99e8b34fe5ea145a9071"
+                                  }
+                              ],
+                        "b":  [
+                                  {
+                                      "name":  "lucid_visual_capture.png",
+                                      "relative_path":  "B/captures/lucid_visual_capture.png",
+                                      "bytes":  1782068,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "c4344ba85656a8cc5ca931a7c221e28c669b41a6d7e3c32b538d12e045e21f77"
+                                  }
+                              ]
+                    },
+    "logs":  {
+                 "a":  [
+                           {
+                               "name":  "godot.log",
+                               "relative_path":  "A/logs/godot.log",
+                               "bytes":  671,
+                               "sha256":  "782eb7eb543c5ac3b6ec5d555f37c27c2532acac6b8e85cf3009b2b47d0d9fd4"
+                           },
+                           {
+                               "name":  "import.log",
+                               "relative_path":  "A/logs/import.log",
+                               "bytes":  4447,
+                               "sha256":  "1e2d99ab4c7acd64d92b3f734f54528fe6b5dd5a890e06854ce821737eba95cb"
+                           }
+                       ],
+                 "b":  [
+                           {
+                               "name":  "godot.log",
+                               "relative_path":  "B/logs/godot.log",
+                               "bytes":  671,
+                               "sha256":  "7c5c202677d73beb82cb6e43f0def01200970a8968b56917409b77c45457defb"
+                           },
+                           {
+                               "name":  "import.log",
+                               "relative_path":  "B/logs/import.log",
+                               "bytes":  4447,
+                               "sha256":  "1e2d99ab4c7acd64d92b3f734f54528fe6b5dd5a890e06854ce821737eba95cb"
+                           }
+                       ]
+             },
+    "capture_metadata":  {
+                             "a":  {
+                                       "sha256":  "4b6289cc352e69a4792d2e3e3cf282ef8bfdfc489e7977eb905c8146a6b5e67f",
+                                       "width":  1920,
+                                       "height":  1080,
+                                       "camera_fov":  45,
+                                       "camera_position":  [
+                                                               0.0,
+                                                               2.59999990463257,
+                                                               -4.59999990463257
+                                                           ],
+                                       "mean_frame_ms":  3.57440833333333,
+                                       "p95_frame_ms":  3.751,
+                                       "p99_frame_ms":  3.798,
+                                       "p95_recomputed_frame_ms":  3.751,
+                                       "max_frame_ms":  3.801,
+                                       "frames_over_10ms":  0,
+                                       "frames_over_16_67ms":  0,
+                                       "mean_fps":  279.766581415572,
+                                       "p05_fps":  266.595574513463,
+                                       "performance_sample_count":  120,
+                                       "ball_count":  22
+                                   },
+                             "b":  {
+                                       "sha256":  "9e86b9d977560d4b1c1f31da69be4cb22b61aa6b86343f7209df2394160c3a06",
+                                       "width":  1920,
+                                       "height":  1080,
+                                       "camera_fov":  45,
+                                       "camera_position":  [
+                                                               0.0,
+                                                               2.59999990463257,
+                                                               -4.59999990463257
+                                                           ],
+                                       "mean_frame_ms":  3.56719166666667,
+                                       "p95_frame_ms":  3.747,
+                                       "p99_frame_ms":  3.769,
+                                       "p95_recomputed_frame_ms":  3.747,
+                                       "max_frame_ms":  3.77,
+                                       "frames_over_10ms":  0,
+                                       "frames_over_16_67ms":  0,
+                                       "mean_fps":  280.332567869683,
+                                       "p05_fps":  266.880170803309,
+                                       "performance_sample_count":  120,
+                                       "ball_count":  22
+                                   }
+                         },
+    "pixel_audit":  {
+                        "status":  "PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED",
+                        "width":  1920,
+                        "height":  1080,
+                        "mean_absolute_channel_difference":  0.00048980838477366258,
+                        "changed_pixel_fraction_over_8":  1.8325617283950617E-05,
+                        "white_ball_clipped_fraction_a":  0.35820895522388058,
+                        "white_ball_clipped_fraction_b":  0.35820895522388058,
+                        "red_balls_mean_clipped_fraction_a":  0.35413171454763953,
+                        "red_balls_mean_clipped_fraction_b":  0.35409145689868621,
+                        "sha256":  "d9ab496e99c3b2ba3a1aa2e5a7572ffc7342444f101b1d50912dcd7fa4cc390c"
+                    },
+    "problems":  [
+
+                 ],
+    "interpretation":  "Quantitative evidence inventory and pixel metrics only. Metrics do not constitute a subjective visual-quality judgement, game correctness pass, online subsystem validation, or automatic A/B winner decision.",
+    "safety":  {
+                   "scope":  "This report-builder execution only; earlier workflow steps are not represented.",
+                   "godot_launched":  false,
+                   "game_source_modified":  false,
+                   "network_accessed":  false,
+                   "credentials_read":  false,
+                   "report_uploaded":  false,
+                   "files_deleted":  false
+               }
+}

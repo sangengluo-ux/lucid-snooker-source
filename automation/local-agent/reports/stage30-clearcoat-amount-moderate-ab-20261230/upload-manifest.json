@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage30-clearcoat-amount-moderate-ab-20261230",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T12:34:20.8824204Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/REPORT.md",
+                      "bytes":  2097,
+                      "sha256":  "6d9fe5443680f84d233c6c9989eda37bdd94990cb7b14cb938e55ff0930e208d"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/report.json",
+                      "bytes":  9209,
+                      "sha256":  "ec17fc3b476a11356b1b13e640a8ddb8453fe5b69c0da08b2d7094776da317f0"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/pixel-audit.json",
+                      "bytes":  21180,
+                      "sha256":  "d9ab496e99c3b2ba3a1aa2e5a7572ffc7342444f101b1d50912dcd7fa4cc390c"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/evidence-bundle.zip",
+                      "bytes":  5120503,
+                      "sha256":  "1be819a3fef9bfbffc8cd9485f0fb8a9c39c786d42c517d0cc7e9a8ce5844cdf"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/A-ball-contact-sheet.png",
+                      "bytes":  777633,
+                      "sha256":  "35f363b90989a31f738822aebb86fc77478736fe02be3f701a3555f11cbac970"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/B-ball-contact-sheet.png",
+                      "bytes":  774879,
+                      "sha256":  "44307cea709926bb19ed42f58a9aa948d0bf562a9e24afbda93c408e8bf7767b"
+                  }
+              ]
+}
