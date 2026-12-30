@@ -1,13 +1,13 @@
 {
-  "schema_version": 1,
-  "status": "queued",
-  "task_id": "stage29-clearcoat-roughness-range-ab-20261230",
-  "task_type": "visual_ab",
-  "stage": 29,
-  "source_repository": "sangengluo-ux/lucid-snooker-source",
-  "source_branch": "visual/broadcast-ultra",
-  "a_commit": "b4c25709899192cb1ddd9ffadfeca84145fb2604",
-  "b_commit": "9310564a1be08486303159e8daf71ce0f451012e",
-  "instructions_path": "visual_audit/STAGE29_INSTRUCTIONS.md",
-  "note": "Stage 29: one variable only, coat_roughness A=0.17 vs B=0.30. Requires user-started V0.3 control panel and non-gaming confirmation. Game detection stays enabled; use isolated fresh attempt folders; preserve all evidence; stop after upload. Diagnostic B is not approved for production."
+    "schema_version":  1,
+    "status":  "queued",
+    "task_id":  "stage30-clearcoat-amount-moderate-ab-20261230",
+    "task_type":  "visual_ab",
+    "stage":  30,
+    "source_repository":  "sangengluo-ux/lucid-snooker-source",
+    "source_branch":  "visual/broadcast-ultra",
+    "a_commit":  "a5f132027dfffe78900ed75c5a65d18dbf533e85",
+    "b_commit":  "3812b3d01d6fbd2a2006b28ba07e12faae08ff2a",
+    "instructions_path":  "visual_audit/STAGE30_INSTRUCTIONS.md",
+    "note":  "Stage 30: one variable only, coat_amount A=0.22 vs B=0.16 (moderate step after Stage 25 extreme 0.10 and Stage 29 flat roughness range). Diagnostic only, not approved for production. Isolated fresh attempt folders, preserve all evidence, stop after upload."
 }
