@@ -272,7 +272,54 @@ function Complete-BackfillState([string]$RunDirectory, [string]$ReportTaskId, [s
 
     # Queue state keeps the base task ID; attempt folders and reports append
     # "-attempt-NN". Keep this normalization explicit and log every rejection.
-    $reportBaseTaskId = [regex]::Replace([string]$ReportTaskId, '-attempt-[0-9]{2}
+    $reportBaseTaskId = [regex]::Replace([string]$ReportTaskId, '-attempt-[0-9]{2}$', '')
+    $stateTaskIdIsExact = ($stateTaskId -ceq [string]$ReportTaskId)
+    $stateTaskIdIsBase = ($stateTaskId -ceq $reportBaseTaskId)
+    $sameTask = $stateTaskIdIsExact -or $stateTaskIdIsBase
+
+    if (-not $sameTask) {
+        Write-AgentLog ("BACKFILL_STATE_RECOVERY_SKIPPED_REASON=TASK_ID_MISMATCH state_task_id={0} report_task_id={1} run={2}" -f $stateTaskId, $ReportTaskId, (Split-Path -Leaf $targetRun))
+        return $false
+    }
+
+    if ($stateStatus -notin @('CAPTURE_FAILED_PRESERVED', 'CAPTURED_UPLOAD_PENDING')) {
+        if ($stateStatus -eq 'COMPLETED' -and [string]$currentState.last_uploaded_commit -ceq $CommitSha) {
+            Write-AgentLog ("BACKFILL_STATE_RECOVERY_ALREADY_COMPLETED task_id={0} commit={1}" -f $stateTaskId, $CommitSha)
+            return $true
+        }
+        Write-AgentLog ("BACKFILL_STATE_RECOVERY_SKIPPED_REASON=STATUS_NOT_RECOVERABLE status={0} task_id={1} run={2}" -f $stateStatus, $stateTaskId, (Split-Path -Leaf $targetRun))
+        return $false
+    }
+
+    if ([string]$CommitSha -notmatch '^[0-9a-f]{40}$') {
+        throw 'Verified backfill commit SHA is invalid; refusing to complete local task state.'
+    }
+
+    if (-not $sameRun) {
+        # A stale state path may be repaired only when the persisted attempt
+        # number exactly matches the attempt encoded by the verified report.
+        $runLeaf = Split-Path -Leaf $targetRun
+        $attemptMatch = [regex]::Match($runLeaf, '-attempt-([0-9]{2})$')
+        $runAttempt = 1
+        if ($attemptMatch.Success) { $runAttempt = [int]$attemptMatch.Groups[1].Value }
+        $stateAttempt = 0
+        if ($currentState.PSObject.Properties.Name -contains 'run_attempt') {
+            try { $stateAttempt = [int]$currentState.run_attempt } catch { $stateAttempt = 0 }
+        }
+        if (-not $stateTaskIdIsBase -or $stateAttempt -ne $runAttempt) {
+            Write-AgentLog ("BACKFILL_STATE_RECOVERY_SKIPPED_REASON=RUN_DIRECTORY_MISMATCH state_run={0} report_run={1} state_attempt={2} report_attempt={3}" -f $currentRun, $targetRun, $stateAttempt, $runAttempt)
+            return $false
+        }
+        $currentState.run_directory = $targetRun
+        Write-AgentLog ("BACKFILL_STATE_RECOVERY_RUN_PATH_RECONCILED task_id={0} attempt={1}" -f $stateTaskId, $runAttempt)
+    }
+
+    $currentState.status = 'COMPLETED'
+    $currentState.last_uploaded_commit = $CommitSha
+    Save-AgentState $currentState
+    Write-AgentLog ("CURRENT_TASK_COMPLETED_FROM_VERIFIED_BACKFILL task_id={0} commit={1}" -f $currentState.current_task_id, $CommitSha)
+    return $true
+}
 
 function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
     $completed = 0
