@@ -9,12 +9,12 @@ uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
 uniform vec3 key_color : source_color = vec3(1.0, 0.95, 0.86);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.32;
+uniform float key_gain : hint_range(0.0, 3.0) = 1.38;
 uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
-uniform float sky_gain : hint_range(0.0, 1.5) = 0.50;
+uniform float sky_gain : hint_range(0.0, 1.5) = 0.38;
 
 uniform vec3 felt_tint : source_color = vec3(0.14, 0.60, 0.16);
-uniform float bounce_gain : hint_range(0.0, 1.5) = 0.88;
+uniform float bounce_gain : hint_range(0.0, 1.5) = 1.05;
 
 uniform vec3 rim_color : source_color = vec3(0.42, 0.55, 0.86);
 uniform float rim_gain : hint_range(0.0, 1.0) = 0.10;
@@ -25,10 +25,9 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 20.0) = 2.8;
-uniform float pane_gain : hint_range(0.0, 40.0) = 0.6;
-uniform float spark_power : hint_range(20.0, 800.0) = 900.0;
-uniform float spark_gain : hint_range(0.0, 8.0) = 3.4;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 6.5;
+uniform float spark_power : hint_range(20.0, 4000.0) = 900.0;
+uniform float spark_gain : hint_range(0.0, 8.0) = 0.35;
 
 uniform float contact_ao : hint_range(0.0, 1.0) = 0.30;
 uniform float fill_glow : hint_range(0.0, 0.2) = 0.002;
@@ -74,36 +73,36 @@ void fragment() {
 
 	vec3 diffuse = key_color * key * key_gain
 		+ sky_color * sky * sky_gain
-		+ mix(felt_tint, key_color, 0.38) * bounce * bounce_gain;
+		+ mix(felt_tint, key_color, 0.30) * bounce * bounce_gain;
 	diffuse *= ao;
 
-	// 顶部三格灯板在球壳上的镜面反射：解析求交，边缘干净，不会随网格细分出现台阶
-	float soft = 0.0;
-	float pane = 0.0;
+	// 顶部灯架：克鲁斯堡用的是「条形灯 + 一层白扩散布」（BBC 1978 年 John Crowther 设计），
+	// 布面就悬在球桌正上方，所以球面上读到的是一片边缘很软的圆角矩形柔光，
+	// 而不是点光源的针尖——这正是真实近景白球上找不到锐利小亮点的原因。
+	float sheet = 0.0;
+	float strip = 0.0;
 	if (r.y > 0.02) {
 		float t = (ceiling_y - world_pos.y) / max(r.y, 0.05);
 		vec2 hit = world_pos.xz + r.xz * t;
-		vec2 d_wide = abs(hit) - vec2(1.52, 0.34);
-		float sd_wide = length(max(d_wide, vec2(0.0))) + min(max(d_wide.x, d_wide.y), 0.0);
-		soft = pow(max(dot(r, normalize(vec3(0.02, 1.0, 0.10))), 0.0), 46.0);
-		// 一整排灯板：一条连续亮带，中间保留两道细小灯框缝隙
-		vec2 d = vec2(abs(hit.x) - 0.84, abs(hit.y) - 0.108);
-		float sd = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
-		float band = 1.0 - smoothstep(-0.004, 0.010, sd);
-		float dseam = abs(abs(hit.x) - 0.52);
-		float seam = 1.0 - smoothstep(0.012, 0.045, dseam);
-		pane = band * (1.0 - 0.55 * seam);
+		// 扩散布 3.10 × 0.92 m，圆角 0.10 m，边缘按 0.12 m 柔化
+		vec2 q = abs(hit) - vec2(1.58, 0.60);
+		float sd = length(max(q - 0.22, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.22;
+		sheet = 1.0 - smoothstep(-0.26, 0.26, sd);
+		// 布后是四条并行灯条，透过扩散布只剩很淡的明暗起伏
+		float zc = abs(mod(hit.y + 0.36, 0.24) - 0.12);
+		float line = 1.0 - smoothstep(0.050, 0.160, zc);
+		float seam = 1.0 - smoothstep(0.010, 0.032, abs(abs(hit.x) - 0.52));
+		strip = (line - 0.62) * 0.06 + seam * 0.02;
 	}
-	// 介质菲涅尔（F0=0.04，掠射端急升）：球心只留一层淡反光，轮廓才压不住地亮，
-	// 这是真实转播近景里“玻璃壳”读感的来源，也让宽灯箱不再是一片平贴白斑。
+	// 介质菲涅尔（F0=0.04，掠射端急升）：球心只留一层淡反光，轮廓处被环境打亮，
+	// 这是真实转播近景里“玻璃壳”读感的来源。
 	float f0 = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
-	vec3 spec = softbox_tint * f0 * (soft * softbox_gain + pane * pane_gain);
+	vec3 spec = softbox_tint * f0 * sheet * softbox_gain * (1.0 + strip);
 
-	// 单灯的小锐点高光：真实树脂球近景最扎眼的就是这几颗小亮核
+	// 灯条本身在球顶上只留两个极弱的亮核，真实转播里几乎看不出来
 	float spark = 0.0;
 	spark += pow(max(dot(r, normalize(lamp_a - world_pos)), 0.0), spark_power);
 	spark += pow(max(dot(r, normalize(lamp_b - world_pos)), 0.0), spark_power);
-	spark += pow(max(dot(r, normalize(lamp_c - world_pos)), 0.0), spark_power);
 	spec += softbox_tint * spark * spark_gain;
 
 	// 菲涅尔边缘：两侧轮廓被环境打亮，树脂球的通透感来源
