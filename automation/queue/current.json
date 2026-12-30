@@ -1,6 +1,6 @@
 {
     "schema_version":  1,
-    "status":  "queued",
+    "status":  "completed",
     "task_id":  "stage30-clearcoat-amount-moderate-ab-20261230",
     "task_type":  "visual_ab",
     "stage":  30,
@@ -9,5 +9,10 @@
     "a_commit":  "a5f132027dfffe78900ed75c5a65d18dbf533e85",
     "b_commit":  "3812b3d01d6fbd2a2006b28ba07e12faae08ff2a",
     "instructions_path":  "visual_audit/STAGE30_INSTRUCTIONS.md",
-    "note":  "Stage 30: one variable only, coat_amount A=0.22 vs B=0.16 (moderate step after Stage 25 extreme 0.10 and Stage 29 flat roughness range). Diagnostic only, not approved for production. Isolated fresh attempt folders, preserve all evidence, stop after upload."
+    "report_path":  "visual_audit/STAGE30_REPORT.md",
+    "evidence_commit":  "b24922d83828fc6ec899337389e3136d6c54bd7e",
+    "report_commit":  "d7644c26efc71e0d55075e559586ef3fc7b38cab",
+    "outcome":  "KEEP_A",
+    "completed_utc":  "2026-12-30T12:39:04Z",
+    "note":  "Stage 30 done: only coat_amount changed 0.22 vs 0.16; differences at 1-2 pixel noise level, white ball highlight slightly larger in B, clearcoat strength down 27% with no measurable gain. Decision: keep A (0.22), B not approved for production. Report visual_audit/STAGE30_REPORT.md, evidence automation/local-agent/reports/stage30-clearcoat-amount-moderate-ab-20261230/."
 }
