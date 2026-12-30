@@ -186,12 +186,12 @@ func _perimeter(rim: Array) -> void :
 			extent += other
 			if k == 1 or k == 2: start = other
 		mat.set_shader_parameter("portion", Vector2(start / extent, width / extent))
-		mat.set_shader_parameter("span", extent / 0.94)
+		mat.set_shader_parameter("span", extent / 0.62)
 
 		var quad: = QuadMesh.new()
-		quad.size = Vector2(width + 0.003, 0.94)
+		quad.size = Vector2(width + 0.003, 0.62)
 		var face = _panel("Board" + str(i), quad, mat)
-		face.position = Vector3(mid.x, FLOOR_Y + 0.47, mid.y)
+		face.position = Vector3(mid.x, FLOOR_Y + 0.31, mid.y)
 		face.rotation.y = - (b - a).angle()
 
 func _cup() -> void :
