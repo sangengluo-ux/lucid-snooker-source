@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage48-ballspec-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T22:44:32.1816932Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/REPORT.md",
+                      "bytes":  3913,
+                      "sha256":  "9fef8a82dc5304b9a1e4df5b94c5e9a3b413e5b3f8a83182d9e515980baaa7bb"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/report.json",
+                      "bytes":  20305,
+                      "sha256":  "7b0a1213c7b1a7e3a8345970b13e0158103a583d547a3e0e37c0b968f38b6e7a"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/pixel-audit.json",
+                      "bytes":  20314,
+                      "sha256":  "d11a5f5c18f3929d8808e16643ce29f03cbf1125656ca2f8ea9cb2b08c74cb10"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34130376,
+                      "sha256":  "fe1782441823eeaec141070f056944b167e5506e8d146e19ea6fb43b83bbb22f"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  918716,
+                      "sha256":  "42e19630e0c51cc4d9524e4381dd0e071c52eeedfac743a97363d69f6b97c369"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage48-ballspec-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  853222,
+                      "sha256":  "41c7d39797f75951b7b245e7c49863de409d0e37430916a6727c10af1de7b63a"
+                  }
+              ]
+}
