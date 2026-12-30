@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage29-clearcoat-roughness-range-ab-20261230-attempt-02",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T10:58:51.2139930Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/REPORT.md",
+                      "bytes":  1946,
+                      "sha256":  "1c5082735fac58b37e2fbcfb49f2682d4a7dbf4c22e5f34079f71661bcc17753"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/report.json",
+                      "bytes":  8551,
+                      "sha256":  "704730f0a7a71230688c4c89b54e37cc35024f2260a00f18467ed550207d2675"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/pixel-audit.json",
+                      "bytes":  20956,
+                      "sha256":  "24aca625943dba4a92affb474473089b25e679fdd0b36cbfc25962bb5b08be5b"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/evidence-bundle.zip",
+                      "bytes":  5123917,
+                      "sha256":  "cfd544c1b997360fbbe7eeb23e0003ea5f08481c80241f7c2d3c4c8dfa786155"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/A-ball-contact-sheet.png",
+                      "bytes":  777633,
+                      "sha256":  "35f363b90989a31f738822aebb86fc77478736fe02be3f701a3555f11cbac970"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage29-clearcoat-roughness-range-ab-20261230-attempt-02/B-ball-contact-sheet.png",
+                      "bytes":  780371,
+                      "sha256":  "82ec85af2c9ab88482a37d636157a6a2b23f0894a1c71312cb4af910ce771c77"
+                  }
+              ]
+}
