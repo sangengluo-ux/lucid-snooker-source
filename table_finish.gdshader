@@ -307,17 +307,17 @@ void fragment(){
 		float broad=pow(max(0.,1.-abs(ray.y-.39)),6.);
 		float strip=pow(max(0.,1.-abs(ray.y-.63)),36.);
 		float rim=pow(1.-abs(dot(normalize(NORMAL),VIEW)),3.);
-		vec3 gold=vec3(.73,.51,.25);
+		vec3 gold=vec3(.40,.265,.135);
 		c=gold;
-		rough=.33;
-		spec=.46;
-		METALLIC=.58;
+		rough=.46;
+		spec=.34;
+		METALLIC=.42;
 		float window=pow(abs(dot(ray.xz,vec2(.8944,.4472))),6.);
 		float edge_light=pow(abs(dot(ray.xz,vec2(-.600,.800))),26.);
-		float backing=.072;
+		float backing=.034;
 		float pool=kind==3?smoothstep(-.821,-.793,pos.y)*(1.-.53*smoothstep(-.34,-.15,pos.y)):1.;
 		float sheen=.083*smoothstep(-.05,.012,pos.y);
-		EMISSION=pool*(gold*(backing+.25*broad+.12*rim+.2*window+sheen)+vec3(.72,.65,.44)*(.56*strip+.32*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
+		EMISSION=pool*(gold*(backing+.10*broad+.06*rim+.075*window+sheen)+vec3(.72,.65,.44)*(.20*strip+.12*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
 	}else if(kind==7){
 		c=vec3(.84,.855,.764);
 	}else if(kind==10 || kind==11){
