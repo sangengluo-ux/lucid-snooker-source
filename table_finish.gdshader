@@ -52,7 +52,7 @@ void fragment(){
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.232,.380,.237)*(1.+nap*1.55);
+		c=vec3(.100,.315,.085)*(1.+nap*1.55);
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);
@@ -64,7 +64,7 @@ void fragment(){
 		vec2 felt_uv=q*2.9;
 		if(kind==1){
 			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
-			c*=.955+.085*light_pool;
+			c*=.900+.180*light_pool;
 			c*=.995+.010*smoothstep(-.004,.048,edge);
 			c*=1.+.016*detail(q*vec2(8.,130.));
 			// 袋口边缘收一道柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
