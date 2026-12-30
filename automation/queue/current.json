@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "status": "queued",
-  "task_id": "stage28-clearcoat-roughness-ab-20261229",
+  "task_id": "stage29-clearcoat-roughness-range-ab-20261230",
   "task_type": "visual_ab",
-  "stage": 28,
+  "stage": 29,
   "source_repository": "sangengluo-ux/lucid-snooker-source",
   "source_branch": "visual/broadcast-ultra",
-  "a_commit": "8b0666291d563073992bad4fa454220266b0c8af",
-  "b_commit": "d4c9cd7e14c3c4fc786738fb5774dedbf080968a",
-  "instructions_path": "visual_audit/STAGE28_INSTRUCTIONS.md",
-  "note": "User must manually start the V0.3 control panel and confirm a non-gaming session. Game detection stays enabled by default; pause, resume, safe-stop and an explicitly confirmed manual override are available. A/B evidence is uploaded automatically after the user-started run. Diagnostic B is not approved for production."
+  "a_commit": "b4c25709899192cb1ddd9ffadfeca84145fb2604",
+  "b_commit": "9310564a1be08486303159e8daf71ce0f451012e",
+  "instructions_path": "visual_audit/STAGE29_INSTRUCTIONS.md",
+  "note": "Stage 29: one variable only, coat_roughness A=0.17 vs B=0.30. Requires user-started V0.3 control panel and non-gaming confirmation. Game detection stays enabled; use isolated fresh attempt folders; preserve all evidence; stop after upload. Diagnostic B is not approved for production."
 }
