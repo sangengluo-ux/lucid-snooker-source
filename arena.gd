@@ -768,7 +768,7 @@ func _seating():
 		return
 	var tea: = doc.generate_scene(aux) as Node3D
 	var textile: = Shader.new()
-	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tfloat rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);\r\n\tvec3 col=tone*weave*(.7+.3*smoothstep(-.83,-.30,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*(.24+.11*rim);\r\n\tROUGHNESS=.86;SPECULAR=.14;\r\n}\r\n"
+	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tfloat rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);\r\n\tvec3 col=tone*weave*(.7+.3*smoothstep(-.83,-.30,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*(.05+.04*rim);\r\n\tROUGHNESS=.86;SPECULAR=.14;\r\n}\r\n"
 
 
 
@@ -841,9 +841,9 @@ func _chair_theme(index: int) -> Dictionary:
 		}
 	return {
 		"node_name": "WhiteYetiChair",
-		"base": Color("#eaf6fb"),
-		"cushion": Color("#ffffff"),
-		"belly": Color("#d9f0fb"),
+		"base": Color("#cfdde7"),
+		"cushion": Color("#dfeaf2"),
+		"belly": Color("#c6dfef"),
 		"dark": Color("#2e526d"),
 		"accent": Color("#9ed8f2"),
 		"blush": Color("#b9e6f7"),

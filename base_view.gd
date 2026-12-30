@@ -16,7 +16,7 @@ const BALL_RESIN: = preload("res://ball_resin.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
-const BALL_COLOURS: = ["#e6d8bf", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
+const BALL_COLOURS: = ["#d9c9a8", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
 # 拱门高架杆（蜘蛛架）总开关。
 # 按用户要求暂时关闭，等以后确定合适方案再打开；关闭时不创建蜘蛛架、不触发后斯诺高架姿态。
 # X 型延长架杆（低架杆）不受此开关影响，仍正常使用，并统一采用默认垂直击球机位。
@@ -243,7 +243,7 @@ func _light_room() -> void :
 	env.background_color = Color("#171c26")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#7c869c")
-	env.ambient_light_energy = 0.30
+	env.ambient_light_energy = 0.45
 	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
@@ -304,8 +304,8 @@ func _light_room() -> void :
 		lamp.position = Vector3(x, 2.55, 0.0)
 		lamp.look_at(Vector3(x * 0.7, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 2.2
-		lamp.light_specular = 0.20
+		lamp.light_energy = 1.65
+		lamp.light_specular = 0.06
 		lamp.spot_range = 9.0
 		lamp.spot_angle = 46.0
 		lamp.spot_angle_attenuation = 0.3
