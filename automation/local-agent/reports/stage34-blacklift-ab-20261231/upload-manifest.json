@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage34-blacklift-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T16:09:36.0544432Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/REPORT.md",
+                      "bytes":  3918,
+                      "sha256":  "2d99c267a81243c164b64431bd15c437ca251f54a537bce6f202cecb1b91c9ad"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/report.json",
+                      "bytes":  20308,
+                      "sha256":  "810186c68ab0b1f84abadbe978dd5337fbe732c74e5899edc71e71c51ab1b6c6"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/pixel-audit.json",
+                      "bytes":  20512,
+                      "sha256":  "184b800296f6042a2a89176506f27bbefa7f9b1de10461689f5aa714376c04b9"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/evidence-bundle.zip",
+                      "bytes":  39115837,
+                      "sha256":  "1e07b5d337c40be248f90bbe58f3e43313429b06bd108590ddff6e1d161792a9"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  3501662,
+                      "sha256":  "6e4bb266b3529a178eab8775a76b7c7ae9b67c8f0051f4df8419770060b31152"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage34-blacklift-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  3498355,
+                      "sha256":  "882f9df71568a72c1886effe02f27bc74047f93d64ab9c0873b70e6f7dc95b0e"
+                  }
+              ]
+}
