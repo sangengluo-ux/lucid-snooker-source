@@ -396,7 +396,16 @@ func _build_audience() -> void :
 			var dim: = lerpf(1.15, 0.06, pow(depth, 0.90))
 			var tint: = Color(0.92 * dim, 0.96 * dim, 1.08 * dim)
 			var tint_top: = Color(0.60 * dim, 0.64 * dim, 0.80 * dim)
-			var row_seed: int = rng.randi_range(0, SOLO_COLS * SOLO_ROWS - 1)
+			var cells_total: int = SOLO_COLS * SOLO_ROWS
+			var bag: = []
+			for c in cells_total:
+				bag.append(c)
+			for idx in range(cells_total - 1, 0, -1):
+				var jj: = rng.randi_range(0, idx)
+				var tmp = bag[idx]
+				bag[idx] = bag[jj]
+				bag[jj] = tmp
+			var skip: int = (i * 11 + k * 5) % cells_total
 			for s in count:
 				var u: = (float(s) + 0.5) / float(count)
 				var pos: = ra.lerp(rb, u)
@@ -409,8 +418,7 @@ func _build_audience() -> void :
 				var basis: = Basis(Vector3.UP, yaw)
 				var hgt: = rng.randf_range(0.82, 1.02)
 				var wid: = hgt * rng.randf_range(0.66, 0.76)
-				var cells: int = SOLO_COLS * SOLO_ROWS
-				var cell: int = (row_seed + s * 7 + k * 13) % cells
+				var cell: int = bag[(s + skip) % cells_total]
 				var cell_w: = 1.0 / float(SOLO_COLS)
 				var cell_h: = 1.0 / float(SOLO_ROWS)
 				var u_l: = float(cell % SOLO_COLS) * cell_w + cell_w * 0.16
