@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lucid-snooker-v02-validation
+  group: lucid-snooker-v03-validation
   cancel-in-progress: true
 
 jobs:
