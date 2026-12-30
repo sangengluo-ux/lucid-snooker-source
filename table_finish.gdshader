@@ -1,4 +1,4 @@
-﻿shader_type spatial;
+shader_type spatial;
 render_mode cull_disabled;
 uniform int kind;
 uniform sampler2D inscription : filter_linear_mipmap_anisotropic, repeat_disable;
@@ -69,6 +69,13 @@ void fragment(){
 			c*=1.+.016*detail(q*vec2(8.,130.));
 			// 远景绒毛：detail() 在远距会被导数淡出，改用屏幕空间稳定颗粒，保证广角也能读出呢面
 			c*=1.+.075*(hash21(floor(FRAGCOORD.xy*0.5))-.5);
+			// 经纬编织：世界坐标驱动的经/纬线，近景读出织纹、远景由导数自动退化成平均色
+			vec2 wp=q*vec2(430.,430.);
+			vec2 wf=abs(fract(wp)-0.5);
+			float wl=exp(-wf.x*15.)*.55+exp(-wf.y*15.)*.45;
+			float wlod=1.-smoothstep(.30,1.05,max(length(dFdx(wp)),length(dFdy(wp))));
+			wl*=.62+.76*detail(uv*42.);
+				c*=1.+((wl-.52)*.10+.010)*wlod;
 			// 袋口边缘收一道柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
 			c*=mix(.84,1.,smoothstep(.006,.054,d));
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
