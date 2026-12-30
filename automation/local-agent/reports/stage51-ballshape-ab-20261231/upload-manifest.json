@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage51-ballshape-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T23:29:20.7857109Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/REPORT.md",
+                      "bytes":  3916,
+                      "sha256":  "4e13ffe14b7fbe5fe1e9ca68c244887311ffad21e44458f57e82fe759db076df"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/report.json",
+                      "bytes":  20295,
+                      "sha256":  "ab7cb80266d1f5c6ac296262df3cfb382e8d35088b4d9ce44dc9ef88ed749995"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/pixel-audit.json",
+                      "bytes":  20303,
+                      "sha256":  "d07fd6bb539871023c6b4fa99c663422d91e7263fff038bd5bd8321455c2f392"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34330516,
+                      "sha256":  "74e35bec8418ed49596c6f8bfb586a3f95a0e45f3a8f0dffe77ccb822e073c9c"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  947367,
+                      "sha256":  "9d8efcdb60dcc555b1d67e5ea7cff73bf40202f9b2bfd758e16626712938e83c"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage51-ballshape-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  934919,
+                      "sha256":  "3d6cadffe9b6d5cd429842e3c8c66ba0d3b807ded5d495b4e88946029933610b"
+                  }
+              ]
+}
