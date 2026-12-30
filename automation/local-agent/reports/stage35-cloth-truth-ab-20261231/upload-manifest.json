@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage35-cloth-truth-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T16:17:19.0545492Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/REPORT.md",
+                      "bytes":  3920,
+                      "sha256":  "c7c16ead352911f6096a5e460e0f1b8324ecd71ed61ef6fbda28c70bb730d6de"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/report.json",
+                      "bytes":  20294,
+                      "sha256":  "898a5418441f3104b750b5e7fb8ea04d77d90cdcb831e33ca344cb2a4d4f5d5f"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/pixel-audit.json",
+                      "bytes":  20486,
+                      "sha256":  "db27de691bc29f1146ac9a218e2ac6a246fa44e10e20e5d9e655328546ea0635"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/evidence-bundle.zip",
+                      "bytes":  38558968,
+                      "sha256":  "7579c7538c039192ad5bba36a748ecccaf4caf87c2f7f11fb6b5723e8dc4b3dd"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  3498355,
+                      "sha256":  "882f9df71568a72c1886effe02f27bc74047f93d64ab9c0873b70e6f7dc95b0e"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage35-cloth-truth-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  3372541,
+                      "sha256":  "cf6a9ced873d3ec3fcb514e740d0d0c3942a2f3d047e4c700d8afe45f2575983"
+                  }
+              ]
+}
