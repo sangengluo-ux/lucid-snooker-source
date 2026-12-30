@@ -9,11 +9,54 @@ param(
 
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^[0-9a-fA-F]{40}$')]
-    [string]$CommitB
+    [string]$CommitB,
+
+    # Optional GitHub token. Without it every api.github.com call is anonymous
+    # (60 requests/hour) and staging dies with HTTP 403 once the quota is gone.
+    [string]$Token = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+function Invoke-GitHubRest {
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [int]$TimeoutSec = 60,
+        [int]$MaximumAttempts = 5
+    )
+    for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
+        try {
+            return Invoke-RestMethod -Uri $Uri -Headers $script:GitHubHeaders -TimeoutSec $TimeoutSec
+        } catch {
+            $statusCode = 0
+            $retryAfter = 0
+            try {
+                if ($null -ne $_.Exception.Response) {
+                    $statusCode = [int]$_.Exception.Response.StatusCode
+                    $headerValue = [string]$_.Exception.Response.Headers['Retry-After']
+                    if ($headerValue -match '^\d+$') { $retryAfter = [int]$headerValue }
+                }
+            } catch { }
+            $rateRemaining = ''
+            try {
+                $rl = Invoke-RestMethod -Uri 'https://api.github.com/rate_limit' -Headers $script:GitHubHeaders -TimeoutSec 20
+                $rateRemaining = ' remaining=' + [string]$rl.resources.core.remaining + '/' + [string]$rl.resources.core.limit
+            } catch { }
+            # 403 from GitHub is usually the anonymous/authenticated rate limit,
+            # 429 is explicit throttling: both are retried with backoff.
+            $transient = ($statusCode -in @(0, 403, 429, 500, 502, 503, 504))
+            if (-not $transient -or $attempt -ge $MaximumAttempts) {
+                throw ("GitHub REST validation failed (HTTP {0}).{1} {2}" -f $statusCode, $rateRemaining, $_.Exception.Message)
+            }
+            $backoff = [int][Math]::Min(45, (3 * [Math]::Pow(2, $attempt - 1)))
+            $delay = [int][Math]::Max($backoff, [Math]::Min(60, $retryAfter))
+            Write-Warning ("GitHub REST transient failure (HTTP {0}){1}; retry {2}/{3} in {4}s." -f $statusCode, $rateRemaining, ($attempt + 1), $MaximumAttempts, $delay)
+            Start-Sleep -Seconds $delay
+        }
+    }
+    throw 'GitHub REST validation exhausted its bounded retry policy.'
+}
 $Repository = 'sangengluo-ux/lucid-snooker-source'
 $SourceBranch = 'visual/broadcast-ultra'
 $OwnedRoot = [IO.Path]::GetFullPath('D:\Godot\test\LucidSnookerTestAgent\runs')
@@ -132,18 +175,26 @@ if ($null -ne $knownPair) {
 } else {
     # Uncatalogued pairs keep the stricter REST-backed ancestry and tree validation.
     $validationMode = 'GITHUB_REST_VALIDATION'
-    $headers = @{ 'User-Agent' = 'LucidSnookerTestAgent'; 'Accept' = 'application/vnd.github+json' }
+    $headers = @{ 'User-Agent' = 'LucidSnookerTestAgent/0.3.1'; 'Accept' = 'application/vnd.github+json' }
+    if (-not [string]::IsNullOrWhiteSpace($Token)) {
+        $headers['Authorization'] = 'Bearer ' + $Token.Trim()
+    }
+    $script:GitHubHeaders = $headers
+    try {
+        $rate = Invoke-RestMethod -Uri 'https://api.github.com/rate_limit' -Headers $headers -TimeoutSec 20
+        Write-Output ("GITHUB_RATE_LIMIT core={0}/{1} authMode={2}" -f [string]$rate.resources.core.remaining, [string]$rate.resources.core.limit, $(if ($headers.ContainsKey('Authorization')) { 'token' } else { 'anonymous' }))
+    } catch { }
     $apiRoot = 'https://api.github.com/repos/' + $Repository
-    $branchInfo = Invoke-RestMethod -Uri ($apiRoot + '/branches/' + $EncodedBranch) -Headers $headers -TimeoutSec 30
+    $branchInfo = Invoke-GitHubRest -Uri ($apiRoot + '/branches/' + $EncodedBranch) -TimeoutSec 30
     $branchHead = [string]$branchInfo.commit.sha
     if ($branchHead -notmatch '^[0-9a-f]{40}$') { throw 'Could not resolve the visual branch head.' }
 
     function Get-CommitTreeMap {
         param([string]$Commit)
-        $commitInfo = Invoke-RestMethod -Uri ($apiRoot + '/commits/' + $Commit) -Headers $headers -TimeoutSec 30
+        $commitInfo = Invoke-GitHubRest -Uri ($apiRoot + '/commits/' + $Commit) -TimeoutSec 30
         $treeSha = [string]$commitInfo.commit.tree.sha
         if ($treeSha -notmatch '^[0-9a-f]{40}$') { throw "Invalid tree SHA for $Commit." }
-        $treeInfo = Invoke-RestMethod -Uri ($apiRoot + '/git/trees/' + $treeSha + '?recursive=1') -Headers $headers -TimeoutSec 60
+        $treeInfo = Invoke-GitHubRest -Uri ($apiRoot + '/git/trees/' + $treeSha + '?recursive=1') -TimeoutSec 60
         if ($treeInfo.truncated -eq $true) { throw "Git tree was truncated for $Commit; refusing incomplete allowlist validation." }
         $map = @{}
         foreach ($node in $treeInfo.tree) {
@@ -154,7 +205,7 @@ if ($null -ne $knownPair) {
 
     function Assert-CommitOnVisualBranch {
         param([string]$Commit, [string]$BranchHead)
-        $comparison = Invoke-RestMethod -Uri ($apiRoot + '/compare/' + $Commit + '...' + $BranchHead) -Headers $headers -TimeoutSec 60
+        $comparison = Invoke-GitHubRest -Uri ($apiRoot + '/compare/' + $Commit + '...' + $BranchHead) -TimeoutSec 60
         if (($comparison.status -ne 'ahead' -and $comparison.status -ne 'identical') -or
             [int]$comparison.behind_by -ne 0) {
             throw "Commit $Commit is not an ancestor of the current visual branch head."
@@ -164,7 +215,7 @@ if ($null -ne $knownPair) {
     Assert-CommitOnVisualBranch -Commit $CommitA -BranchHead $branchHead
     Assert-CommitOnVisualBranch -Commit $CommitB -BranchHead $branchHead
 
-    $pairComparison = Invoke-RestMethod -Uri ($apiRoot + '/compare/' + $CommitA + '...' + $CommitB) -Headers $headers -TimeoutSec 60
+    $pairComparison = Invoke-GitHubRest -Uri ($apiRoot + '/compare/' + $CommitA + '...' + $CommitB) -TimeoutSec 60
     if ($pairComparison.files.Count -ge 300) { throw 'A/B diff is at the GitHub API file cap; refusing potentially incomplete allowlist validation.' }
     foreach ($changed in $pairComparison.files) {
         $changedPath = [string]$changed.filename
@@ -196,7 +247,9 @@ function Invoke-PinnedRawDownload([string]$Uri, [string]$Destination) {
                 }
             } catch { }
 
-            $transient = ($statusCode -in @(0, 429, 500, 502, 503, 504))
+            # raw.githubusercontent.com can answer 403 when it throttles a
+            # download burst; treat it as transient inside the bounded retry.
+            $transient = ($statusCode -in @(0, 403, 429, 500, 502, 503, 504))
             if (-not $transient -or $attempt -ge $maximumAttempts) {
                 throw
             }

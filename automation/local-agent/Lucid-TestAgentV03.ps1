@@ -12,6 +12,7 @@ $QueueUrl = "https://raw.githubusercontent.com/$Repository/$ToolBranch/$QueuePat
 $Root = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LucidSnookerTestAgent'))
 $V03Root = Join-Path $Root 'v0.3'
 $LogPath = Join-Path $V03Root 'agent.log'
+$EventsPath = Join-Path $V03Root 'events.jsonl'
 $StatePath = Join-Path $V03Root 'state.json'
 $StopPath = Join-Path $V03Root 'stop.request'
 $PausePath = Join-Path $Root 'pause.request'
@@ -24,6 +25,9 @@ $CaptureScript = Join-Path $RunnerRoot 'Invoke-LucidVisualAB.ps1'
 $BundleScript = Join-Path $RunnerRoot 'New-LucidEvidenceBundle.ps1'
 $UploadScript = Join-Path $RunnerRoot 'Upload-LucidVisualEvidence.ps1'
 $PollSeconds = 60
+$script:GitHubToken = ''
+$script:lastEventStatus = ''
+$script:lastNoRepeatKey = ''
 $Mutex = New-Object System.Threading.Mutex($false, 'Local\LucidSnookerTestAgent_v03')
 
 function Write-AgentLog([string]$Message) {
@@ -54,6 +58,27 @@ function Save-AgentState($State) {
     } else {
         Move-Item -LiteralPath $tmp -Destination $StatePath
     }
+    Write-StateEvent $State
+}
+
+function Write-StateEvent($State) {
+    # Single notification source. The control panel only tails this append-only
+    # event file; it never raises a modal dialog from a timer tick again.
+    try {
+        $status = [string]$State.status
+        if ([string]::IsNullOrWhiteSpace($status)) { return }
+        if ($status -ceq $script:lastEventStatus) { return }
+        $event = [pscustomobject]@{
+            ts = [DateTime]::UtcNow.ToString('o')
+            task_id = [string]$State.current_task_id
+            status = $status
+            attempt = $(if ($State.PSObject.Properties.Name -contains 'run_attempt') { [int]$State.run_attempt } else { 0 })
+            run_directory = [string]$State.run_directory
+            commit = [string]$State.last_uploaded_commit
+        }
+        Add-Content -LiteralPath $EventsPath -Value ($event | ConvertTo-Json -Compress) -Encoding UTF8
+        $script:lastEventStatus = $status
+    } catch { }
 }
 
 function Read-AgentState {
@@ -233,6 +258,27 @@ function Complete-PendingUpload($State) {
         throw 'Pending-upload state does not point to a complete local report.'
     }
 
+    # Idempotency: if a verified upload receipt already exists for this run,
+    # promote the state instead of uploading the same evidence twice.
+    $pendingReceipt = Join-Path $pendingRun 'report\upload-receipt.json'
+    if (Test-Path -LiteralPath $pendingReceipt -PathType Leaf) {
+        try {
+            $receipt = Get-Content -LiteralPath $pendingReceipt -Raw -Encoding UTF8 | ConvertFrom-Json
+            $receiptCommit = [string]$receipt.commit_sha
+            if ([string]$receipt.schema -ceq 'lucid-snooker-upload-receipt-v1' -and
+                [string]$receipt.task_id -ceq [string]$State.current_task_id -and
+                [string]$receipt.repository -ceq $Repository -and
+                [string]$receipt.branch -ceq $ToolBranch -and
+                $receiptCommit -match '^[0-9a-f]{40}$') {
+                $State.status = 'COMPLETED'
+                $State.last_uploaded_commit = $receiptCommit
+                Save-AgentState $State
+                Write-AgentLog ("TASK_COMPLETED_FROM_EXISTING_RECEIPT task_id={0} commit={1}" -f $State.current_task_id, $receiptCommit)
+                return
+            }
+        } catch { }
+    }
+
     if (-not (Test-Path -LiteralPath (Join-Path $pendingRun 'report\evidence-bundle.zip') -PathType Leaf)) {
         Write-AgentLog 'REBUILDING_MISSING_EVIDENCE_BUNDLE'
         & $BundleScript -RunDirectory $pendingRun 2>&1 |
@@ -391,6 +437,7 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
 
             $receiptPath = Join-Path $runDirectory 'report\upload-receipt.json'
             $backfillCommit = ''
+            $usedReceipt = $false
 
             if (Test-Path -LiteralPath $receiptPath -PathType Leaf) {
                 $receiptItem = Get-Item -LiteralPath $receiptPath -Force
@@ -419,6 +466,13 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
                 }
 
                 Write-AgentLog ("BACKFILL_EXISTING_UPLOAD_RECEIPT_VERIFIED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
+                $usedReceipt = $true
+                $reconcileMarker = Join-Path $runDirectory 'report\reconcile-status.json'
+                if (Test-Path -LiteralPath $reconcileMarker -PathType Leaf) {
+                    # Already reconciled once; do not re-report the same
+                    # historical run every five polls.
+                    continue
+                }
             } else {
                 $bundleZip = Join-Path $runDirectory 'report\evidence-bundle.zip'
                 if (-not (Test-Path -LiteralPath $bundleZip -PathType Leaf)) {
@@ -451,6 +505,23 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
             $stateRecovered = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId $reportTaskId -CommitSha $backfillCommit
             if (-not $stateRecovered) {
                 Write-AgentLog ("BACKFILL_STATE_RECOVERY_NOT_APPLIED run={0} report_task_id={1}; see preceding SKIPPED_REASON entry" -f $candidate.Name, $reportTaskId)
+                if ($usedReceipt) {
+                    # The evidence is already on GitHub; only the local state
+                    # cannot be reconciled (historical/other task id). Record it
+                    # once so future polls stop re-reporting the same run.
+                    try {
+                        $reconcile = [pscustomobject]@{
+                            schema = 'lucid-run-reconcile-v1'
+                            task_id = $reportTaskId
+                            commit_sha = $backfillCommit
+                            state_recovery = 'NOT_APPLICABLE'
+                            note = 'Uploaded evidence verified; local state belongs to a different task id.'
+                            recorded_utc = [DateTime]::UtcNow.ToString('o')
+                        }
+                        $reconcile | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runDirectory 'report\reconcile-status.json') -Encoding UTF8
+                        Write-AgentLog ("BACKFILL_RECONCILE_MARKED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
+                    } catch { }
+                }
             }
         } catch {
             $safeMessage = ($_.Exception.Message -replace '[\r\n]+', ' ')
@@ -496,7 +567,7 @@ function Invoke-Task($Task, [int]$Attempt = 1) {
     Set-Content -LiteralPath (Join-Path $runDirectory 'task-instructions.md') -Value $instructionText -Encoding UTF8
 
     Write-AgentLog 'STAGING_A_B_SOURCE'
-    & $StageScript -RunDirectory $runDirectory -CommitA ([string]$Task.a_commit) -CommitB ([string]$Task.b_commit) 2>&1 |
+    & $StageScript -RunDirectory $runDirectory -CommitA ([string]$Task.a_commit) -CommitB ([string]$Task.b_commit) -Token $script:GitHubToken 2>&1 |
         Tee-Object -FilePath (Join-Path $runDirectory 'agent-staging.log') -Append
     if (-not $?) { throw 'A/B immutable source staging failed.' }
     if (Test-Path -LiteralPath $StopPath -PathType Leaf) {
@@ -658,8 +729,8 @@ try {
         Show-AgentError 'GitHub 凭据无法读取 Lucid Snooker 仓库。请检查是否已授权正确的 GitHub 账户。'
         exit 21
     }
-    $token = $null
-    Write-AgentLog 'GITHUB_AUTH_READ_CHECK_OK'
+    $script:GitHubToken = $token
+    Write-AgentLog ("GITHUB_AUTH_READ_CHECK_OK token_available={0}" -f (-not [string]::IsNullOrWhiteSpace($token)))
 
     $state = Read-AgentState
     if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
@@ -715,8 +786,12 @@ try {
                     if ([string]$state.current_task_id -eq [string]$task.task_id) {
                         $localStatus = [string]$state.status
                         if ($localStatus -eq 'COMPLETED') {
-                            Write-AgentLog ("TASK_ALREADY_COMPLETED task_id={0}" -f $task.task_id)
-                        } elseif ($localStatus -in @('DEFERRED_GAME_RUNNING','PAUSED_BY_USER','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED')) {
+                            $doneKey = [string]$task.task_id + '|COMPLETED'
+                            if ($doneKey -ne $script:lastNoRepeatKey) {
+                                Write-AgentLog ("TASK_ALREADY_COMPLETED task_id={0}" -f $task.task_id)
+                                $script:lastNoRepeatKey = $doneKey
+                            }
+                        } elseif ($localStatus -in @('DEFERRED_GAME_RUNNING','PAUSED_BY_USER','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED','CAPTURE_FAILED_RETRYABLE')) {
                             if (Test-GameRunning) {
                                 Write-AgentLog ("TASK_RETRY_DEFERRED_GAME_RUNNING task_id={0} status={1}" -f $task.task_id, $localStatus)
                             } else {
@@ -734,7 +809,11 @@ try {
                                 }
                             }
                         } else {
-                            Write-AgentLog ("TASK_NOT_REPEATED task_id={0} local_status={1}" -f $task.task_id, $localStatus)
+                            $noRepeatKey = [string]$task.task_id + '|' + $localStatus
+                            if ($noRepeatKey -ne $script:lastNoRepeatKey) {
+                                Write-AgentLog ("TASK_WAITING_FOR_MANUAL_REVIEW task_id={0} local_status={1}; not repeated, no automatic retry for this state" -f $task.task_id, $localStatus)
+                                $script:lastNoRepeatKey = $noRepeatKey
+                            }
                         }
                     } elseif ([string]$state.status -in @('CAPTURING','STAGING','CAPTURED_UPLOAD_PENDING')) {
                         Write-AgentLog ("TASK_WAITING_FOR_PREVIOUS_RUN task_id={0} status={1}" -f $state.current_task_id, $state.status)
@@ -748,15 +827,40 @@ try {
                 }
             }
         } catch {
-            $safeMessage = ($_.Exception.Message -replace '[\r\n]+',' ')
-            Write-AgentLog ("AGENT_ERROR type={0} message={1}" -f $_.Exception.GetType().Name, $safeMessage)
+            $exception = $_.Exception
+            $inner = $exception
+            while ($null -ne $inner.InnerException) { $inner = $inner.InnerException }
+            $safeMessage = ([string]$exception.Message -replace '[\r\n]+',' ')
+            $innerMessage = ([string]$inner.Message -replace '[\r\n]+',' ')
+            $statusCode = 0
+            try {
+                if ($null -ne $exception.Response) { $statusCode = [int]$exception.Response.StatusCode }
+            } catch { }
+            Write-AgentLog ("AGENT_ERROR type={0} http={1} message={2}" -f $exception.GetType().Name, $statusCode, $safeMessage)
             $state = Read-AgentState
             if ([string]$state.status -eq 'CAPTURED_UPLOAD_PENDING') {
                 Write-AgentLog 'UPLOAD_RETRY_PENDING_LOCAL_EVIDENCE_PRESERVED'
             } elseif ([string]$state.status -in @('STAGING','CAPTURING')) {
-                $state.status = 'CAPTURE_FAILED_PRESERVED'
-                Save-AgentState $state
-                Write-AgentLog 'TASK_ERROR_CAPTURE_FAILED_PRESERVED; no automatic retry for an unclassified capture error'
+                # Classify the failure instead of freezing every error forever.
+                # Network / quota / throttling failures get their own retryable
+                # state; identity or consistency failures stay preserved.
+                $retryable = $false
+                if ($exception.GetType().Name -in @('WebException','HttpRequestException','IOException','SocketException','TimeoutException')) { $retryable = $true }
+                if ($statusCode -in @(403, 408, 429, 500, 502, 503, 504)) { $retryable = $true }
+                if (($safeMessage + ' ' + $innerMessage) -match '超时|timed out|timeout|rate limit|429|403|暂时|temporarily') { $retryable = $true }
+                if ($retryable) {
+                    $state.status = 'CAPTURE_FAILED_RETRYABLE'
+                    $state | Add-Member -NotePropertyName last_error -NotePropertyValue $safeMessage -Force
+                    $state | Add-Member -NotePropertyName last_error_utc -NotePropertyValue ([DateTime]::UtcNow.ToString('o')) -Force
+                    Save-AgentState $state
+                    Write-AgentLog 'TASK_ERROR_CAPTURE_FAILED_RETRYABLE; a fresh attempt folder will retry automatically'
+                } else {
+                    $state.status = 'CAPTURE_FAILED_PRESERVED'
+                    $state | Add-Member -NotePropertyName last_error -NotePropertyValue $safeMessage -Force
+                    $state | Add-Member -NotePropertyName last_error_utc -NotePropertyValue ([DateTime]::UtcNow.ToString('o')) -Force
+                    Save-AgentState $state
+                    Write-AgentLog 'TASK_ERROR_CAPTURE_FAILED_PRESERVED; identity or consistency failure, no automatic retry'
+                }
             }
         }
 

@@ -16,11 +16,14 @@ $OverridePath = Join-Path $V03Root 'allow-game-override.request'
 $PidPath = Join-Path $V03Root 'agent.pid'
 $StatePath = Join-Path $V03Root 'state.json'
 $LogPath = Join-Path $V03Root 'agent.log'
+$NotifyStatePath = Join-Path $V03Root 'notify-watermark.json'
+$DoctorScript = Join-Path $V03Root 'Lucid-TestAgentV03-Doctor.ps1'
 $PowerShellExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $closingRequested = $false
 $closeReady = $false
 $script:lastNotificationKey = ''
 $script:wasAgentRunning = $false
+$script:trayIcon = $null
 
 if (-not (Test-Path -LiteralPath $V03Root -PathType Container)) {
     throw 'Lucid Snooker 自动测试代理 V0.3 尚未安装。'
@@ -54,6 +57,7 @@ function Get-FriendlyTaskStatus([string]$RawStatus, [bool]$AgentRunning, [bool]$
         'STOPPED_BEFORE_CAPTURE' { return '源码准备已结束，但采集尚未开始，任务已停止。' }
         'INTERRUPTED_PRESERVED' { return '上次运行中断，旧材料已保留，等待重新尝试。' }
         'CAPTURE_FAILED_PRESERVED' { return '本轮测试未成功；现场材料已保留，请打开材料查看错误。' }
+        'CAPTURE_FAILED_RETRYABLE' { return '本轮失败属于网络/配额类，代理会自动用新的尝试目录重试。' }
         'RETRY_LIMIT_REACHED' { return '自动重试次数已用尽；材料已保留，需要检查错误。' }
         'IDLE' { return '等待可执行的测试任务。' }
         default {
@@ -67,17 +71,31 @@ function Get-FriendlyTaskStatus([string]$RawStatus, [bool]$AgentRunning, [bool]$
     }
 }
 
-function Show-TaskNotice([string]$Title, [string]$Message, [bool]$Success) {
+function Show-NoticeOnce([string]$Key, [string]$Title, [string]$Message, [bool]$Success) {
+    # Non-modal by design. A modal MessageBox raised from the 1.5s timer tick re-
+    # enters itself (the dialog pumps messages, the tick fires again, the de-dup
+    # key is written only after the dialog closes) and stacks popups forever.
     try {
-        if ($Success) {
-            [System.Media.SystemSounds]::Asterisk.Play()
-            $icon = [System.Windows.Forms.MessageBoxIcon]::Information
-        } else {
-            [System.Media.SystemSounds]::Exclamation.Play()
-            $icon = [System.Windows.Forms.MessageBoxIcon]::Warning
+        if (-not ($Success)) { [System.Media.SystemSounds]::Exclamation.Play() } else { [System.Media.SystemSounds]::Asterisk.Play() }
+        $lastKey = ''
+        if (Test-Path -LiteralPath $NotifyStatePath -PathType Leaf) {
+            try {
+                $notifyState = Get-Content -LiteralPath $NotifyStatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $lastKey = [string]$notifyState.last_key
+            } catch { $lastKey = '' }
         }
-        [System.Windows.Forms.MessageBox]::Show($form, $Message, $Title,
-            [System.Windows.Forms.MessageBoxButtons]::OK, $icon) | Out-Null
+        if ($Key -ceq $lastKey) { return }
+        $stateRecord = [pscustomobject]@{
+            last_key = $Key
+            last_notice_utc = [DateTime]::UtcNow.ToString('o')
+        }
+        $stateRecord | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $NotifyStatePath -Encoding UTF8
+        if ($null -ne $script:trayIcon) {
+            $script:trayIcon.BalloonTipTitle = $Title
+            $script:trayIcon.BalloonTipText = $Message
+            $script:trayIcon.BalloonTipIcon = $(if ($Success) { [System.Windows.Forms.ToolTipIcon]::Info } else { [System.Windows.Forms.ToolTipIcon]::Warning })
+            $script:trayIcon.ShowBalloonTip(10000)
+        }
     } catch { }
 }
 
@@ -143,39 +161,22 @@ function Update-Panel {
     if (-not $running -and $rawStatus -in @('STAGING','CAPTURING')) { $phaseStatus.ForeColor = [System.Drawing.Color]::Firebrick }
 
     $noticeKey = $taskId + '|' + $rawStatus
-    if (-not [string]::IsNullOrWhiteSpace($taskId) -and $noticeKey -ne $script:lastNotificationKey) {
+    if (-not [string]::IsNullOrWhiteSpace($taskId)) {
         if ($rawStatus -eq 'COMPLETED') {
-            $nl = [Environment]::NewLine
-            $message = '测试已全部完成，报告和证据已经上传 GitHub。' + $nl + $nl +
-                '任务：' + $taskId + $nl + 'GitHub 提交：' + $commit + $nl + $nl +
-                '本机材料：' + $runDirectory + $nl + $nl +
-                '可点击“打开最近测试材料”查看截图和报告。'
-            Show-TaskNotice -Title 'Lucid Snooker：测试已完成' -Message $message -Success $true
-            $script:lastNotificationKey = $noticeKey
+            $message = '测试已全部完成，报告和证据已经上传 GitHub。GitHub 提交：' + $commit + '。本机材料：' + $runDirectory
+            Show-NoticeOnce -Key $noticeKey -Title 'Lucid Snooker：测试已完成' -Message $message -Success $true
         } elseif ($rawStatus -in @('CAPTURE_FAILED_PRESERVED','RETRY_LIMIT_REACHED')) {
-            $nl = [Environment]::NewLine
-            $message = '本轮测试没有成功完成，代理已保留现场材料。' + $nl + $nl +
-                '任务：' + $taskId + $nl + '当前状态：' + $rawStatus + $nl +
-                '材料目录：' + $runDirectory + $nl + $nl +
-                '请点击“打开最近测试材料”查看 agent 日志；不要删除该目录。'
-            Show-TaskNotice -Title 'Lucid Snooker：测试需要检查' -Message $message -Success $false
-            $script:lastNotificationKey = $noticeKey
+            $message = '本轮测试未成功，现场材料已保留（' + $rawStatus + '）。材料目录：' + $runDirectory + '。请打开最近测试材料查看 agent 日志。'
+            Show-NoticeOnce -Key $noticeKey -Title 'Lucid Snooker：测试需要检查' -Message $message -Success $false
         }
     }
 
     if (-not $running -and $script:wasAgentRunning -and
-        $rawStatus -notin @('COMPLETED','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED','IDLE','DEFERRED_GAME_RUNNING','PAUSED_BY_USER','CAPTURE_FAILED_PRESERVED','RETRY_LIMIT_REACHED') -and
+        $rawStatus -notin @('COMPLETED','STOPPED_BY_USER','STOPPED_BEFORE_CAPTURE','INTERRUPTED_PRESERVED','IDLE','DEFERRED_GAME_RUNNING','PAUSED_BY_USER','CAPTURE_FAILED_PRESERVED','CAPTURE_FAILED_RETRYABLE','RETRY_LIMIT_REACHED') -and
         -not [string]::IsNullOrWhiteSpace($taskId)) {
         $exitKey = $taskId + '|UNEXPECTED_AGENT_EXIT|' + $rawStatus
-        if ($script:lastNotificationKey -ne $exitKey) {
-            $nl = [Environment]::NewLine
-            $message = '自动测试代理意外停止，不能视为测试完成。' + $nl + $nl +
-                '任务：' + $taskId + $nl + '最后状态：' + $rawStatus + $nl +
-                '材料目录：' + $runDirectory + $nl + $nl +
-                '请保留材料目录并检查运行记录。'
-            Show-TaskNotice -Title 'Lucid Snooker：代理意外停止' -Message $message -Success $false
-            $script:lastNotificationKey = $exitKey
-        }
+        $message = '自动测试代理意外停止，不能视为测试完成。最后状态：' + $rawStatus + '。材料目录：' + $runDirectory
+        Show-NoticeOnce -Key $exitKey -Title 'Lucid Snooker：代理意外停止' -Message $message -Success $false
     }
     $script:wasAgentRunning = $running
 
@@ -209,12 +210,17 @@ function Request-AgentStop {
 }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Lucid Snooker — 自动测试代理 V0.3'
+$form.Text = 'Lucid Snooker — 自动测试代理 V0.3.1'
 $form.StartPosition = 'CenterScreen'
-$form.Size = New-Object System.Drawing.Size(760, 600)
-$form.MinimumSize = New-Object System.Drawing.Size(760, 600)
+$form.Size = New-Object System.Drawing.Size(760, 700)
+$form.MinimumSize = New-Object System.Drawing.Size(760, 700)
 $form.MaximizeBox = $false
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+
+$script:trayIcon = New-Object System.Windows.Forms.NotifyIcon
+$script:trayIcon.Icon = [System.Drawing.SystemIcons]::Information
+$script:trayIcon.Text = 'Lucid Snooker 自动测试代理'
+$script:trayIcon.Visible = $true
 
 $header = New-Object System.Windows.Forms.Label
 $header.Text = 'Lucid Snooker 自动画质测试代理'
@@ -224,7 +230,7 @@ $header.Size = New-Object System.Drawing.Size(700, 36)
 $form.Controls.Add($header)
 
 $description = New-Object System.Windows.Forms.Label
-$description.Text = '手动启动后才会领取任务；启动前会要求确认当前没有在玩其他游戏。不会随 Windows 登录自动运行。'
+$description.Text = '手动启动后才会领取任务；启动前会要求确认当前没有在玩其他游戏。Windows 登录自启动已移除，只有这一个入口。'
 $description.Location = New-Object System.Drawing.Point(24, 60)
 $description.Size = New-Object System.Drawing.Size(700, 42)
 $form.Controls.Add($description)
@@ -299,12 +305,47 @@ $logBox.ScrollBars = 'Vertical'
 $logBox.Font = New-Object System.Drawing.Font('Consolas', 8.5)
 $form.Controls.Add($logBox)
 
+$doctorButton = New-Object System.Windows.Forms.Button
+$doctorButton.Text = '环境自检 Doctor'
+$doctorButton.Location = New-Object System.Drawing.Point(24, 492)
+$doctorButton.Size = New-Object System.Drawing.Size(210, 40)
+$form.Controls.Add($doctorButton)
+
+$doctorResult = New-Object System.Windows.Forms.Label
+$doctorResult.Text = '尚未自检。'
+$doctorResult.Location = New-Object System.Drawing.Point(248, 492)
+$doctorResult.Size = New-Object System.Drawing.Size(454, 40)
+$doctorResult.ForeColor = [System.Drawing.Color]::DimGray
+$form.Controls.Add($doctorResult)
+
 $hint = New-Object System.Windows.Forms.Label
 $hint.Text = '暂停会停止代理启动的 Godot 进程并保留材料；恢复会重新执行未完成的采集，或继续待上传报告。游戏检测覆盖默认关闭，开启后会忽略游戏进程，请谨慎使用。'
-$hint.Location = New-Object System.Drawing.Point(24, 492)
+$hint.Location = New-Object System.Drawing.Point(24, 540)
 $hint.Size = New-Object System.Drawing.Size(678, 60)
 $hint.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($hint)
+
+$doctorButton.Add_Click({
+    try {
+        $doctorResult.Text = '正在自检……'
+        $doctorResult.ForeColor = [System.Drawing.Color]::DimGray
+        $form.Refresh()
+        if (-not (Test-Path -LiteralPath $DoctorScript -PathType Leaf)) {
+            $doctorResult.Text = '自检脚本缺失：' + $DoctorScript
+            $doctorResult.ForeColor = [System.Drawing.Color]::Firebrick
+            return
+        }
+        $doctorOut = & $PowerShellExe -NoProfile -ExecutionPolicy Bypass -File $DoctorScript 2>&1
+        $doctorExit = $LASTEXITCODE
+        $summary = ($doctorOut | Where-Object { $_ -like 'DOCTOR_SUMMARY*' } | Select-Object -Last 1)
+        if ([string]::IsNullOrWhiteSpace([string]$summary)) { $summary = ($doctorOut | Select-Object -Last 1) }
+        $doctorResult.Text = [string]$summary
+        if ($doctorExit -eq 0) { $doctorResult.ForeColor = [System.Drawing.Color]::ForestGreen } else { $doctorResult.ForeColor = [System.Drawing.Color]::Firebrick }
+    } catch {
+        $doctorResult.Text = '自检执行失败：' + $_.Exception.Message
+        $doctorResult.ForeColor = [System.Drawing.Color]::Firebrick
+    }
+})
 
 # V03_USER_START_CONFIRMATION: explicit interactive opt-in is mandatory.
 $startButton.Add_Click({
@@ -393,7 +434,7 @@ $form.Add_FormClosing({
         }
     }
 })
-$form.Add_FormClosed({ $timer.Stop(); $timer.Dispose() })
+$form.Add_FormClosed({ $timer.Stop(); $timer.Dispose(); try { if ($null -ne $script:trayIcon) { $script:trayIcon.Visible = $false; $script:trayIcon.Dispose() } } catch { } })
 
 Update-Panel
 $timer.Start()
