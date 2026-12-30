@@ -260,8 +260,8 @@ var _aud_excite: = 0.0
 const AUD_ROWS: = 9
 const AUD_ROW_H: = [43.0, 44.0, 52.0, 53.0, 57.0, 60.0, 66.0, 69.0, 82.0]
 const AUD_ROW_W: = 1360.0
-const SOLO_COLS: = 4
-const SOLO_ROWS: = 3
+const SOLO_COLS: = 8
+const SOLO_ROWS: = 6
 
 func _make_crowd_mat(tex: Texture2D, mirror: bool, seed: float, dim: float) -> ShaderMaterial:
 	var mat: = ShaderMaterial.new()
@@ -396,6 +396,7 @@ func _build_audience() -> void :
 			var dim: = lerpf(0.38, 1.0, depth)
 			var tint: = Color(0.92 * dim, 0.96 * dim, 1.08 * dim)
 			var tint_top: = Color(0.60 * dim, 0.64 * dim, 0.80 * dim)
+			var row_seed: int = rng.randi_range(0, SOLO_COLS * SOLO_ROWS - 1)
 			for s in count:
 				var u: = (float(s) + 0.5) / float(count)
 				var pos: = ra.lerp(rb, u)
@@ -406,19 +407,26 @@ func _build_audience() -> void :
 				to_center = to_center.normalized()
 				var yaw: = atan2(to_center.x, to_center.z) + rng.randf_range( - 0.16, 0.16)
 				var basis: = Basis(Vector3.UP, yaw)
-				var hgt: = rng.randf_range(0.70, 0.80)
-				var wid: = hgt * 0.74
-				var cell: int = rng.randi_range(0, SOLO_COLS * SOLO_ROWS - 1)
+				var hgt: = rng.randf_range(0.82, 1.02)
+				var wid: = hgt * rng.randf_range(0.66, 0.76)
+				var cells: int = SOLO_COLS * SOLO_ROWS
+				var cell: int = (row_seed + s * 7 + k * 13) % cells
 				var cell_w: = 1.0 / float(SOLO_COLS)
-				var cu: = float(cell % SOLO_COLS) * cell_w + cell_w * 0.275
-				var cv: = float(int(cell / SOLO_COLS)) / float(SOLO_ROWS)
-				var du: = cell_w * 0.45
-				var dv: = 0.62 / float(SOLO_ROWS)
-				var l0: = pos + basis * Vector3( - wid * 0.5, 0.0, 0.0)
-				var r0: = pos + basis * Vector3(wid * 0.5, 0.0, 0.0)
+				var cell_h: = 1.0 / float(SOLO_ROWS)
+				var u_l: = float(cell % SOLO_COLS) * cell_w + cell_w * 0.16
+				var u_r: = u_l + cell_w * 0.66
+				var cv: = float(int(cell / SOLO_COLS)) * cell_h + cell_h * 0.04
+				var dv: = cell_h * 0.72
+				if rng.randf() < 0.5:
+					var swap_u: = u_l
+					u_l = u_r
+					u_r = swap_u
+				var sink: = 0.24
+				var l0: = pos + basis * Vector3( - wid * 0.5, - sink, 0.0)
+				var r0: = pos + basis * Vector3(wid * 0.5, - sink, 0.0)
 				var l1: = l0 + Vector3(0.0, hgt, 0.0)
 				var r1: = r0 + Vector3(0.0, hgt, 0.0)
-				for q in [[l0, Vector2(cu, cv + dv), tint], [r0, Vector2(cu + du, cv + dv), tint], [r1, Vector2(cu + du, cv), tint_top], [l0, Vector2(cu, cv + dv), tint], [r1, Vector2(cu + du, cv), tint_top], [l1, Vector2(cu, cv), tint_top]]:
+				for q in [[l0, Vector2(u_l, cv + dv), tint], [r0, Vector2(u_r, cv + dv), tint], [r1, Vector2(u_r, cv), tint_top], [l0, Vector2(u_l, cv + dv), tint], [r1, Vector2(u_r, cv), tint_top], [l1, Vector2(u_l, cv), tint_top]]:
 					solo.set_uv(q[1])
 					solo.set_color(q[2])
 					solo.add_vertex(q[0])
