@@ -127,11 +127,38 @@ func _process(delta: float) -> void :
 		for mat in walls:
 			mat.set_shader_parameter("blend", smoothstep(0.0, 2.0, elapsed))
 
+func _led_board_texture() -> Texture2D:
+	# 世锦赛式围屏：深藏青底板 + 金色赛事字标，替换原先的卡通插画贴图。
+	var vp: = SubViewport.new()
+	vp.size = Vector2i(640, 120)
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var bg: = ColorRect.new()
+	bg.color = Color("#080d18")
+	bg.size = Vector2(640, 120)
+	vp.add_child(bg)
+	var font: = SystemFont.new()
+	font.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
+	font.font_weight = 700
+	var label: = Label.new()
+	label.text = "LUCID SNOOKER"
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", 46)
+	label.add_theme_color_override("font_color", Color("#f2d7a3"))
+	label.position = Vector2(0, 30)
+	label.size = Vector2(640, 60)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vp.add_child(label)
+	add_child(vp)
+	return vp.get_texture()
+
 func _perimeter(rim: Array) -> void :
+	var board: = _led_board_texture()
 	for key in ["Home", "A", "B", "C"]:
 		posters.append(_print(key + (".jpg" if key in ["B"] else ".png"), Color.WHITE).albedo_texture)
 	var led: = Shader.new()
-	led.code = "\r\nshader_type spatial;\r\nrender_mode unshaded, fog_disabled, cull_disabled;\r\nuniform sampler2D prior : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform sampler2D poster : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform float span;\r\nuniform vec2 portion;\r\nuniform float blend = 1.;\r\nvec3 screen_image(sampler2D tex, vec2 coords){\r\n\tvec2 dims=vec2(textureSize(tex,0));\r\n\tfloat aspect=dims.x/dims.y;\r\n\tfloat count=max(1.,round(span/aspect));\r\n\tvec2 scale=vec2(count,1.);\r\n\tvec2 p=vec2(fract(coords.x*count),coords.y);\r\n\treturn textureGrad(tex,p,dFdx(coords)*scale,dFdy(coords)*scale).rgb;\r\n}\r\nvoid fragment(){\r\n\tfloat along=portion.x+UV.x*portion.y;\r\n\tvec2 st=vec2(FRONT_FACING?along:1.-along,UV.y);\r\n\tvec3 c=mix(screen_image(prior,st),screen_image(poster,st),blend);\r\n\tc=pow(max(c,vec3(0.)),vec3(1.40));\r\n\tc=mix(vec3(dot(c,vec3(.299,.587,.114))),c,.34)*.62;\r\n\tc*=vec3(.93,.96,1.05)*(.955+.045*sin(UV.y*620.));\r\n\tfloat edge=min(UV.y,1.-UV.y);\r\n\tc=mix(vec3(.02,.025,.045),c,smoothstep(.019,.022,edge));\r\n\tfloat d=abs(edge-.024);\r\n\tfloat aa=max(.001,fwidth(edge)*.6);\r\n\tALBEDO=mix(c+vec3(.018,.12,.42)*exp(-d*42.),vec3(.34,.64,.96),1.-smoothstep(.009-aa,.009+aa,d));\r\n}\r\n"
+	led.code = "\r\nshader_type spatial;\r\nrender_mode unshaded, fog_disabled, cull_disabled;\r\nuniform sampler2D prior : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform sampler2D poster : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform float span;\r\nuniform vec2 portion;\r\nuniform float blend = 1.;\r\nvec3 screen_image(sampler2D tex, vec2 coords){\r\n\tvec2 dims=vec2(textureSize(tex,0));\r\n\tfloat aspect=dims.x/dims.y;\r\n\tfloat count=max(1.,round(span/aspect));\r\n\tvec2 scale=vec2(count,1.);\r\n\tvec2 p=vec2(fract(coords.x*count),coords.y);\r\n\treturn textureGrad(tex,p,dFdx(coords)*scale,dFdy(coords)*scale).rgb;\r\n}\r\nvoid fragment(){\r\n\tfloat along=portion.x+UV.x*portion.y;\r\n\tvec2 st=vec2(FRONT_FACING?along:1.-along,UV.y);\r\n\tvec3 c=mix(screen_image(prior,st),screen_image(poster,st),blend);\r\n\tc=pow(max(c,vec3(0.)),vec3(1.40));\r\n\tc=mix(vec3(dot(c,vec3(.299,.587,.114))),c,.42)*.94;\r\n\tc*=vec3(.93,.96,1.05)*(.955+.045*sin(UV.y*620.));\r\n\tfloat edge=min(UV.y,1.-UV.y);\r\n\tc=mix(vec3(.02,.025,.045),c,smoothstep(.019,.022,edge));\r\n\tfloat d=abs(edge-.024);\r\n\tfloat aa=max(.001,fwidth(edge)*.6);\r\n\tALBEDO=mix(c+vec3(.018,.12,.42)*exp(-d*42.),vec3(.34,.64,.96),1.-smoothstep(.009-aa,.009+aa,d));\r\n}\r\n"
 
 
 
@@ -174,8 +201,8 @@ func _perimeter(rim: Array) -> void :
 		var width = a.distance_to(b)
 		var mat: = ShaderMaterial.new()
 		mat.shader = led
-		mat.set_shader_parameter("poster", posters[0])
-		mat.set_shader_parameter("prior", posters[0])
+		mat.set_shader_parameter("poster", board)
+		mat.set_shader_parameter("prior", board)
 		var extent: float = width
 		var start: = 0.0
 		if i >= 6:
@@ -186,7 +213,7 @@ func _perimeter(rim: Array) -> void :
 			if k == 1 or k == 2: start = other
 		mat.set_shader_parameter("portion", Vector2(start / extent, width / extent))
 		mat.set_shader_parameter("span", extent / 0.94)
-		walls.append(mat)
+
 		var quad: = QuadMesh.new()
 		quad.size = Vector2(width + 0.003, 0.94)
 		var face = _panel("Board" + str(i), quad, mat)
@@ -286,6 +313,10 @@ func _build_audience() -> void :
 	# 八面看台：6 面为 9 排真实克鲁斯堡现场观众，分别贴在 9 级真实阶梯上，
 	# 每个人独立呼吸、转头看球、鼓掌；入口两面保留蓝色通道。不再是整面视频墙或静态海报。
 	_aud_mats.clear()
+	var rng: = RandomNumberGenerator.new()
+	rng.seed = 20261231
+	var crowd_x: Array[Transform3D] = []
+	var crowd_dim: Array[float] = []
 	var audience: = load("res://media/audience/audience_rows.png") as Texture2D
 	if audience == null:
 		push_error("Missing audience row atlas")
@@ -338,8 +369,7 @@ func _build_audience() -> void :
 			continue
 		var mirror: = i in [0, 3, 4, 6]
 		var mat: = _make_crowd_mat(audience, mirror, float(i) * 1.73 + 0.37, 1.18)
-		var rows: = SurfaceTool.new()
-		rows.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# 真 3D 观众：按排生成坐姿人物的实例变换，朝向球台，越靠后排越沉入暗部。
 		for k in AUD_ROWS:
 			# k=0 最远一排（看台外沿高处），k=8 最近一排（靠球台）。
 			var t: = 1.0 - (float(k) + 0.5) / float(AUD_ROWS)
@@ -347,17 +377,24 @@ func _build_audience() -> void :
 			var right: = inner[j].lerp(outer[j], t)
 			var base_y: = FLOOR_Y + RUN * t + 0.012
 			var width: = Vector2(right.x - left.x, right.z - left.z).length()
-			var height: = minf(width * (AUD_ROW_H[k] / AUD_ROW_W) * 1.55, 0.86)
-			var l0: = Vector3(left.x, base_y, left.z)
-			var r0: = Vector3(right.x, base_y, right.z)
-			var l1: = Vector3(left.x, base_y + height, left.z)
-			var r1: = Vector3(right.x, base_y + height, right.z)
-			var row_uv: = (float(k) + 0.5) / float(AUD_ROWS)
-			for p in [[l0, Vector2(0, 0)], [r0, Vector2(1, 0)], [r1, Vector2(1, 1)], [l0, Vector2(0, 0)], [r1, Vector2(1, 1)], [l1, Vector2(0, 1)]]:
-				rows.set_uv(p[1])
-				rows.set_uv2(Vector2(row_uv, 0.0))
-				rows.add_vertex(p[0])
-		_panel("Audience%d" % i, rows.commit(), mat)
+			var count: int = maxi(3, int(round(width / 0.52)))
+			var dim: float = lerpf(0.40, 1.08, float(AUD_ROWS - 1 - k) / float(AUD_ROWS - 1))
+			for s in count:
+				var u: = (float(s) + 0.5) / float(count)
+				var pos: = left.lerp(right, u)
+				pos.y = base_y
+				var to_center: = Vector3( - pos.x, 0.0, - pos.z)
+				if to_center.length() < 0.001:
+					to_center = Vector3.BACK
+				to_center = to_center.normalized()
+				var yaw: = atan2(to_center.x, to_center.z) + rng.randf_range( - 0.34, 0.34)
+				var sc: = rng.randf_range(0.86, 1.16)
+				var lean: = rng.randf_range( - 0.10, 0.13)
+				var basis: = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lean)
+				basis = basis.scaled(Vector3(sc * rng.randf_range(0.94, 1.06), sc, sc))
+				pos += Basis(Vector3.UP, yaw) * Vector3(rng.randf_range( - 0.06, 0.06), 0.0, rng.randf_range( - 0.05, 0.05))
+				crowd_x.append(Transform3D(basis, pos))
+				crowd_dim.append(dim)
 		# 最前排下方的深色围挡/扶手，遮住看台与地面接缝并形成前后景层次。
 		var fa: = inner[i]
 		var fb: = inner[j]
@@ -373,6 +410,36 @@ func _build_audience() -> void :
 		for q in [p_a, p_b, p_c, p_a, p_c, p_d]:
 			edge.add_vertex(q)
 		_panel("Balcony%d" % i, edge.commit(), fascia)
+	_emit_crowd_3d(crowd_x, crowd_dim)
+
+func _emit_crowd_3d(xf: Array[Transform3D], dim: Array[float]) -> void :
+	if xf.is_empty():
+		return
+	var jacket_colours: Array[Color] = [Color("#14161a"), Color("#1b1f26"), Color("#22262e"), Color("#2b2f38"), Color("#3a3630"), Color("#4a3a30"), Color("#5a4632"), Color("#2a3a33"), Color("#6d2f2f"), Color("#8a8f96"), Color("#c4c8cd"), Color("#33465c")]
+	var trouser_colours: Array[Color] = [Color("#12141a"), Color("#1a1c22"), Color("#22262e"), Color("#2d2620"), Color("#0e1013")]
+	var skin_colours: Array[Color] = [Color("#d7b192"), Color("#c79a72"), Color("#a87a54"), Color("#e4c2a4"), Color("#8c6141")]
+	var hair_colours: Array[Color] = [Color("#141116"), Color("#241d18"), Color("#3a2a1c"), Color("#4c443c"), Color("#0e0c10"), Color("#6b6259")]
+	var mats: Array[Material] = []
+	for pair in [[0.94, 0.02], [0.95, 0.0], [0.62, 0.0], [0.88, 0.0]]:
+		var m: = StandardMaterial3D.new()
+		m.albedo_color = Color.WHITE
+		m.vertex_color_use_as_albedo = true
+		m.roughness = pair[0]
+		m.metallic_specular = 0.18
+		mats.append(m)
+	var parts: Array = [_crowd_torso_mesh(true), _crowd_legs_mesh(), _crowd_skin_mesh(), _crowd_hair_mesh()]
+	var palettes: Array = [jacket_colours, trouser_colours, skin_colours, hair_colours]
+	var labels: Array[String] = ["CrowdJackets", "CrowdTrousers", "CrowdSkin", "CrowdHair"]
+	for part_index in 4:
+		var colours: Array[Color] = []
+		var palette: Array = palettes[part_index]
+		for k in xf.size():
+			var base: Color = palette[(k * 7 + part_index * 3) % palette.size()]
+			var d: float = dim[k]
+			if part_index == 2:
+				d = pow(d, 0.55)
+			colours.append(Color(minf(1.0, base.r * d), minf(1.0, base.g * d), minf(1.0, base.b * d)))
+		_add_multimesh(self, labels[part_index], parts[part_index], xf, colours, mats[part_index])
 
 func _add_multimesh(parent: Node3D, label: String, mesh: ArrayMesh, transforms: Array[Transform3D], colors: Array[Color], mat: Material) -> void :
 	if transforms.is_empty():
@@ -681,7 +748,7 @@ func _carpet(rim: Array):
 			floor_mesh.set_normal(Vector3.UP)
 			floor_mesh.add_vertex(Vector3(v.x, FLOOR_Y, v.y))
 	var shader: = Shader.new()
-	shader.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nuniform int style=1;\r\nfloat line(float d,float w,float aa){return (1.-smoothstep(max(0.,w-aa),w+aa,abs(d)))*min(1.,w/aa);}\r\nfloat hash2(vec2 p){vec3 t=fract(p.xyx*.1031);t+=dot(t,t.yzx+33.33);return fract((t.x+t.y)*t.z);}\r\nfloat noise2(vec2 p){\r\n\tvec2 q=floor(p),f=fract(p);f=f*f*(3.-2.*f);\r\n\treturn mix(mix(hash2(q),hash2(q+vec2(1.,0.)),f.x),mix(hash2(q+vec2(0.,1.)),hash2(q+vec2(1.)),f.x),f.y)-.5;\r\n}\r\nvarying vec2 bed;\r\nfloat seg(vec2 p,vec2 a,vec2 b){\r\n\tvec2 v=b-a;\r\n\treturn length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));\r\n}\r\nvoid vertex(){bed=VERTEX.xz;}\r\nvoid fragment(){\r\n\tvec2 box=abs(bed)-vec2(.99,1.92);\r\n\tfloat d=length(max(box,vec2(0.)))+min(max(box.x,box.y),0.);\r\n\tfloat shadow=mix(.29,1.,smoothstep(-.28,.36,d));\r\n\tvec2 p=vec2(abs(bed.x),bed.y);\r\n\tfloat gap=min(seg(p,vec2(0.,-5.18),vec2(2.23,-5.18)),seg(p,vec2(3.8,-3.61),vec2(3.8,3.61)));\r\n\tgap=min(gap,min(seg(p,vec2(2.23,5.18),vec2(3.8,3.61)),seg(p,vec2(0.,5.18),vec2(2.23,5.18))));\r\n\tgap=min(gap,min(seg(p,vec2(2.23,-5.18),vec2(3.18,-5.67)),seg(p,vec2(3.8,-3.61),vec2(4.17,-4.68))));\r\n\tgap=min(gap,min(seg(p,vec2(3.18,-5.67),vec2(4.155,-6.645)),seg(p,vec2(4.17,-4.68),vec2(5.145,-5.655))));\r\n\tvec2 u=abs(bed);\r\n\tvec3 base=vec3(.044,.059,.102);\r\n\tfloat radius=length(bed/vec2(3.45,4.75));\r\n\tfloat pool=exp(-1.52*radius*radius);\r\n\tfloat nap=fract(52.982*fract(dot(floor(bed*212.),vec2(.06711,.00583))))-.5;\r\n\tfloat grain=nap*(1.-smoothstep(.002,.008,length(fwidth(bed))));\r\n\tfloat cloud=noise2(bed*3.)*.043+noise2(bed*27.)*.038+grain*.10;\r\n\tfloat aa=max(.003,length(fwidth(bed))*.62);\r\n\tfloat hem=max(u.x-3.02,u.y-3.99);\r\n\tvec3 cloth=base;\r\n\tif(style==0){\r\n\t\t// Indigo velvet, uninterrupted across the playing floor.\r\n\t\tcloth=mix(base,vec3(.167,.234,.344),pool)*(.98+cloud+.012*sin(bed.y*11.));\r\n\t}else if(style==1){\r\n\t\t// Cut corners echo the perimeter. A fine silver-blue double binding.\r\n\t\tfloat cut=max(hem,(u.x+u.y-6.25)*.707);\r\n\t\tfloat inset=1.-smoothstep(-.005,.005,cut);\r\n\t\tfloat stitch=line(cut+.09,.009,aa)+.48*line(cut+.135,.005,aa);\r\n\t\tcloth=mix(base,(vec3(.111,.148,.211)+vec3(.161,.165,.17)*pool)*(1.+cloud),inset);\r\n\t\tcloth+=vec3(.125,.17,.21)*stitch;\r\n\t}else if(style==2){\r\n\t\t// Claret theatre carpet, shaded border and narrow bronze piping.\r\n\t\tfloat inside=1.-smoothstep(-.01,.01,hem);\r\n\t\tvec3 red=mix(vec3(.16,.049,.089),vec3(.416,.091,.151),pool);\r\n\t\tred*=.76+.24*(1.-smoothstep(-.22,-.19,hem));\r\n\t\tcloth=mix(base,red*(1.+cloud),inside)+vec3(.29,.22,.126)*line(hem+.145,.009,aa);\r\n\t}else{\r\n\t\t// Dark petrol, alternating directional pile and a wide feathered edge.\r\n\t\tfloat h=max(u.x-3.04,u.y-4.08);\r\n\t\tfloat chevron=.015*sin(14.*(bed.y+.62*u.x));\r\n\t\tvec3 teal=mix(vec3(.048,.101,.15),vec3(.098,.286,.302),pool);\r\n\t\tcloth=mix(base,teal*(1.+cloud+chevron),1.-smoothstep(-.46,.16,h));\r\n\t}\r\n\tvec3 spill=vec3(.10,.052,.022)*exp(-gap*8.);\r\n\tif(!OUTPUT_IS_SRGB){cloth=pow(cloth,vec3(2.2));spill=pow(spill,vec3(1.6));}\r\n\tvec2 chair=vec2(abs(bed.x)-2.885,bed.y-3.765);\r\n\tvec2 local_seat=vec2(chair.x-chair.y,chair.x+chair.y)*.7071;\r\n\tshadow*=1.-.84*exp(-pow(length(local_seat/vec2(.55,.46)),3.));\r\n\tshadow*=1.-.8*exp(-pow(length(vec2(abs(bed.x)-2.10,bed.y-4.27))/.28,3.));\r\n\tALBEDO=cloth*shadow;\r\n\tEMISSION=cloth*shadow*.55+spill*.6;\r\n\tROUGHNESS=.98;\r\n\tSPECULAR=.06;\r\n}\r\n"
+	shader.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nuniform int style=1;\r\nfloat line(float d,float w,float aa){return (1.-smoothstep(max(0.,w-aa),w+aa,abs(d)))*min(1.,w/aa);}\r\nfloat hash2(vec2 p){vec3 t=fract(p.xyx*.1031);t+=dot(t,t.yzx+33.33);return fract((t.x+t.y)*t.z);}\r\nfloat noise2(vec2 p){\r\n\tvec2 q=floor(p),f=fract(p);f=f*f*(3.-2.*f);\r\n\treturn mix(mix(hash2(q),hash2(q+vec2(1.,0.)),f.x),mix(hash2(q+vec2(0.,1.)),hash2(q+vec2(1.)),f.x),f.y)-.5;\r\n}\r\nvarying vec2 bed;\r\nfloat seg(vec2 p,vec2 a,vec2 b){\r\n\tvec2 v=b-a;\r\n\treturn length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));\r\n}\r\nvoid vertex(){bed=VERTEX.xz;}\r\nvoid fragment(){\r\n\tvec2 box=abs(bed)-vec2(.99,1.92);\r\n\tfloat d=length(max(box,vec2(0.)))+min(max(box.x,box.y),0.);\r\n\tfloat shadow=mix(.29,1.,smoothstep(-.28,.36,d));\r\n\tvec2 p=vec2(abs(bed.x),bed.y);\r\n\tfloat gap=min(seg(p,vec2(0.,-5.18),vec2(2.23,-5.18)),seg(p,vec2(3.8,-3.61),vec2(3.8,3.61)));\r\n\tgap=min(gap,min(seg(p,vec2(2.23,5.18),vec2(3.8,3.61)),seg(p,vec2(0.,5.18),vec2(2.23,5.18))));\r\n\tgap=min(gap,min(seg(p,vec2(2.23,-5.18),vec2(3.18,-5.67)),seg(p,vec2(3.8,-3.61),vec2(4.17,-4.68))));\r\n\tgap=min(gap,min(seg(p,vec2(3.18,-5.67),vec2(4.155,-6.645)),seg(p,vec2(4.17,-4.68),vec2(5.145,-5.655))));\r\n\tvec2 u=abs(bed);\r\n\tvec3 base=vec3(.044,.059,.102);\r\n\tfloat radius=length(bed/vec2(3.45,4.75));\r\n\tfloat pool=exp(-1.52*radius*radius);\r\n\tfloat nap=fract(52.982*fract(dot(floor(bed*212.),vec2(.06711,.00583))))-.5;\r\n\tfloat grain=nap*(1.-smoothstep(.002,.008,length(fwidth(bed))));\r\n\tfloat cloud=noise2(bed*3.)*.043+noise2(bed*27.)*.038+grain*.10;\r\n\tfloat aa=max(.003,length(fwidth(bed))*.62);\r\n\tfloat hem=max(u.x-3.02,u.y-3.99);\r\n\tvec3 cloth=base;\r\n\tif(style==0){\r\n\t\t// Indigo velvet, uninterrupted across the playing floor.\r\n\t\tcloth=mix(base,vec3(.167,.234,.344),pool)*(.98+cloud+.012*sin(bed.y*11.));\r\n\t}else if(style==1){\r\n\t\t// Cut corners echo the perimeter. A fine silver-blue double binding.\r\n\t\tfloat cut=max(hem,(u.x+u.y-6.25)*.707);\r\n\t\tfloat inset=1.-smoothstep(-.005,.005,cut);\r\n\t\tfloat stitch=line(cut+.09,.009,aa)+.48*line(cut+.135,.005,aa);\r\n\t\tcloth=mix(base,(vec3(.111,.148,.211)+vec3(.161,.165,.17)*pool)*(1.+cloud),inset);\r\n\t\tcloth+=vec3(.125,.17,.21)*stitch;\r\n\t}else if(style==2){\r\n\t\t// Claret theatre carpet, shaded border and narrow bronze piping.\r\n\t\tfloat inside=1.-smoothstep(-.01,.01,hem);\r\n\t\tvec3 red=mix(vec3(.16,.049,.089),vec3(.416,.091,.151),pool);\r\n\t\tred*=.76+.24*(1.-smoothstep(-.22,-.19,hem));\r\n\t\tcloth=mix(base,red*(1.+cloud),inside)+vec3(.29,.22,.126)*line(hem+.145,.009,aa);\r\n\t}else{\r\n\t\t// Dark petrol, alternating directional pile and a wide feathered edge.\r\n\t\tfloat h=max(u.x-3.04,u.y-4.08);\r\n\t\tfloat chevron=.015*sin(14.*(bed.y+.62*u.x));\r\n\t\tvec3 teal=mix(vec3(.048,.101,.15),vec3(.098,.286,.302),pool);\r\n\t\tcloth=mix(base,teal*(1.+cloud+chevron),1.-smoothstep(-.46,.16,h));\r\n\t}\r\n\tvec3 spill=vec3(.10,.052,.022)*exp(-gap*8.);\r\n\tif(!OUTPUT_IS_SRGB){cloth=pow(cloth,vec3(2.2));spill=pow(spill,vec3(1.6));}\r\n\tvec2 chair=vec2(abs(bed.x)-2.885,bed.y-3.765);\r\n\tvec2 local_seat=vec2(chair.x-chair.y,chair.x+chair.y)*.7071;\r\n\tshadow*=1.-.84*exp(-pow(length(local_seat/vec2(.55,.46)),3.));\r\n\tshadow*=1.-.8*exp(-pow(length(vec2(abs(bed.x)-2.10,bed.y-4.27))/.28,3.));\r\n\tALBEDO=cloth*shadow;\r\n\tEMISSION=cloth*shadow*.70+spill*.72;\r\n\tROUGHNESS=.98;\r\n\tSPECULAR=.06;\r\n}\r\n"
 
 
 
@@ -816,7 +883,6 @@ func _seating():
 		pillow.position = Vector3(0, 0.451, - 0.159)
 		pillow.rotation = Vector3( - 0.27, 0.025, - 0.045)
 		pivot.add_child(pillow)
-		_build_chair_character(pillow, chair_index, theme)
 		var desk: = tea.duplicate() as Node3D
 		add_child(desk)
 		desk.position = Vector3(2.1 * side, FLOOR_Y - 0.018, 4.27)
@@ -828,26 +894,17 @@ func _color_vector(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
 func _chair_theme(index: int) -> Dictionary:
+	# 世锦赛选手座椅：深藏青绒面 + 暗木扶手 + 米色靠垫，不再是卡通角色造型。
 	if index == 0:
 		return {
-			"node_name": "PinkBeanChair",
-			"base": Color("#ee9fbe"),
-			"cushion": Color("#ffd9e7"),
-			"belly": Color("#fff5f7"),
-			"dark": Color("#402637"),
-			"accent": Color("#8057b8"),
-			"blush": Color("#f0719d"),
-			"tongue": Color("#ff8b91")
+			"node_name": "PlayerChairA",
+			"base": Color("#1f2d44"),
+			"cushion": Color("#16233a")
 		}
 	return {
-		"node_name": "WhiteYetiChair",
-		"base": Color("#cfdde7"),
-		"cushion": Color("#dfeaf2"),
-		"belly": Color("#c6dfef"),
-		"dark": Color("#2e526d"),
-		"accent": Color("#9ed8f2"),
-		"blush": Color("#b9e6f7"),
-		"nose": Color("#f2a93b")
+		"node_name": "PlayerChairB",
+		"base": Color("#22304a"),
+		"cushion": Color("#19263c")
 	}
 
 func _chair_ellipsoid(parent: Node3D, at: Vector3, half_size: Vector3, color: Color) -> MeshInstance3D:
