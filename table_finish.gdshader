@@ -64,7 +64,7 @@ void fragment(){
 		vec2 felt_uv=q*2.9;
 		if(kind==1){
 			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
-			c*=.780+.380*light_pool;
+			c*=.820+.300*light_pool;
 			c*=.995+.010*smoothstep(-.004,.048,edge);
 			c*=1.+.016*detail(q*vec2(8.,130.));
 			// 远景绒毛：detail() 在远距会被导数淡出，改用屏幕空间稳定颗粒，保证广角也能读出呢面
@@ -77,7 +77,7 @@ void fragment(){
 			c*=1.+(felt_luma-.126)*2.6;
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
 			c*=mix(1.,felt_ao_value,.06);
-			EMISSION=c*(.112+.078*light_pool)*vec3(.97,1.,.97);
+			EMISSION=c*(.078+.048*light_pool)*vec3(.97,1.,.97);
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
 			vec2 mark=vec2(-sign(pos.x)*pos.z/.112,(abs(pos.x)-1.812)/(.112*422./1320.))+.5;
