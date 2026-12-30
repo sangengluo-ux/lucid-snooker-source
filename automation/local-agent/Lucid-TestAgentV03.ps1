@@ -251,6 +251,53 @@ function Show-AgentError([string]$Message) {
     } catch { }
 }
 
+# One-shot completion notice so the user still learns a task finished even when
+# the control panel is closed. A small self-closing card is used instead of a
+# tray balloon because Windows notification settings often suppress balloons for
+# hidden console hosts. Shares notify-watermark.json with the panel so the same
+# event is never announced twice.
+function Show-CompletionToast([string]$TaskId, [string]$CommitSha) {
+    try {
+        $noticeKey = [string]$TaskId + '|COMPLETED'
+        $watermarkPath = Join-Path $V03Root 'notify-watermark.json'
+        if (Test-Path -LiteralPath $watermarkPath -PathType Leaf) {
+            try {
+                $watermark = Get-Content -LiteralPath $watermarkPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ([string]$watermark.last_key -ceq $noticeKey) { return }
+            } catch { }
+        }
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        [pscustomobject]@{
+            last_key = $noticeKey
+            last_notice_utc = [DateTime]::UtcNow.ToString('o')
+        } | ConvertTo-Json | Set-Content -LiteralPath $watermarkPath -Encoding UTF8
+        $noticeScript = Join-Path $V03Root 'Show-LucidTaskNotice.ps1'
+        if (Test-Path -LiteralPath $noticeScript -PathType Leaf) {
+            $noticeArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $noticeScript + '" -TaskId "' + $TaskId + '" -Seconds 10'
+            if (-not [string]::IsNullOrWhiteSpace($CommitSha)) { $noticeArgs += ' -CommitSha "' + $CommitSha + '"' }
+            $noticeProcInfo = New-Object System.Diagnostics.ProcessStartInfo
+            $noticeProcInfo.FileName = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $noticeProcInfo.Arguments = $noticeArgs
+            $noticeProcInfo.UseShellExecute = $false
+            $noticeProcInfo.CreateNoWindow = $true
+            [void][System.Diagnostics.Process]::Start($noticeProcInfo)
+        } else {
+            $toast = New-Object System.Windows.Forms.NotifyIcon
+            $toast.Icon = [System.Drawing.SystemIcons]::Information
+            $toast.Text = 'Lucid Snooker 自动测试代理'
+            $toast.Visible = $true
+            $toast.ShowBalloonTip(5000, 'Lucid Snooker：测试已完成', $TaskId, [System.Windows.Forms.ToolTipIcon]::Info)
+            Start-Sleep -Seconds 6
+            $toast.Visible = $false
+            $toast.Dispose()
+        }
+        Write-AgentLog ("COMPLETION_TOAST_SHOWN task_id={0}" -f $TaskId)
+    } catch {
+        Write-AgentLog ("COMPLETION_TOAST_FAILED task_id={0} message={1}" -f $TaskId, ($_.Exception.Message -replace '[\r\n]+', ' '))
+    }
+}
+
 function Complete-PendingUpload($State) {
     $pendingRun = [string]$State.run_directory
     if ([string]::IsNullOrWhiteSpace($pendingRun) -or
@@ -274,6 +321,7 @@ function Complete-PendingUpload($State) {
                 $State.last_uploaded_commit = $receiptCommit
                 Save-AgentState $State
                 Write-AgentLog ("TASK_COMPLETED_FROM_EXISTING_RECEIPT task_id={0} commit={1}" -f $State.current_task_id, $receiptCommit)
+                Show-CompletionToast -TaskId ([string]$State.current_task_id) -CommitSha $receiptCommit
                 return
             }
         } catch { }
@@ -287,7 +335,7 @@ function Complete-PendingUpload($State) {
     }
 
     Write-AgentLog ("RETRYING_EVIDENCE_UPLOAD task_id={0}" -f $State.current_task_id)
-    & $UploadScript -RunDirectory $pendingRun 2>&1 |
+    & $UploadScript -RunDirectory $pendingRun -Token $script:GitHubToken 2>&1 |
         Tee-Object -FilePath (Join-Path $pendingRun 'agent-upload.log') -Append
     if (-not $?) { throw 'GitHub evidence upload retry failed; local files remain preserved.' }
 
@@ -298,6 +346,7 @@ function Complete-PendingUpload($State) {
     $State.last_uploaded_commit = $match.Groups[1].Value
     Save-AgentState $State
     Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} commit={1}" -f $State.current_task_id, $State.last_uploaded_commit)
+    Show-CompletionToast -TaskId ([string]$State.current_task_id) -CommitSha ([string]$State.last_uploaded_commit)
 }
 
 function Complete-BackfillState([string]$RunDirectory, [string]$ReportTaskId, [string]$CommitSha) {
@@ -364,6 +413,7 @@ function Complete-BackfillState([string]$RunDirectory, [string]$ReportTaskId, [s
     $currentState.last_uploaded_commit = $CommitSha
     Save-AgentState $currentState
     Write-AgentLog ("CURRENT_TASK_COMPLETED_FROM_VERIFIED_BACKFILL task_id={0} commit={1}" -f $currentState.current_task_id, $CommitSha)
+    Show-CompletionToast -TaskId ([string]$currentState.current_task_id) -CommitSha $CommitSha
     return $true
 }
 
@@ -483,7 +533,7 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
                     }
                 }
 
-                & $UploadScript -RunDirectory $runDirectory 2>&1 |
+                & $UploadScript -RunDirectory $runDirectory -Token $script:GitHubToken 2>&1 |
                     Tee-Object -FilePath (Join-Path $runDirectory 'agent-upload.log') -Append
                 if (-not $?) {
                     throw "Backfill evidence upload failed for $($candidate.Name)."
@@ -505,20 +555,23 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
             $stateRecovered = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId $reportTaskId -CommitSha $backfillCommit
             if (-not $stateRecovered) {
                 Write-AgentLog ("BACKFILL_STATE_RECOVERY_NOT_APPLIED run={0} report_task_id={1}; see preceding SKIPPED_REASON entry" -f $candidate.Name, $reportTaskId)
-                if ($usedReceipt) {
-                    # The evidence is already on GitHub; only the local state
-                    # cannot be reconciled (historical/other task id). Record it
-                    # once so future polls stop re-reporting the same run.
+            }
+            if ($usedReceipt) {
+                # The evidence is already on GitHub. Record the reconciliation
+                # once so later polls stop re-reporting the same historical run,
+                # whether or not the local state could be promoted.
+                $reconcileMarker = Join-Path $runDirectory 'report\reconcile-status.json'
+                if (-not (Test-Path -LiteralPath $reconcileMarker -PathType Leaf)) {
                     try {
                         $reconcile = [pscustomobject]@{
                             schema = 'lucid-run-reconcile-v1'
                             task_id = $reportTaskId
                             commit_sha = $backfillCommit
-                            state_recovery = 'NOT_APPLICABLE'
-                            note = 'Uploaded evidence verified; local state belongs to a different task id.'
+                            state_recovery = $(if ($stateRecovered) { 'ALREADY_COMPLETED' } else { 'NOT_APPLICABLE' })
+                            note = $(if ($stateRecovered) { 'Uploaded evidence verified; local state already reflected this commit.' } else { 'Uploaded evidence verified; local state belongs to a different task id.' })
                             recorded_utc = [DateTime]::UtcNow.ToString('o')
                         }
-                        $reconcile | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runDirectory 'report\reconcile-status.json') -Encoding UTF8
+                        $reconcile | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $reconcileMarker -Encoding UTF8
                         Write-AgentLog ("BACKFILL_RECONCILE_MARKED run={0} commit={1}" -f $candidate.Name, $backfillCommit)
                     } catch { }
                 }
@@ -688,7 +741,7 @@ function Invoke-Task($Task, [int]$Attempt = 1) {
     if (-not $?) { throw 'Evidence bundle creation failed; capture files are preserved for upload retry.' }
 
     Write-AgentLog 'UPLOADING_EVIDENCE_TO_GITHUB'
-    & $UploadScript -RunDirectory $runDirectory 2>&1 |
+    & $UploadScript -RunDirectory $runDirectory -Token $script:GitHubToken 2>&1 |
         Tee-Object -FilePath (Join-Path $runDirectory 'agent-upload.log') -Append
     if (-not $?) { throw 'GitHub evidence upload failed; completed local evidence is preserved for upload retry.' }
 
@@ -699,6 +752,7 @@ function Invoke-Task($Task, [int]$Attempt = 1) {
     $state.last_uploaded_commit = $commitMatch.Groups[1].Value
     Save-AgentState $state
     Write-AgentLog ("TASK_COMPLETED_AND_UPLOADED task_id={0} attempt={1} commit={2}" -f $taskId, $Attempt, $state.last_uploaded_commit)
+    Show-CompletionToast -TaskId $taskId -CommitSha ([string]$state.last_uploaded_commit)
 }
 
 try {

@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string]$RunDirectory
+    [string]$RunDirectory,
+    [string]$Token = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -185,10 +186,34 @@ foreach ($entry in $filesToUpload) {
 }
 if ($totalBytes -gt 90000000) { throw 'Total upload exceeds the 90 MB safety cap.' }
 
-$token = Get-GitHubTokenFromCredentialManager
+# The agent already holds a verified token; prefer it over a second
+# credential-manager lookup, which can silently fail in non-interactive hosts.
+if ([string]::IsNullOrWhiteSpace($token)) { $token = Get-GitHubTokenFromCredentialManager }
 if ([string]::IsNullOrWhiteSpace($token)) {
     throw 'GITHUB_AUTH_REQUIRED: No GitHub write credential was found in Windows Git Credential Manager or GitHub CLI. Authorize this PC once; no test evidence was uploaded.'
 }
+
+# Idempotency pre-check: when the remote report.json for this task already has
+# exactly the same Git blob as the local report, the evidence is already on
+# GitHub. Reuse the existing commit instead of creating a duplicate one.
+try {
+    $localReportBytes = [IO.File]::ReadAllBytes((Join-Path $RunPath 'report\report.json'))
+    $localReportBlob = Get-GitBlobSha1 $localReportBytes
+    $alreadyOnGitHub = $false
+    try {
+        $remoteReport = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/contents/automation/local-agent/reports/' + $taskId + '/report.json?ref=' + [Uri]::EscapeDataString($Branch)) -Token $token
+        if ([string]$remoteReport.sha -ceq $localReportBlob) { $alreadyOnGitHub = $true }
+    } catch { }
+    if ($alreadyOnGitHub) {
+        $commitList = Invoke-GitHubApi -Method Get -Uri ($ApiRoot + '/commits?path=automation/local-agent/reports/' + $taskId + '/report.json&sha=' + [Uri]::EscapeDataString($Branch) + '&per_page=1') -Token $token
+        $existingCommit = @($commitList) | Select-Object -First 1
+        if ($null -ne $existingCommit -and [string]$existingCommit.sha -match '^[0-9a-f]{40}$') {
+            Write-Output ('GITHUB_EVIDENCE_PREEXISTING task_id={0} commit={1}' -f $taskId, [string]$existingCommit.sha)
+            Write-Output ('GITHUB_EVIDENCE_COMMIT=' + [string]$existingCommit.sha)
+            return
+        }
+    }
+} catch { }
 
 $repoInfo = Invoke-GitHubApi -Method Get -Uri $ApiRoot -Token $token
 if ($repoInfo.full_name -cne $Repository) { throw 'Authenticated GitHub repository identity did not match the fixed repository.' }

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Lucid Snooker 自动测试代理 V0.3.1 — 环境自检 Doctor
 # 只读检查：不改任何状态、不启动代理、不删除任何目录。
 [CmdletBinding()]
@@ -28,7 +28,7 @@ function Fail([string]$Code, [string]$Message) { $script:failures++; Report 'FAI
 function Warn([string]$Code, [string]$Message) { $script:warnings++; Report 'WARN' $Code $Message }
 function Ok([string]$Code, [string]$Message) { Report 'OK' $Code $Message }
 
-Write-Output '=== Lucid Snooker V0.3.1 Doctor ==='
+Write-Output '=== Lucid Snooker V0.3.2 Doctor ==='
 Write-Output ("time_utc={0}" -f [DateTime]::UtcNow.ToString('o'))
 
 # 1 install integrity

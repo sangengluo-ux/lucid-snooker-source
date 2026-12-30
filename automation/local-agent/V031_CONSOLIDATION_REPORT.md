@@ -107,3 +107,40 @@ staging 日志：`GITHUB_RATE_LIMIT core=5000/5000 authMode=token`，A/B 各 56 
 - 自启动恢复：`_legacy\legacy-run-key-20261230-185734.reg` 导回注册表。
 - 旧的 v0.2 快捷方式在 `_legacy\desktop\`。
 - 代理停止：写入 `v0.3\stop.request`（内容 `stop-agent-v03`），代理每 5 秒检查一次。
+
+## 7. V0.3.2 增量（同日补完剩余缺口）
+
+版本号：安装清单 `version=0.3.2`，文件 16 项，全部 blob 与磁盘一致（`DOCTOR MANIFEST OK`）。
+
+### 完成通知（面板关闭也能收到）
+- 新增独立脚本 `Show-LucidTaskNotice.ps1`：屏幕上方居中的深色卡片，显示“测试已完成，证据已上传 GitHub / 任务名 / commit 前 8 位”，10 秒自动关闭，可手动关闭。
+- 由代理在任务完成（新采集上传、回执幂等推进、回填状态恢复三种路径）时拉起；与面板共用 `notify-watermark.json` 水位，同一事件只弹一次。
+- 关键实现细节：必须用 `ProcessStartInfo` + `CreateNoWindow` 拉起（`powershell.exe -WindowStyle Hidden` 会让 WinForms 窗口不可见），且卡片不能放在屏幕右下角（在隐藏主机会被遮挡），改为顶部居中。
+- 实测：`COMPLETION_TOAST_SHOWN` 写入日志，截图确认卡片真实显示，水位记录 `stage29...|COMPLETED`。
+
+### 上传前远端回执预检查
+- `Upload-LucidVisualEvidence.ps1` 上传前先算本地 `report.json` 的 Git blob SHA，与远端同路径 blob 比对；一致则直接复用已有提交，输出 `GITHUB_EVIDENCE_PREEXISTING` + `GITHUB_EVIDENCE_COMMIT=<sha>` 并成功退出，不再产生重复证据提交。
+- 同时新增 `-Token` 参数：代理把已验证的令牌直接传入，不再每次依赖 Git Credential Manager（在无控制台主机里会失败）。
+- 实测：对 Stage 29 已上传的 run 运行，返回 `commit=51fddf4899c3b0...`，远端分支头未变（无重复提交）。
+
+### 回填噪声收敛
+- 已上传回执、且本地状态已是同一提交的 run，现在也会写 `report\reconcile-status.json`（`state_recovery=ALREADY_COMPLETED`），不再每轮回填重复报 `BACKFILL_STATE_RECOVERY_ALREADY_COMPLETED`。
+
+### 编码修复
+- `New-LucidVisualReport.ps1`、`New-LucidEvidenceBundle.ps1`、`Lucid-TestAgentV03-Doctor.ps1` 原为无 BOM 的 UTF-8，PowerShell 5.1 按 ANSI 解析导致 `REPORT.md` 里 em dash 变成 `鈥?`。现在统一保存为 UTF-8 BOM，后续报告不再乱码（不影响已有报告哈希与内容）。
+
+### 自检结果（V0.3.2）
+```
+OK   MANIFEST   version=0.3.2 all blobs match
+OK   AGENT      running pid=14508
+OK   GAME       no Godot process
+OK   STATE      COMPLETED stage29 attempt=2 commit=51fddf48
+OK   QUEUE      queued stage29（与本地完成态并存，属已知状态）
+OK   GITHUB_AUTH / GITHUB_QUOTA 4965/5000
+WARN LOG_ERRORS（仅历史 403 记录）/ LEGACY_V02（保留回滚）
+DOCTOR_SUMMARY PASS failures=0 warnings=2
+```
+
+### 仍存在
+- 队列里的 `status=queued` 需要你或 ChatGPT 在队列仓更新（代理每会话只报一次 `TASK_ALREADY_COMPLETED`，不会重复执行）。
+- `report.json` 仍不含 p99 与 >10ms 帧数（Stage 29 文档未要求）。
