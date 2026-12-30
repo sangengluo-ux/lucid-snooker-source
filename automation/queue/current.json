@@ -1,6 +1,6 @@
 {
     "schema_version":  1,
-    "status":  "queued",
+    "status":  "completed",
     "task_id":  "stage31-ball-scale-capture-baseline-ab-20261230",
     "task_type":  "visual_ab",
     "stage":  31,
@@ -9,5 +9,10 @@
     "a_commit":  "a97503602ce48181ee59a5d6e34089ca1d24ac8f",
     "b_commit":  "ea5d8e5ecd787df9430905f558fd7454649b6a8b",
     "instructions_path":  "visual_audit/STAGE31_INSTRUCTIONS.md",
-    "note":  "Stage 31: no material variable. A restores approved coat_amount 0.22 baseline (Stage 30 kept A); B adds one comment line only. A and B must render pixel-identical on the primary broadcast capture and on 6 new ball-scale views (w1, cw, sr, r1, colors, panorama). Diagnostic only."
+    "report_path":  "visual_audit/STAGE31_REPORT.md",
+    "evidence_commit":  "558a7c75d6b2f3ab8969cba2be7917128a40954c",
+    "report_commit":  "b0e6b86da088403ef3494e0710c3d9bb4ad562f5",
+    "outcome":  "CAPTURE_BASELINE_OK",
+    "completed_utc":  "2026-12-30T13:13:08Z",
+    "note":  "Stage 31 done: 7/7 images byte-identical between A and B, ball-scale views usable. White core identified as softbox specular plateau (7.35% of ball at 255, 325 pure-white px), red only 0.85% -\u003e coat params cannot move it. Baseline park at coat_amount 0.22. Next suggested axes: softbox_gain / lamp specular. No parameter adopted, no Stage 32 started."
 }
