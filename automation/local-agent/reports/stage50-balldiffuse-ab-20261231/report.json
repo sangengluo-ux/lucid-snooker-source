@@ -1,0 +1,323 @@
+﻿{
+    "schema_version":  1,
+    "report_type":  "LucidSnooker-v0.2-local-evidence-inventory",
+    "created_utc":  "2026-12-30T23:18:44.3787949Z",
+    "status":  "READY_FOR_VISUAL_REVIEW",
+    "task":  {
+                 "task_id":  "stage50-balldiffuse-ab-20261231",
+                 "stage":  50,
+                 "source_repository":  "sangengluo-ux/lucid-snooker-source",
+                 "source_branch":  "visual/broadcast-ultra",
+                 "a_commit":  "4e0c21c3d8669e4eec6e1312b7e0c1c27d77746b",
+                 "b_commit":  "236bec3564a99242fbcfccde5efddb668cf943ba"
+             },
+    "capture_summary":  {
+                            "a_count":  7,
+                            "b_count":  7,
+                            "paired_count":  7,
+                            "only_in_a":  [
+
+                                          ],
+                            "only_in_b":  [
+
+                                          ],
+                            "pairs":  [
+                                          {
+                                              "name":  "lucid_visual_capture.png",
+                                              "a_sha256":  "0484236e53e33081c7cbe98d534e69aebc6963fd71236344217f426a167acda8",
+                                              "b_sha256":  "e3588850d606e4a678c8bd48adab9f28159bea1a8772f094c84ab01651c3eba8",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/colors.png",
+                                              "a_sha256":  "5f176f2b2f5a590d4f99776a58396941caceacd7b3b95759c0deb253f7bfe7e5",
+                                              "b_sha256":  "bace628a6d0fd5874346a29f338c872a3b01ed915b23134d8b1a35eec921f36d",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/cw.png",
+                                              "a_sha256":  "1a026595f0d0619c90545c85acd6d7364e8bdb80c4ef1127f4087ce910543eb0",
+                                              "b_sha256":  "d3a960d0fec5a9860151c27dfad5364c3b01f100f96af53b8f20b6aa3242ec7e",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/panorama.png",
+                                              "a_sha256":  "edcd39139bb915f5439370880e85ef6417e59a4dcd92b3128c3db9c57cb8c6c8",
+                                              "b_sha256":  "b7534a234a495020a67caf618e6aedf2b5c85cfdd3f42c423e7ccb0cd1d4ffa5",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/r1.png",
+                                              "a_sha256":  "23067b6a708ee49095d8a0273ff0161275d28bdcbd60d230ecec42c8aaaed97b",
+                                              "b_sha256":  "d4d2c56c05cbcd05b695d545870d0a75bb26001eaf8c72d4874eeb89b1a72cec",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/sr.png",
+                                              "a_sha256":  "1cb4c7b93411826d4e016eb71e94e7249017697c5bd8a9ff3bfcffcc8f7f6f07",
+                                              "b_sha256":  "cc64635d533ce87a7146b72ada9a1b5c385232056ea8cd18f4afacd1a37976bd",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          },
+                                          {
+                                              "name":  "views/w1.png",
+                                              "a_sha256":  "17f02ea8ceef984046ac59171508df3a2cd9e02793a74e451b97a8eeb4f78f46",
+                                              "b_sha256":  "dcdbc499956db556052e1d6667a7ce62debd474b66b479b7d587b746b188dae5",
+                                              "a_width":  1920,
+                                              "a_height":  1080,
+                                              "b_width":  1920,
+                                              "b_height":  1080,
+                                              "dimensions_match":  true,
+                                              "byte_identical":  false
+                                          }
+                                      ]
+                        },
+    "screenshots":  {
+                        "a":  [
+                                  {
+                                      "name":  "views/colors.png",
+                                      "relative_path":  "A/captures/views/colors.png",
+                                      "bytes":  2421849,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "5f176f2b2f5a590d4f99776a58396941caceacd7b3b95759c0deb253f7bfe7e5"
+                                  },
+                                  {
+                                      "name":  "views/cw.png",
+                                      "relative_path":  "A/captures/views/cw.png",
+                                      "bytes":  2393457,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "1a026595f0d0619c90545c85acd6d7364e8bdb80c4ef1127f4087ce910543eb0"
+                                  },
+                                  {
+                                      "name":  "views/panorama.png",
+                                      "relative_path":  "A/captures/views/panorama.png",
+                                      "bytes":  1922092,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "edcd39139bb915f5439370880e85ef6417e59a4dcd92b3128c3db9c57cb8c6c8"
+                                  },
+                                  {
+                                      "name":  "views/r1.png",
+                                      "relative_path":  "A/captures/views/r1.png",
+                                      "bytes":  2158529,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "23067b6a708ee49095d8a0273ff0161275d28bdcbd60d230ecec42c8aaaed97b"
+                                  },
+                                  {
+                                      "name":  "views/sr.png",
+                                      "relative_path":  "A/captures/views/sr.png",
+                                      "bytes":  2731512,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "1cb4c7b93411826d4e016eb71e94e7249017697c5bd8a9ff3bfcffcc8f7f6f07"
+                                  },
+                                  {
+                                      "name":  "views/w1.png",
+                                      "relative_path":  "A/captures/views/w1.png",
+                                      "bytes":  2779830,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "17f02ea8ceef984046ac59171508df3a2cd9e02793a74e451b97a8eeb4f78f46"
+                                  },
+                                  {
+                                      "name":  "lucid_visual_capture.png",
+                                      "relative_path":  "A/captures/lucid_visual_capture.png",
+                                      "bytes":  1814232,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "0484236e53e33081c7cbe98d534e69aebc6963fd71236344217f426a167acda8"
+                                  }
+                              ],
+                        "b":  [
+                                  {
+                                      "name":  "views/colors.png",
+                                      "relative_path":  "B/captures/views/colors.png",
+                                      "bytes":  2422114,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "bace628a6d0fd5874346a29f338c872a3b01ed915b23134d8b1a35eec921f36d"
+                                  },
+                                  {
+                                      "name":  "views/cw.png",
+                                      "relative_path":  "B/captures/views/cw.png",
+                                      "bytes":  2393989,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "d3a960d0fec5a9860151c27dfad5364c3b01f100f96af53b8f20b6aa3242ec7e"
+                                  },
+                                  {
+                                      "name":  "views/panorama.png",
+                                      "relative_path":  "B/captures/views/panorama.png",
+                                      "bytes":  1922170,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "b7534a234a495020a67caf618e6aedf2b5c85cfdd3f42c423e7ccb0cd1d4ffa5"
+                                  },
+                                  {
+                                      "name":  "views/r1.png",
+                                      "relative_path":  "B/captures/views/r1.png",
+                                      "bytes":  2158581,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "d4d2c56c05cbcd05b695d545870d0a75bb26001eaf8c72d4874eeb89b1a72cec"
+                                  },
+                                  {
+                                      "name":  "views/sr.png",
+                                      "relative_path":  "B/captures/views/sr.png",
+                                      "bytes":  2732994,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "cc64635d533ce87a7146b72ada9a1b5c385232056ea8cd18f4afacd1a37976bd"
+                                  },
+                                  {
+                                      "name":  "views/w1.png",
+                                      "relative_path":  "B/captures/views/w1.png",
+                                      "bytes":  2779665,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "dcdbc499956db556052e1d6667a7ce62debd474b66b479b7d587b746b188dae5"
+                                  },
+                                  {
+                                      "name":  "lucid_visual_capture.png",
+                                      "relative_path":  "B/captures/lucid_visual_capture.png",
+                                      "bytes":  1814268,
+                                      "width":  1920,
+                                      "height":  1080,
+                                      "sha256":  "e3588850d606e4a678c8bd48adab9f28159bea1a8772f094c84ab01651c3eba8"
+                                  }
+                              ]
+                    },
+    "logs":  {
+                 "a":  [
+                           {
+                               "name":  "godot.log",
+                               "relative_path":  "A/logs/godot.log",
+                               "bytes":  1389,
+                               "sha256":  "297f24695b1eebefc957d9bd742fbcfc33463ce0192db0d8601a38bad52ad898"
+                           },
+                           {
+                               "name":  "import.log",
+                               "relative_path":  "A/logs/import.log",
+                               "bytes":  4635,
+                               "sha256":  "c6b375a54fefc4252d5ce4fd44d23c6aa237ac9ce59e477227a6f6136c1aed33"
+                           }
+                       ],
+                 "b":  [
+                           {
+                               "name":  "godot.log",
+                               "relative_path":  "B/logs/godot.log",
+                               "bytes":  1389,
+                               "sha256":  "891ceac13e17afbb81a2806c3ddddfee0710fa2e8b80224ebb0cef31419797a0"
+                           },
+                           {
+                               "name":  "import.log",
+                               "relative_path":  "B/logs/import.log",
+                               "bytes":  4635,
+                               "sha256":  "c6b375a54fefc4252d5ce4fd44d23c6aa237ac9ce59e477227a6f6136c1aed33"
+                           }
+                       ]
+             },
+    "capture_metadata":  {
+                             "a":  {
+                                       "sha256":  "e2bd3f7c53501fde71f36a8b3cd7643bf360e983f5c2b2d0fe88e86d21459c0e",
+                                       "width":  1920,
+                                       "height":  1080,
+                                       "camera_fov":  45,
+                                       "camera_position":  [
+                                                               0.0,
+                                                               2.59999990463257,
+                                                               -4.59999990463257
+                                                           ],
+                                       "mean_frame_ms":  5.46426666666667,
+                                       "p95_frame_ms":  5.612,
+                                       "p99_frame_ms":  5.691,
+                                       "p95_recomputed_frame_ms":  5.612,
+                                       "max_frame_ms":  5.76,
+                                       "frames_over_10ms":  0,
+                                       "frames_over_16_67ms":  0,
+                                       "mean_fps":  183.007173881216,
+                                       "p05_fps":  178.189593727726,
+                                       "performance_sample_count":  120,
+                                       "ball_count":  22
+                                   },
+                             "b":  {
+                                       "sha256":  "1ea16cc966d4a28201f76971867b517245a429b338e84a1885d5d55c24109d6a",
+                                       "width":  1920,
+                                       "height":  1080,
+                                       "camera_fov":  45,
+                                       "camera_position":  [
+                                                               0.0,
+                                                               2.59999990463257,
+                                                               -4.59999990463257
+                                                           ],
+                                       "mean_frame_ms":  5.459,
+                                       "p95_frame_ms":  5.607,
+                                       "p99_frame_ms":  5.704,
+                                       "p95_recomputed_frame_ms":  5.607,
+                                       "max_frame_ms":  5.737,
+                                       "frames_over_10ms":  0,
+                                       "frames_over_16_67ms":  0,
+                                       "mean_fps":  183.183733284484,
+                                       "p05_fps":  178.348492955235,
+                                       "performance_sample_count":  120,
+                                       "ball_count":  22
+                                   }
+                         },
+    "pixel_audit":  {
+                        "status":  "PIXEL_AUDIT_COMPLETED_NOT_VISUALLY_ACCEPTED",
+                        "width":  1920,
+                        "height":  1080,
+                        "mean_absolute_channel_difference":  0.0061799125514403292,
+                        "changed_pixel_fraction_over_8":  0.0007277199074074074,
+                        "white_ball_clipped_fraction_a":  0.208955223880597,
+                        "white_ball_clipped_fraction_b":  0.2537313432835821,
+                        "red_balls_mean_clipped_fraction_a":  0,
+                        "red_balls_mean_clipped_fraction_b":  0.15286774436415534,
+                        "sha256":  "0358dfb0c7e5bd4d8fcee273d7a274437784ff951af685efa15cfdc55f39e8a4"
+                    },
+    "problems":  [
+
+                 ],
+    "interpretation":  "Quantitative evidence inventory and pixel metrics only. Metrics do not constitute a subjective visual-quality judgement, game correctness pass, online subsystem validation, or automatic A/B winner decision.",
+    "safety":  {
+                   "scope":  "This report-builder execution only; earlier workflow steps are not represented.",
+                   "godot_launched":  false,
+                   "game_source_modified":  false,
+                   "network_accessed":  false,
+                   "credentials_read":  false,
+                   "report_uploaded":  false,
+                   "files_deleted":  false
+               }
+}
