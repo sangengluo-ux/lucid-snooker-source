@@ -10,6 +10,10 @@ its determinism. **No material parameter is tested here.**
 
 ## Commit pair
 
+- A commit: `a97503602ce48181ee59a5d6e34089ca1d24ac8f`
+- B commit: `ea5d8e5ecd787df9430905f558fd7454649b6a8b`
+- Branch: `visual/broadcast-ultra`
+
 - A: this commit restores the approved `coat_amount = 0.22` baseline (Stage 30 kept A and rejected
   `0.16`; the branch tip still carried the rejected value, so A cleans that up).
 - B: A plus one comment line inside the ball material block. **Zero render change by design.**
