@@ -50,6 +50,7 @@ jobs:
             (Join-Path $root 'Upgrade-LucidTestAgentV022.ps1'),
             (Join-Path $root 'Start-LucidVisualPreview.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03.ps1'),
+            (Join-Path $root 'Apply-LucidTestAgentV03RecoveryRepair.ps1'),
             (Join-Path $root 'Lucid-TestAgentV03-Control.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03MaintenanceFix.ps1'),
             (Join-Path $root 'Apply-LucidTestAgentV03EmptyLogBundleFix.ps1'),
@@ -298,7 +299,31 @@ jobs:
           if ($agentV03 -notmatch [regex]::Escape("`$PausePath = Join-Path `$Root 'pause.request'")) {
             throw 'V0.3 orchestrator pause marker does not match the shared run-control reader.'
           }
+          $backfillStateCount = [regex]::Matches($agentV03, '(?m)^function Complete-BackfillState').Count
+          $backfillEvidenceCount = [regex]::Matches($agentV03, '(?m)^function Complete-BackfillEvidence').Count
+          $taskFunctionCount = [regex]::Matches($agentV03, '(?m)^function Invoke-Task').Count
+          $agentLoopCount = [regex]::Matches($agentV03, 'AGENT_START mode=AUTOMATED_VISUAL_AB_POLL_UPLOAD').Count
+          if ($backfillStateCount -ne 1 -or $backfillEvidenceCount -ne 1 -or $taskFunctionCount -ne 1 -or $agentLoopCount -ne 1) {
+            throw 'V0.3 orchestrator contains duplicated state recovery, backfill, task, or agent-loop definitions.'
+          }
+          if ($agentV03 -match '(?m)^\s*\$null\s*=\s*Complete-BackfillState') {
+            throw 'V0.3 orchestrator discards the backfill state recovery result.'
+          }
+          foreach ($marker in @('BACKFILL_STATE_RECOVERY_SKIPPED_REASON=TASK_ID_MISMATCH', 'BACKFILL_STATE_RECOVERY_SKIPPED_REASON=STATUS_NOT_RECOVERABLE', 'BACKFILL_STATE_RECOVERY_SKIPPED_REASON=RUN_DIRECTORY_MISMATCH', 'BACKFILL_STATE_RECOVERY_RUN_PATH_RECONCILED', 'BACKFILL_STATE_RECOVERY_ALREADY_COMPLETED', 'BACKFILL_STATE_RECOVERY_NOT_APPLIED')) {
+            if ($agentV03 -notmatch [regex]::Escape($marker)) { throw "V0.3 backfill recovery diagnostics are missing: $marker" }
+          }
+          Write-Host 'V03_BACKFILL_STATE_RECOVERY_STATIC_INVARIANTS_OK'
           Write-Host 'V03_PAUSE_MARKER_PATH_ALIGNED_OK'
+
+          $recoveryUpdaterPath = Join-Path $root 'Apply-LucidTestAgentV03RecoveryRepair.ps1'
+          $recoveryUpdater = Get-Content -LiteralPath $recoveryUpdaterPath -Raw
+          if ($recoveryUpdater -match '(?i)Invoke-Expression|ScriptBlock::Create|Start-Process|Stop-Process|Register-ScheduledTask|sc\.exe\s+create|HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|EOS|practice\.tscn|online\.gd|update_service|D:\\Godot\\projects|Remove-Item.*-Recurse') {
+            throw 'V0.3 recovery updater contains a prohibited process, startup, deletion, EOS, or protected-project primitive.'
+          }
+          foreach ($marker in @('d143ee08d7cdd5d5e02c0b62040f65fdecc10ef9', 'f13ee17a93cdbff29eff5b4b8827a34cd63a5f60', 'LucidSnookerTestAgent\\v0.3', 'Mutex]::OpenExisting', 'stop.request', 'WaitOne', 'Get-GitBlobSha1', 'File]::Replace', 'Parser]::ParseFile', 'V03_RECOVERY_UPDATE_OK', 'V03_AGENT_NOT_STARTED=true')) {
+            if ($recoveryUpdater -notmatch [regex]::Escape($marker)) { throw "V0.3 recovery updater is missing required safety marker: $marker" }
+          }
+          Write-Host 'V03_RECOVERY_UPDATER_STATIC_SAFETY_OK'
 
           Write-Host 'V03_AUTOMATED_QUEUE_CAPTURE_UPLOAD_STATIC_SAFETY_OK'
 
