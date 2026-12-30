@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage40c-nearfelt-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T20:55:49.4958170Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/REPORT.md",
+                      "bytes":  3915,
+                      "sha256":  "c33e648fe67d1230ea96004bfcf2ba15b7c447d747945a332adf5713f7d8c768"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/report.json",
+                      "bytes":  20299,
+                      "sha256":  "0e273d0550de3cc3392e308e6fb46d62261f1c888b9534d2cd5a00229dc98f98"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/pixel-audit.json",
+                      "bytes":  20474,
+                      "sha256":  "faa7820f45d60ab27064cfb695231eb945f6c173f481feaabb49f6be3c266fad"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34998643,
+                      "sha256":  "5696bbb0a7887288c197c99e0c7f61ae64b30fac5d7e6fa1bcd3707cfa7f9a5f"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  918508,
+                      "sha256":  "77eb88d389ad3a4b3bcf13a0205134dbcd54e90c0235e048a854dbeb5bbf5e07"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage40c-nearfelt-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  918692,
+                      "sha256":  "978b8197046a58d71a14c5f2ff2eb89ce23630d1a25c833f62267c06a2873e1e"
+                  }
+              ]
+}
