@@ -8,13 +8,13 @@ render_mode cull_back, depth_draw_opaque;
 uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
-uniform vec3 key_color : source_color = vec3(1.0, 0.95, 0.86);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.38;
-uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
-uniform float sky_gain : hint_range(0.0, 1.5) = 0.38;
+uniform vec3 key_color : source_color = vec3(1.0, 0.96, 0.82);
+uniform float key_gain : hint_range(0.0, 3.0) = 1.62;
+uniform vec3 sky_color : source_color = vec3(0.34, 0.37, 0.40);
+uniform float sky_gain : hint_range(0.0, 1.5) = 0.20;
 
 uniform vec3 felt_tint : source_color = vec3(0.14, 0.60, 0.16);
-uniform float bounce_gain : hint_range(0.0, 1.5) = 1.05;
+uniform float bounce_gain : hint_range(0.0, 3.0) = 1.15;
 
 uniform vec3 rim_color : source_color = vec3(0.42, 0.55, 0.86);
 uniform float rim_gain : hint_range(0.0, 1.0) = 0.10;
@@ -25,7 +25,7 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 20.0) = 6.0;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 6.7;
 uniform float spark_power : hint_range(20.0, 4000.0) = 900.0;
 uniform float spark_gain : hint_range(0.0, 8.0) = 0.35;
 
@@ -73,7 +73,7 @@ void fragment() {
 
 	vec3 diffuse = key_color * key * key_gain
 		+ sky_color * sky * sky_gain
-		+ mix(felt_tint, key_color, 0.30) * bounce * bounce_gain;
+		+ mix(felt_tint, key_color, 0.22) * bounce * bounce_gain;
 	diffuse *= ao;
 
 	// 顶部灯架：克鲁斯堡用的是「条形灯 + 一层白扩散布」（BBC 1978 年 John Crowther 设计），
