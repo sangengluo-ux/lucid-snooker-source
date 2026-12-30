@@ -64,7 +64,7 @@ func _ready() -> void :
 		resin.set_shader_parameter("base_color", Color(color))
 		resin.set_shader_parameter("resin_roughness", 0.20)
 		resin.set_shader_parameter("coat_amount", 0.22)
-		resin.set_shader_parameter("coat_roughness", 0.30)
+		resin.set_shader_parameter("coat_roughness", 0.17)
 		resin.set_shader_parameter("softbox_gain", 0.78)
 		resin.set_shader_parameter("albedo_gain", 0.98)
 		resin.set_shader_parameter("fill_glow", 0.002)
