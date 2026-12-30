@@ -1,4 +1,4 @@
-extends Node3D
+﻿extends Node3D
 
 const Table: = preload("res://table_physics.gd")
 const R: = Table.BALL_RADIUS
@@ -291,6 +291,7 @@ func _light_room() -> void :
 	key.shadow_enabled = true
 	key.shadow_bias = 0.003
 	key.shadow_normal_bias = 0.012
+	key.light_angular_distance = 3.5
 	add_child(key)
 	var fill: = DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-36, 135, 0)
@@ -312,8 +313,8 @@ func _light_room() -> void :
 		lamp.spot_angle_attenuation = 0.3
 		lamp.shadow_enabled = true
 		# Broadcast soft-source tuning: soften the hard CG shadow edge without adding more lights.
-		lamp.light_size = 0.22
-		lamp.shadow_blur = 1.0
+		lamp.light_size = 1.40
+		lamp.shadow_blur = 2.0
 		lamp.shadow_bias = 0.0035
 		lamp.shadow_normal_bias = 0.014
 	var probe: = ReflectionProbe.new()
@@ -374,14 +375,9 @@ func show_balls(balls: Array[Table.Ball]) -> void :
 	while ball_nodes.size() < balls.size():
 		var holder: = Node3D.new()
 		add_child(holder)
-		var sphere: = SphereMesh.new()
-		sphere.radius = R
-		sphere.height = R * 2.0
-		sphere.radial_segments = 96
-		sphere.rings = 64
-		_mesh(holder, Vector3.UP * R, sphere, ball_materials[0])
+		_mesh(holder, Vector3.UP * R, _ball_mesh(96, 128), ball_materials[0])
 		var shadow: = PlaneMesh.new()
-		shadow.size = Vector2.ONE * R * 3.6
+		shadow.size = Vector2.ONE * R * 3.0
 		var contact_material: = shadow_material.duplicate() as ShaderMaterial
 		var contact: = _mesh(holder, Vector3.UP * 0.0008, shadow, contact_material)
 		contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1344,3 +1340,35 @@ func toggle_pocket_debug(model: Table) -> void :
 	node.name = "PocketDebug"
 	node.mesh = lines
 	add_child(node)
+
+func _ball_mesh(p_rings: int, p_segments: int) -> ArrayMesh:
+	var verts: = PackedVector3Array()
+	var norms: = PackedVector3Array()
+	var idx: = PackedInt32Array()
+	for r in range(p_rings + 1):
+		var phi: = lerpf(-PI * 0.5, PI * 0.5, float(r) / float(p_rings))
+		for s in range(p_segments + 1):
+			var theta: = TAU * float(s) / float(p_segments)
+			var dir: = Vector3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
+			verts.append(dir * R)
+			norms.append(dir)
+	for r in range(p_rings):
+		for s in range(p_segments):
+			var i0: = r * (p_segments + 1) + s
+			var i1: = i0 + 1
+			var i2: = i0 + p_segments + 1
+			var i3: = i2 + 1
+			idx.append(i0)
+			idx.append(i1)
+			idx.append(i2)
+			idx.append(i1)
+			idx.append(i3)
+			idx.append(i2)
+	var arr: = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m: = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m

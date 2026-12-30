@@ -1,4 +1,4 @@
-extends Node3D
+﻿extends Node3D
 
 const EventType: = preload("res://event_type.gd")
 
@@ -393,7 +393,7 @@ func _build_audience() -> void :
 			var width: = Vector2(rb.x - ra.x, rb.z - ra.z).length()
 			var count: int = maxi(3, int(round(width / 0.50)))
 			var depth: = float(k) / float(AUD_ROWS - 1)
-			var dim: = lerpf(0.38, 1.0, depth)
+			var dim: = lerpf(0.26, 1.0, pow(depth, 0.75))
 			var tint: = Color(0.92 * dim, 0.96 * dim, 1.08 * dim)
 			var tint_top: = Color(0.60 * dim, 0.64 * dim, 0.80 * dim)
 			var row_seed: int = rng.randi_range(0, SOLO_COLS * SOLO_ROWS - 1)
