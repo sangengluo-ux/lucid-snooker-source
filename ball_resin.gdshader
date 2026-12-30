@@ -9,9 +9,9 @@ uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
 uniform vec3 key_color : source_color = vec3(1.0, 0.95, 0.86);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.22;
+uniform float key_gain : hint_range(0.0, 3.0) = 1.34;
 uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
-uniform float sky_gain : hint_range(0.0, 1.5) = 0.50;
+uniform float sky_gain : hint_range(0.0, 1.5) = 0.56;
 
 uniform vec3 felt_tint : source_color = vec3(0.14, 0.60, 0.16);
 uniform float bounce_gain : hint_range(0.0, 1.5) = 0.88;
