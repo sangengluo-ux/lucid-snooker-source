@@ -229,6 +229,12 @@ try {
             $metadataProblems.Add("Capture metadata schema or fixed capture contract is invalid for $side.")
             continue
         }
+        $samples = @($meta.performance_samples | ForEach-Object { [double]$_ } | Sort-Object)
+        $sampleCount = $samples.Count
+        $rank99 = [Math]::Min($sampleCount - 1, [Math]::Max(0, [int][Math]::Ceiling(0.99 * $sampleCount) - 1))
+        $rank95 = [Math]::Min($sampleCount - 1, [Math]::Max(0, [int][Math]::Ceiling(0.95 * $sampleCount) - 1))
+        $over10 = @($samples | Where-Object { $_ -gt 10.0 }).Count
+        $over167 = @($samples | Where-Object { $_ -gt 16.67 }).Count
         $captureMetadata[$side] = [pscustomobject]@{
             sha256 = (Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256).Hash.ToLowerInvariant()
             width = [int]$meta.width
@@ -237,6 +243,11 @@ try {
             camera_position = @($meta.camera_position)
             mean_frame_ms = [double]$meta.performance.mean_frame_ms
             p95_frame_ms = [double]$meta.performance.p95_frame_ms
+            p99_frame_ms = [double]$samples[$rank99]
+            p95_recomputed_frame_ms = [double]$samples[$rank95]
+            max_frame_ms = [double]$samples[$sampleCount - 1]
+            frames_over_10ms = [int]$over10
+            frames_over_16_67ms = [int]$over167
             mean_fps = [double]$meta.performance.mean_fps
             p05_fps = [double]$meta.performance.p05_fps
             performance_sample_count = [int]$meta.performance.sample_count
@@ -432,6 +443,10 @@ try {
         $lines.Add(('- Mean FPS A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.mean_fps, $captureMetadata.B.mean_fps))
         $lines.Add(('- P05 FPS estimate A/B: {0:N1} / {1:N1}' -f $captureMetadata.A.p05_fps, $captureMetadata.B.p05_fps))
         $lines.Add(('- P95 frame time A/B: {0:N2} ms / {1:N2} ms' -f $captureMetadata.A.p95_frame_ms, $captureMetadata.B.p95_frame_ms))
+        $lines.Add(('- P99 frame time A/B: {0:N2} ms / {1:N2} ms' -f $captureMetadata.A.p99_frame_ms, $captureMetadata.B.p99_frame_ms))
+        $lines.Add(('- Max frame time A/B: {0:N2} ms / {1:N2} ms' -f $captureMetadata.A.max_frame_ms, $captureMetadata.B.max_frame_ms))
+        $lines.Add(('- Frames over 10 ms A/B: {0} / {1} of {2} / {3}' -f $captureMetadata.A.frames_over_10ms, $captureMetadata.B.frames_over_10ms, $captureMetadata.A.performance_sample_count, $captureMetadata.B.performance_sample_count))
+        $lines.Add(('- Frames over 16.67 ms A/B: {0} / {1}' -f $captureMetadata.A.frames_over_16_67ms, $captureMetadata.B.frames_over_16_67ms))
     }
     $lines.Add('')
     $lines.Add('## Issues')

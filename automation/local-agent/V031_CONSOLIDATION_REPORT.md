@@ -143,4 +143,29 @@ DOCTOR_SUMMARY PASS failures=0 warnings=2
 
 ### 仍存在
 - 队列里的 `status=queued` 需要你或 ChatGPT 在队列仓更新（代理每会话只报一次 `TASK_ALREADY_COMPLETED`，不会重复执行）。
+
+## 8. 补完性能字段（V0.3.3）
+
+之前 `report.json` 只有 mean / p05 FPS 与 p95 帧时间，缺 p99 和“超过 10ms 的帧数”。现在由代理从每帧毫秒样本（120 帧）自行派生，游戏侧采集代码完全未改：
+
+- `p99_frame_ms`、`max_frame_ms`
+- `frames_over_10ms`、`frames_over_16_67ms`
+- 附带 `p95_recomputed_frame_ms`，用于交叉校验游戏侧上报的 p95 是否一致
+
+在 Stage 29 的真实采样上复算（A=0.17 / B=0.30）：
+
+| 指标 | A | B |
+|---|---|---|
+| P95 帧时间 | 4.08 ms | 3.76 ms |
+| P99 帧时间 | 4.31 ms | 3.82 ms |
+| 最大帧时间 | 4.42 ms | 3.84 ms |
+| >10ms 帧数 | 0 / 120 | 0 / 120 |
+| >16.67ms 帧数 | 0 / 120 | 0 / 120 |
+
+自算 p95（4.076 / 3.764）与采集侧上报值完全吻合，说明派生逻辑正确；这条也说明 Stage 29 两档都没有掉帧风险。
+
+验证方式：在代理运行根内建临时合成目录跑一遍报告生成器，确认 `REPORT.md` 出现新行、`report.json` 出现新字段，验证后已删除临时目录（运行根仍为 9 个）。安装清单随之为 `version=0.3.3`，`DOCTOR_SUMMARY PASS failures=0 warnings=2`。
+
+### 仍存在
+- 队列 `status=queued` 仍需你在队列仓更新为 completed。
 - `report.json` 仍不含 p99 与 >10ms 帧数（Stage 29 文档未要求）。
