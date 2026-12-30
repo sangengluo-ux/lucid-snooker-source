@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage52-contract-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T23:29:53.3014609Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/REPORT.md",
+                      "bytes":  3914,
+                      "sha256":  "5a21d8171ce53f228fe00413475031f9aeccdbde5a84cd3291c0e427bbd80b80"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/report.json",
+                      "bytes":  20276,
+                      "sha256":  "16e8d484909b033817ffa1d5fbb6acd4adcf05e5f310db5cbf178f40d11fe63a"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/pixel-audit.json",
+                      "bytes":  19971,
+                      "sha256":  "aa465752b91df62a1e96c6bff03a428552edfc9bb5dc1cdb66b9c9df7d535cb8"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34318102,
+                      "sha256":  "4c7fbe0a4fe6d01cc69e2ece2d639a152004e8c8597aa4ad2f4dfbf96cdbd207"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  934919,
+                      "sha256":  "3d6cadffe9b6d5cd429842e3c8c66ba0d3b807ded5d495b4e88946029933610b"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage52-contract-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  943990,
+                      "sha256":  "e62b112b2c9baee2da0980884ace6033829cd8b7ae4334eff198c822f25ef94d"
+                  }
+              ]
+}
