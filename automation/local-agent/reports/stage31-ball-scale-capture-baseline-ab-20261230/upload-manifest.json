@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage31-ball-scale-capture-baseline-ab-20261230",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T13:08:55.6513685Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/REPORT.md",
+                      "bytes":  3928,
+                      "sha256":  "6ca681c02c5445d156f02b8ee7b93088a1d9468725386e091268c923e7d11c42"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/report.json",
+                      "bytes":  20281,
+                      "sha256":  "257e4d10d0258db9dc9e09b4e9a8d4b677cf07c0d5cdbd792325cd72e01d4cac"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/pixel-audit.json",
+                      "bytes":  21195,
+                      "sha256":  "f85dcbedebc7b860ca6db4d9eaa413fdee352be9bef43661629b7c3f54de1571"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/evidence-bundle.zip",
+                      "bytes":  27998814,
+                      "sha256":  "516a69d35db1abbd8ba75193d7317b31dcfa562b065070e0c0b9170825adb7e0"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/A-ball-contact-sheet.png",
+                      "bytes":  777633,
+                      "sha256":  "35f363b90989a31f738822aebb86fc77478736fe02be3f701a3555f11cbac970"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage31-ball-scale-capture-baseline-ab-20261230/B-ball-contact-sheet.png",
+                      "bytes":  777633,
+                      "sha256":  "35f363b90989a31f738822aebb86fc77478736fe02be3f701a3555f11cbac970"
+                  }
+              ]
+}
