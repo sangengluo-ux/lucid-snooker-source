@@ -273,7 +273,7 @@ func _light_room() -> void :
 	env.ssao_ao_channel_affect = 0.35
 	# 场馆内极淡的冷色薄雾，只为远景观众席/射灯增加空气感，不遮挡球台与瞄准线。
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_density = 0.008
 	env.volumetric_fog_albedo = Color("#93a6cf")
 	env.volumetric_fog_emission = Color("#0a0f1e")
 	env.volumetric_fog_anisotropy = 0.28

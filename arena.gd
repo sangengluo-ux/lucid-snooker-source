@@ -260,6 +260,8 @@ var _aud_excite: = 0.0
 const AUD_ROWS: = 9
 const AUD_ROW_H: = [43.0, 44.0, 52.0, 53.0, 57.0, 60.0, 66.0, 69.0, 82.0]
 const AUD_ROW_W: = 1360.0
+const SOLO_COLS: = 4
+const SOLO_ROWS: = 3
 
 func _make_crowd_mat(tex: Texture2D, mirror: bool, seed: float, dim: float) -> ShaderMaterial:
 	var mat: = ShaderMaterial.new()
@@ -309,6 +311,16 @@ func _led_board_texture() -> Texture2D:
 	add_child(vp)
 	return vp.get_texture()
 
+func _make_crowd_solo_mat(tex: Texture2D) -> StandardMaterial3D:
+	var m: = StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.34
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 func _build_audience() -> void :
 	# 八面看台：6 面为 9 排真实克鲁斯堡现场观众，分别贴在 9 级真实阶梯上，
 	# 每个人独立呼吸、转头看球、鼓掌；入口两面保留蓝色通道。不再是整面视频墙或静态海报。
@@ -367,34 +379,50 @@ func _build_audience() -> void :
 		_panel("Stand%d" % i, surface.commit(), tunnel if entrance else backing)
 		if entrance:
 			continue
-		var mirror: = i in [0, 3, 4, 6]
-		var mat: = _make_crowd_mat(audience, mirror, float(i) * 1.73 + 0.37, 1.18)
-		# 真 3D 观众：按排生成坐姿人物的实例变换，朝向球台，越靠后排越沉入暗部。
+		var solo_tex: Texture2D = load("res://media/audience/audience_solo.png")
+		var mat: = _make_crowd_solo_mat(solo_tex)
+		# 观众：每人一块立牌（真人照片切出的独立人物），按真实座椅网格错位摆放，
+		# 每块随机取不同的人、不同身高和倾斜，排间留出座椅缝隙，避免瓦片和人头墙。
+		var solo: = SurfaceTool.new()
+		solo.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for k in AUD_ROWS:
-			# k=0 最远一排（看台外沿高处），k=8 最近一排（靠球台）。
 			var t: = 1.0 - (float(k) + 0.5) / float(AUD_ROWS)
-			var left: = inner[i].lerp(outer[i], t)
-			var right: = inner[j].lerp(outer[j], t)
-			var base_y: = FLOOR_Y + RUN * t + 0.012
-			var width: = Vector2(right.x - left.x, right.z - left.z).length()
-			var count: int = maxi(3, int(round(width / 0.52)))
-			var dim: float = lerpf(0.40, 1.08, float(AUD_ROWS - 1 - k) / float(AUD_ROWS - 1))
+			var ra: = inner[i].lerp(outer[i], t)
+			var rb: = inner[j].lerp(outer[j], t)
+			var base_y: = FLOOR_Y + RUN * t + 0.02
+			var width: = Vector2(rb.x - ra.x, rb.z - ra.z).length()
+			var count: int = maxi(3, int(round(width / 0.50)))
+			var depth: = float(k) / float(AUD_ROWS - 1)
+			var dim: = lerpf(0.38, 1.0, depth)
+			var tint: = Color(0.92 * dim, 0.96 * dim, 1.08 * dim)
+			var tint_top: = Color(0.60 * dim, 0.64 * dim, 0.80 * dim)
 			for s in count:
 				var u: = (float(s) + 0.5) / float(count)
-				var pos: = left.lerp(right, u)
+				var pos: = ra.lerp(rb, u)
 				pos.y = base_y
 				var to_center: = Vector3( - pos.x, 0.0, - pos.z)
 				if to_center.length() < 0.001:
 					to_center = Vector3.BACK
 				to_center = to_center.normalized()
-				var yaw: = atan2(to_center.x, to_center.z) + rng.randf_range( - 0.34, 0.34)
-				var sc: = rng.randf_range(0.86, 1.16)
-				var lean: = rng.randf_range( - 0.10, 0.13)
-				var basis: = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lean)
-				basis = basis.scaled(Vector3(sc * rng.randf_range(0.94, 1.06), sc, sc))
-				pos += Basis(Vector3.UP, yaw) * Vector3(rng.randf_range( - 0.06, 0.06), 0.0, rng.randf_range( - 0.05, 0.05))
-				crowd_x.append(Transform3D(basis, pos))
-				crowd_dim.append(dim)
+				var yaw: = atan2(to_center.x, to_center.z) + rng.randf_range( - 0.16, 0.16)
+				var basis: = Basis(Vector3.UP, yaw)
+				var hgt: = rng.randf_range(0.70, 0.80)
+				var wid: = hgt * 0.74
+				var cell: int = rng.randi_range(0, SOLO_COLS * SOLO_ROWS - 1)
+				var cell_w: = 1.0 / float(SOLO_COLS)
+				var cu: = float(cell % SOLO_COLS) * cell_w + cell_w * 0.275
+				var cv: = float(int(cell / SOLO_COLS)) / float(SOLO_ROWS)
+				var du: = cell_w * 0.45
+				var dv: = 0.62 / float(SOLO_ROWS)
+				var l0: = pos + basis * Vector3( - wid * 0.5, 0.0, 0.0)
+				var r0: = pos + basis * Vector3(wid * 0.5, 0.0, 0.0)
+				var l1: = l0 + Vector3(0.0, hgt, 0.0)
+				var r1: = r0 + Vector3(0.0, hgt, 0.0)
+				for q in [[l0, Vector2(cu, cv + dv), tint], [r0, Vector2(cu + du, cv + dv), tint], [r1, Vector2(cu + du, cv), tint_top], [l0, Vector2(cu, cv + dv), tint], [r1, Vector2(cu + du, cv), tint_top], [l1, Vector2(cu, cv), tint_top]]:
+					solo.set_uv(q[1])
+					solo.set_color(q[2])
+					solo.add_vertex(q[0])
+		_panel("Audience%d" % i, solo.commit(), mat)
 		# 最前排下方的深色围挡/扶手，遮住看台与地面接缝并形成前后景层次。
 		var fa: = inner[i]
 		var fb: = inner[j]
@@ -412,6 +440,43 @@ func _build_audience() -> void :
 		_panel("Balcony%d" % i, edge.commit(), fascia)
 	_emit_crowd_3d(crowd_x, crowd_dim)
 
+func _crowd_scaled(mesh: ArrayMesh, pivot: Vector3, factor: float) -> ArrayMesh:
+	var arrays: = mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in verts.size():
+		verts[i] = pivot + (verts[i] - pivot) * factor
+		normals[i] = normals[i].normalized()
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var out: = ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+func _crowd_torso_pose(pose: int) -> ArrayMesh:
+	# 三种坐姿变体：手放大腿 / 抱臂 / 左手托腮前倾，用来打散“一排同姿势假人”的观感。
+	var st: = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bulk: = 0.96
+	_st_ellipsoid(st, Vector3(0.0, 0.585, -0.035), Vector3(0.158 * bulk, 0.125, 0.138), Basis.IDENTITY, 12, 6)
+	_st_ellipsoid(st, Vector3(0.0, 0.690, -0.015), Vector3(0.154 * bulk, 0.150, 0.124 * bulk), Basis.IDENTITY, 12, 6)
+	_st_ellipsoid(st, Vector3(0.0, 0.840, 0.0), Vector3(0.170 * bulk, 0.190, 0.116 * bulk), Basis.IDENTITY, 14, 7)
+	for sx in [-1.0, 1.0]:
+		var s: float = float(sx)
+		_st_ellipsoid(st, Vector3(s * 0.132, 0.948, 0.0), Vector3(0.050, 0.050, 0.064), Basis.IDENTITY, 10, 5)
+		if pose == 0:
+			_st_limb(st, Vector3(s * 0.166, 0.932, 0.005), Vector3(s * 0.186, 0.712, 0.102), 0.048, 0.056, 10, 6)
+			_st_limb(st, Vector3(s * 0.186, 0.712, 0.102), Vector3(s * 0.112, 0.596, 0.248), 0.042, 0.049, 10, 6)
+		elif pose == 1:
+			_st_limb(st, Vector3(s * 0.166, 0.932, 0.005), Vector3(s * 0.192, 0.742, 0.052), 0.046, 0.054, 10, 6)
+			_st_limb(st, Vector3(s * 0.192, 0.742, 0.052), Vector3( - s * 0.030, 0.792, 0.196), 0.040, 0.047, 10, 6)
+		elif pose == 2 and s < 0.0:
+			_st_limb(st, Vector3(s * 0.166, 0.932, 0.005), Vector3(s * 0.196, 0.756, 0.028), 0.046, 0.054, 10, 6)
+			_st_limb(st, Vector3(s * 0.196, 0.756, 0.028), Vector3(s * 0.052, 0.952, 0.092), 0.040, 0.046, 10, 6)
+		else:
+			_st_limb(st, Vector3(s * 0.166, 0.932, 0.005), Vector3(s * 0.188, 0.700, 0.070), 0.046, 0.054, 10, 6)
+			_st_limb(st, Vector3(s * 0.188, 0.700, 0.070), Vector3(s * 0.130, 0.600, 0.230), 0.040, 0.047, 10, 6)
+	_st_ellipsoid(st, Vector3(0.0, 1.015, -0.006), Vector3(0.084, 0.030, 0.078), Basis.IDENTITY, 10, 5)
+	return st.commit()
 func _emit_crowd_3d(xf: Array[Transform3D], dim: Array[float]) -> void :
 	if xf.is_empty():
 		return
@@ -420,26 +485,43 @@ func _emit_crowd_3d(xf: Array[Transform3D], dim: Array[float]) -> void :
 	var skin_colours: Array[Color] = [Color("#d7b192"), Color("#c79a72"), Color("#a87a54"), Color("#e4c2a4"), Color("#8c6141")]
 	var hair_colours: Array[Color] = [Color("#141116"), Color("#241d18"), Color("#3a2a1c"), Color("#4c443c"), Color("#0e0c10"), Color("#6b6259")]
 	var mats: Array[Material] = []
-	for pair in [[0.94, 0.02], [0.95, 0.0], [0.62, 0.0], [0.88, 0.0]]:
+	for pair in [[0.97, 0.02], [0.98, 0.0], [0.74, 0.0], [0.93, 0.0]]:
 		var m: = StandardMaterial3D.new()
 		m.albedo_color = Color.WHITE
 		m.vertex_color_use_as_albedo = true
 		m.roughness = pair[0]
-		m.metallic_specular = 0.18
+		m.metallic_specular = 0.05
 		mats.append(m)
-	var parts: Array = [_crowd_torso_mesh(true), _crowd_legs_mesh(), _crowd_skin_mesh(), _crowd_hair_mesh()]
-	var palettes: Array = [jacket_colours, trouser_colours, skin_colours, hair_colours]
-	var labels: Array[String] = ["CrowdJackets", "CrowdTrousers", "CrowdSkin", "CrowdHair"]
-	for part_index in 4:
-		var colours: Array[Color] = []
-		var palette: Array = palettes[part_index]
+	var legs: = _crowd_legs_mesh()
+	var skin: = _crowd_scaled(_crowd_skin_mesh(), Vector3(0.0, 1.185, 0.0), 0.84)
+	var hair: = _crowd_scaled(_crowd_hair_mesh(), Vector3(0.0, 1.185, 0.0), 0.84)
+	var jacket_colour_set: Array[Color] = []
+	var trouser_colour_set: Array[Color] = []
+	var skin_colour_set: Array[Color] = []
+	var hair_colour_set: Array[Color] = []
+	for k in xf.size():
+		var d: float = dim[k]
+		var sd: float = pow(d, 0.78)
+		var jc: Color = jacket_colours[(k * 7) % jacket_colours.size()]
+		var tc: Color = trouser_colours[(k * 5) % trouser_colours.size()]
+		var sc2: Color = skin_colours[(k * 3) % skin_colours.size()]
+		var hc: Color = hair_colours[(k * 11) % hair_colours.size()]
+		jacket_colour_set.append(Color(minf(1.0, jc.r * d), minf(1.0, jc.g * d), minf(1.0, jc.b * d)))
+		trouser_colour_set.append(Color(minf(1.0, tc.r * d), minf(1.0, tc.g * d), minf(1.0, tc.b * d)))
+		skin_colour_set.append(Color(minf(1.0, sc2.r * sd), minf(1.0, sc2.g * sd), minf(1.0, sc2.b * sd)))
+		hair_colour_set.append(Color(minf(1.0, hc.r * d), minf(1.0, hc.g * d), minf(1.0, hc.b * d)))
+	_add_multimesh(self, "CrowdTrousers", legs, xf, trouser_colour_set, mats[1])
+	_add_multimesh(self, "CrowdSkin", skin, xf, skin_colour_set, mats[2])
+	_add_multimesh(self, "CrowdHair", hair, xf, hair_colour_set, mats[3])
+	for pose in 3:
+		var sub_xf: Array[Transform3D] = []
+		var sub_colour: Array[Color] = []
 		for k in xf.size():
-			var base: Color = palette[(k * 7 + part_index * 3) % palette.size()]
-			var d: float = dim[k]
-			if part_index == 2:
-				d = pow(d, 0.55)
-			colours.append(Color(minf(1.0, base.r * d), minf(1.0, base.g * d), minf(1.0, base.b * d)))
-		_add_multimesh(self, labels[part_index], parts[part_index], xf, colours, mats[part_index])
+			if (k * 37 + 11) % 3 != pose:
+				continue
+			sub_xf.append(xf[k])
+			sub_colour.append(jacket_colour_set[k])
+		_add_multimesh(self, "CrowdJackets%d" % pose, _crowd_torso_pose(pose), sub_xf, sub_colour, mats[0])
 
 func _add_multimesh(parent: Node3D, label: String, mesh: ArrayMesh, transforms: Array[Transform3D], colors: Array[Color], mat: Material) -> void :
 	if transforms.is_empty():
@@ -529,7 +611,7 @@ func _crowd_seat_mesh() -> ArrayMesh:
 func _crowd_torso_mesh(jacket: bool) -> ArrayMesh:
 	var st: = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bulk: = 1.05 if jacket else 0.92
+	var bulk: = 0.96 if jacket else 0.88
 	# 骨盆与腹部、胸腔：胸腔上沿留出脖子，不再和头连成一个肉球
 	_st_ellipsoid(st, Vector3(0.0, 0.585, -0.035), Vector3(0.158 * bulk, 0.125, 0.138), Basis.IDENTITY, 12, 6)
 	_st_ellipsoid(st, Vector3(0.0, 0.690, -0.015), Vector3(0.154 * bulk, 0.150, 0.124 * bulk), Basis.IDENTITY, 12, 6)
@@ -537,7 +619,7 @@ func _crowd_torso_mesh(jacket: bool) -> ArrayMesh:
 	for sx in [-1.0, 1.0]:
 		var s: float = float(sx)
 		# 肩头
-		_st_ellipsoid(st, Vector3(s * 0.148, 0.945, 0.0), Vector3(0.056, 0.056, 0.070), Basis.IDENTITY, 10, 5)
+		_st_ellipsoid(st, Vector3(s * 0.132, 0.948, 0.0), Vector3(0.050, 0.050, 0.064), Basis.IDENTITY, 10, 5)
 		# 上臂：从肩向下、略向前倾
 		_st_limb(st, Vector3(s * 0.178, 0.932, 0.005), Vector3(s * 0.198, 0.712, 0.102), 0.048, 0.056, 10, 6)
 		# 前臂搭在大腿上，双手放在膝上
