@@ -16,7 +16,7 @@ const BALL_RESIN: = preload("res://ball_resin.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
-const BALL_COLOURS: = ["#d9c9a8", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
+const BALL_COLOURS: = ["#f2eee0", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
 # 拱门高架杆（蜘蛛架）总开关。
 # 按用户要求暂时关闭，等以后确定合适方案再打开；关闭时不创建蜘蛛架、不触发后斯诺高架姿态。
 # X 型延长架杆（低架杆）不受此开关影响，仍正常使用，并统一采用默认垂直击球机位。
@@ -65,7 +65,7 @@ func _ready() -> void :
 		resin.set_shader_parameter("resin_roughness", 0.20)
 		resin.set_shader_parameter("coat_amount", 0.30)
 		resin.set_shader_parameter("coat_roughness", 0.17)
-		resin.set_shader_parameter("softbox_gain", 0.78)
+		resin.set_shader_parameter("softbox_gain", 6.0)
 		resin.set_shader_parameter("albedo_gain", 0.98)
 		resin.set_shader_parameter("fill_glow", 0.002)
 		ball_materials.append(resin)

@@ -14,7 +14,7 @@ uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
 uniform float sky_gain : hint_range(0.0, 1.5) = 0.50;
 
 uniform vec3 felt_tint : source_color = vec3(0.14, 0.60, 0.16);
-uniform float bounce_gain : hint_range(0.0, 1.5) = 0.62;
+uniform float bounce_gain : hint_range(0.0, 1.5) = 0.88;
 
 uniform vec3 rim_color : source_color = vec3(0.42, 0.55, 0.86);
 uniform float rim_gain : hint_range(0.0, 1.0) = 0.10;
@@ -25,10 +25,10 @@ uniform vec3 lamp_c = vec3(0.0, 2.55, 1.10);
 
 uniform float ceiling_y = 1.31;
 uniform vec3 softbox_tint : source_color = vec3(1.0, 0.97, 0.90);
-uniform float softbox_gain : hint_range(0.0, 3.0) = 0.14;
-uniform float pane_gain : hint_range(0.0, 4.0) = 1.02;
+uniform float softbox_gain : hint_range(0.0, 20.0) = 6.0;
+uniform float pane_gain : hint_range(0.0, 40.0) = 8.0;
 uniform float spark_power : hint_range(20.0, 800.0) = 420.0;
-uniform float spark_gain : hint_range(0.0, 8.0) = 2.0;
+uniform float spark_gain : hint_range(0.0, 8.0) = 1.3;
 
 uniform float contact_ao : hint_range(0.0, 1.0) = 0.12;
 uniform float fill_glow : hint_range(0.0, 0.2) = 0.002;
@@ -85,7 +85,7 @@ void fragment() {
 		vec2 hit = world_pos.xz + r.xz * t;
 		vec2 d_wide = abs(hit) - vec2(1.52, 0.34);
 		float sd_wide = length(max(d_wide, vec2(0.0))) + min(max(d_wide.x, d_wide.y), 0.0);
-		soft = 1.0 - smoothstep(-0.30, 0.55, sd_wide);
+		soft = 1.0 - smoothstep(-0.10, 0.34, sd_wide);
 		// 一整排灯板：一条连续亮带，中间保留两道细小灯框缝隙
 		vec2 d = vec2(abs(hit.x) - 0.84, abs(hit.y) - 0.108);
 		float sd = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
@@ -94,7 +94,10 @@ void fragment() {
 		float seam = 1.0 - smoothstep(0.012, 0.045, dseam);
 		pane = band * (1.0 - 0.55 * seam);
 	}
-	vec3 spec = softbox_tint * (soft * softbox_gain + pane * pane_gain);
+	// 介质菲涅尔（F0=0.04，掠射端急升）：球心只留一层淡反光，轮廓才压不住地亮，
+	// 这是真实转播近景里“玻璃壳”读感的来源，也让宽灯箱不再是一片平贴白斑。
+	float f0 = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
+	vec3 spec = softbox_tint * f0 * (soft * softbox_gain + pane * pane_gain);
 
 	// 单灯的小锐点高光：真实树脂球近景最扎眼的就是这几颗小亮核
 	float spark = 0.0;
