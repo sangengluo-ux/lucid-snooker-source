@@ -1,4 +1,4 @@
-﻿extends Node3D
+extends Node3D
 
 const Table: = preload("res://table_physics.gd")
 const R: = Table.BALL_RADIUS
@@ -63,9 +63,8 @@ func _ready() -> void :
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
 		resin.set_shader_parameter("resin_roughness", 0.20)
-		resin.set_shader_parameter("coat_amount", 0.22)
+		resin.set_shader_parameter("coat_amount", 0.30)
 		resin.set_shader_parameter("coat_roughness", 0.17)
-		# Stage 31 baseline marker: this commit must render identically to A; only this comment differs.
 		resin.set_shader_parameter("softbox_gain", 0.78)
 		resin.set_shader_parameter("albedo_gain", 0.98)
 		resin.set_shader_parameter("fill_glow", 0.002)
@@ -241,22 +240,22 @@ func _light_room() -> void :
 	var world: = WorldEnvironment.new()
 	var env: = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0c0d12")
+	env.background_color = Color("#101319")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#6e7488")
-	env.ambient_light_energy = 0.25
+	env.ambient_light_color = Color("#7c869c")
+	env.ambient_light_energy = 0.45
 	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
+	env.tonemap_exposure = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.24
+	env.glow_intensity = 0.16
 	env.glow_strength = 0.82
-	env.glow_bloom = 0.055
-	env.glow_hdr_threshold = 1.06
+	env.glow_bloom = 0.025
+	env.glow_hdr_threshold = 1.18
 	env.glow_hdr_scale = 1.2
 	env.ssr_enabled = true
 	env.ssr_max_steps = 64
@@ -286,8 +285,8 @@ func _light_room() -> void :
 	var key: = DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-65, -32, 0)
 	key.light_color = Color("#ffe2bd")
-	key.light_energy = 0.16
-	key.light_specular = 0.7
+	key.light_energy = 0.22
+	key.light_specular = 0.45
 	key.shadow_enabled = true
 	key.shadow_bias = 0.003
 	key.shadow_normal_bias = 0.012
@@ -295,29 +294,31 @@ func _light_room() -> void :
 	var fill: = DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-36, 135, 0)
 	fill.light_color = Color("#8a6a52")
-	fill.light_energy = 0.19
+	fill.light_energy = 0.26
 	add_child(fill)
-	for x in [-1.04, 0.0, 1.04]:
+	for x in [-1.25, 0.0, 1.25]:
 		var lamp: = SpotLight3D.new()
 		add_child(lamp)
-		lamp.position = Vector3(x, 1.31, 0.0)
-		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
+		# 真实克鲁斯堡灯架高约 2.5-3 m：光源抬高后镜面高光的立体角变小，
+		# 球面高光从"过曝平台"变回小而亮的灯箱倒影，台呢靠提高灯能量补回亮度。
+		lamp.position = Vector3(x, 2.55, 0.0)
+		lamp.look_at(Vector3(x * 0.7, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 1.00
-		lamp.light_specular = 0.40
-		lamp.spot_range = 5.5
-		lamp.spot_angle = 58.0
-		lamp.spot_angle_attenuation = 0.46
+		lamp.light_energy = 3.2
+		lamp.light_specular = 0.38
+		lamp.spot_range = 9.0
+		lamp.spot_angle = 46.0
+		lamp.spot_angle_attenuation = 0.3
 		lamp.shadow_enabled = true
 		# Broadcast soft-source tuning: soften the hard CG shadow edge without adding more lights.
-		lamp.light_size = 0.085
+		lamp.light_size = 0.22
 		lamp.shadow_blur = 1.0
 		lamp.shadow_bias = 0.0035
 		lamp.shadow_normal_bias = 0.014
 	var probe: = ReflectionProbe.new()
 	probe.position = Vector3(0.0, 1.05, 0.0)
 	probe.size = Vector3(4.8, 2.4, 3.0)
-	probe.intensity = 0.35
+	probe.intensity = 0.40
 	probe.max_distance = 8.0
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
@@ -369,7 +370,7 @@ func show_balls(balls: Array[Table.Ball]) -> void :
 			skin.material_override = ball_materials[ball.value]
 			skin.position.y = R + sin(PI * ball.cushion_time / 0.085) * ball.cushion_lift
 			# 吸袋和下沉阶段都关闭投影；袋口附近同时收缩接触阴影，避免俯视阴影越过台边。
-			skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if hide_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			var contact_shadow: = node.get_child(1) as MeshInstance3D
 			if contact_shadow:
 				var shadow_scale: = 1.0
