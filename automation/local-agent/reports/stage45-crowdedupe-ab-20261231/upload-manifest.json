@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage45-crowdedupe-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-30T22:14:25.6841411Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/REPORT.md",
+                      "bytes":  3916,
+                      "sha256":  "5ef32fdc22f5e5d6caea3f2741aa3af3d6935f5a3e831909c9814e38249024d1"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/report.json",
+                      "bytes":  20301,
+                      "sha256":  "50b0ebc1f6fe428e28af2b25c3a30e7127f0dc36d0859fe0ee89a78021295db5"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/pixel-audit.json",
+                      "bytes":  20451,
+                      "sha256":  "9282309217b658301bf316b888bfdef5250d9f15d3a12c9a98b8bfab18288189"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/evidence-bundle.zip",
+                      "bytes":  34104599,
+                      "sha256":  "d75eefe4424c82b269e15e5d123382fa87583c74564e001799110d701a3047a1"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  918728,
+                      "sha256":  "c3de23b97151f268337e18d0364fad6c45635fbff13cee8dc54e30af26fe4a52"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage45-crowdedupe-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  918716,
+                      "sha256":  "42e19630e0c51cc4d9524e4381dd0e071c52eeedfac743a97363d69f6b97c369"
+                  }
+              ]
+}
