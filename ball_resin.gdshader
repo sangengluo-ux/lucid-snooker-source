@@ -9,7 +9,7 @@ uniform vec3 base_color : source_color = vec3(0.58, 0.10, 0.13);
 uniform float albedo_gain : hint_range(0.2, 2.0) = 1.0;
 
 uniform vec3 key_color : source_color = vec3(1.0, 0.95, 0.86);
-uniform float key_gain : hint_range(0.0, 3.0) = 1.06;
+uniform float key_gain : hint_range(0.0, 3.0) = 1.22;
 uniform vec3 sky_color : source_color = vec3(0.34, 0.39, 0.50);
 uniform float sky_gain : hint_range(0.0, 1.5) = 0.50;
 
@@ -30,7 +30,7 @@ uniform float pane_gain : hint_range(0.0, 40.0) = 8.0;
 uniform float spark_power : hint_range(20.0, 800.0) = 420.0;
 uniform float spark_gain : hint_range(0.0, 8.0) = 1.3;
 
-uniform float contact_ao : hint_range(0.0, 1.0) = 0.12;
+uniform float contact_ao : hint_range(0.0, 1.0) = 0.30;
 uniform float fill_glow : hint_range(0.0, 0.2) = 0.002;
 uniform float resin_roughness : hint_range(0.05, 1.0) = 0.18;
 uniform float coat_amount : hint_range(0.0, 1.0) = 0.8;
@@ -70,7 +70,7 @@ void fragment() {
 	float down = clamp(-n.y, 0.0, 1.0);
 	float bounce = pow(down, 1.35);
 	// 贴桌面的接触遮蔽，压在最低处
-	float ao = mix(1.0 - contact_ao, 1.0, smoothstep(-1.0, -0.45, n.y));
+	float ao = mix(1.0 - contact_ao, 1.0, smoothstep(-1.0, -0.30, n.y));
 
 	vec3 diffuse = key_color * key * key_gain
 		+ sky_color * sky * sky_gain
