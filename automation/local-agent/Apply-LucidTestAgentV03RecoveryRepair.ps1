@@ -164,9 +164,12 @@ try {
     Assert-RegularPath -Path $ReceiptPath
     Assert-RegularPath -Path $ReceiptBackupPath
     $verifiedReceipt = Get-Content -LiteralPath $ReceiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $verifiedMainEntry = @($verifiedReceipt.files | Where-Object { [string]$_.relative_path -ceq 'Lucid-TestAgentV03.ps1' })
     if ([string]$verifiedReceipt.payload_source_commit -cne $AgentCommit -or
         [string]$verifiedReceipt.payload_manifest_blob_sha -cne $ExpectedManifestBlobSha -or
-        [string]$verifiedReceipt.files[0].relative_path -eq '') {
+        $verifiedMainEntry.Count -ne 1 -or
+        [string]$verifiedMainEntry[0].git_blob_sha -cne $ExpectedAgentBlobSha -or
+        [int64]$verifiedMainEntry[0].bytes -ne [int64]$bytes.Length) {
         throw "Post-update V0.3 install receipt verification failed. Backups remain at $BackupPath and $ReceiptBackupPath."
     }
 
