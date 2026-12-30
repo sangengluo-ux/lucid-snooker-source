@@ -401,7 +401,10 @@ function Complete-BackfillEvidence([int]$MaximumCandidates = 5) {
 
             # Only a validated uploader receipt or a freshly verified upload
             # may promote the matching local attempt to COMPLETED.
-            $null = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId $reportTaskId -CommitSha $backfillCommit
+            $stateRecovered = Complete-BackfillState -RunDirectory $runDirectory -ReportTaskId $reportTaskId -CommitSha $backfillCommit
+            if (-not $stateRecovered) {
+                Write-AgentLog ("BACKFILL_STATE_RECOVERY_NOT_APPLIED run={0} report_task_id={1}; see preceding SKIPPED_REASON entry" -f $candidate.Name, $reportTaskId)
+            }
         } catch {
             $safeMessage = ($_.Exception.Message -replace '[\r\n]+', ' ')
             Write-AgentLog ("BACKFILL_EVIDENCE_RETRY_PENDING run={0} error={1}" -f $candidate.Name, $safeMessage)
