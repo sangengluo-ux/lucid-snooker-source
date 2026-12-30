@@ -340,14 +340,16 @@ func _add_shadow_lift() -> void :
 	sh.code = """
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
-uniform float lift = 0.070;
-uniform float lo = 0.10;
-uniform float hi = 0.40;
+uniform float lift = 0.006;
+uniform float lo = 0.05;
+uniform float hi = 0.30;
+uniform float gamma_lift = 0.88;
 void fragment() {
 	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
 	float l = max(c.r, max(c.g, c.b));
 	float t = 1.0 - smoothstep(lo, hi, l);
-	vec3 out_c = c + lift * t;
+	// 暗部只补一点点，避免把黑压成灰；中间调用 gamma 抬，保住 p50 又不抬高 p1
+	vec3 out_c = pow(clamp(c + lift * t, vec3(0.0), vec3(1.0)), vec3(gamma_lift));
 	COLOR = vec4(min(out_c, vec3(1.0)), 1.0);
 }
 """
