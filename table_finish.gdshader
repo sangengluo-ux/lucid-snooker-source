@@ -147,6 +147,10 @@ if(kind==1 || kind==5){
 				vec3 thread=mix(vec3(.68,.018,.033),vec3(.80,.565,.187),smoothstep(.10,.49,ink.g));
 				c=mix(c,thread*(.93+.07*ink.r)*(1.+nap+.13*stitch),coverage);
 			}
+			// Stage67: 库边布与台呢是同一块布，实拍两处亮度基本一致（真值 108-165 vs 108-165）；
+			// 原来库边没有光池项，整条比台呢暗一档、还掉饱和，远看像水泥条。
+			float pool5=exp(-dot(q*vec2(.55,.95),q*vec2(.55,.95))*0.95);
+			c*=.94+.40*pool5;
 			// 库边：贴台面处留接触暗带
 			float contact_band=smoothstep(0.0, rail_top*0.11, pos.y);
 			c*=mix(0.62, 1.0, contact_band);
@@ -185,7 +189,11 @@ if(kind==1 || kind==5){
 			c*=1.+(cl-.126)*2.2;
 			// Stage58：端面/袋口侧不做随高度提亮（真实参考里端面不会比库顶亮），
 			// 咽喉深度处只保留底色，避免近景读成一块发白的面板。
-			EMISSION=c*(0.082+0.050*smoothstep(0.0, rail_top, pos.y)*(1.-0.60*throat_l))*vec3(.97,1.,.97);
+			EMISSION=c*(0.098+0.058*smoothstep(0.0, rail_top, pos.y)*(1.-0.60*throat_l))*vec3(.97,1.,.97);
+			// Stage67：库边布顶面补一层按布料本色给的直射光（顶灯打在库顶那部分），
+			// 否则它只吃偏蓝环境光，同一块布在库边读成灰绿水泥。
+			EMISSION+=vec3(.013,.055,.013)*(0.60+0.40*pool5)
+				*smoothstep(.06,.62,pos.y/rail_top)*(1.-0.55*smoothstep(.40,.95,throat_l));
 		}
 		float grazing=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
 		c+=vec3(.006,.014,.010)*grazing;
