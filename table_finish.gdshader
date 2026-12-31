@@ -52,7 +52,12 @@ void fragment(){
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.1801,.2945,.2276)*(1.+nap*1.55);
+		// Stage58：库头端面（离袋口 85mm 内的侧立面）不该被长纤维掠射项刷成发白面板，
+		// 真实参考帧里端面只是比库顶暗一级的同一块台呢。
+		vec2 pq2=abs(q);
+		float d_throat=min(length(vec2(pq2.x-1.71662,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
+		float throat_l=(1.-smoothstep(0.0,0.085,d_throat))*(1.-weights.y);
+		c=vec3(.1801,.2945,.2276)*(1.+nap*1.55*(1.-.62*throat_l));
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);
@@ -109,15 +114,11 @@ void fragment(){
 			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
 			c*=1.+wall_face*bevel*.07*smoothstep(.40,.98,pos.y/rail_top);
 			c*=1.+top_face*bevel*.09;
-			// Stage56：袋口侧库端（cut end）本来是一刀切平的端面，30cm 近景读成塑料块。
-			// 端面法线基本沿库边轴向，这里把朝轴的整块面压暗，并在端面与顶/立面的交界加一条柔和圆边亮带，
-			// 做出包布卷边的圆角错觉（不改网格，只改着色）。
-			vec3 fn5=normalize(face);
-			float cap=abs(end_rail?fn5.x:fn5.z);
-			float cap_zone=smoothstep(.42,.86,cap);
-			float cap_roll=(1.-smoothstep(.86,1.0,cap))*smoothstep(.30,.72,cap);
-			c*=1.-.26*cap_zone;
-			c*=1.+.13*cap_roll;
+			// Stage58：库头已是真实 45 度平端面 + 4mm 包布圆边（网格重建），
+			// Stage56 那套压暗整块轴向面再伪亮带的做法不再需要，而且它把库鼻立面一起压暗了两成。
+			// 端面只按咽喉位置做一级压暗：下半截更暗（被库顶遮挡），上半截靠圆边仍受光。
+			c*=1.-.22*throat_l;
+			c*=1.-.12*throat_l*(1.-smoothstep(.28,.86,pos.y/rail_top));
 			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
 			float from_back=.0545-from_nose;
 			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
@@ -129,7 +130,9 @@ void fragment(){
 			vec2 cuv=weights.y>.5?felt_uv:(abs(face.x)>abs(face.z)?vec2(pos.z,pos.y)*2.9:vec2(pos.x,pos.y)*2.9);
 			float cl=dot(texture(felt_color,cuv).rgb,vec3(.299,.587,.114));
 			c*=1.+(cl-.126)*2.2;
-			EMISSION=c*(0.082+0.050*smoothstep(0.0, rail_top, pos.y))*vec3(.97,1.,.97);
+			// Stage58：端面/袋口侧不做随高度提亮（真实参考里端面不会比库顶亮），
+			// 咽喉深度处只保留底色，避免近景读成一块发白的面板。
+			EMISSION=c*(0.082+0.050*smoothstep(0.0, rail_top, pos.y)*(1.-0.60*throat_l))*vec3(.97,1.,.97);
 		}
 		float grazing=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
 		c+=vec3(.006,.014,.010)*grazing;
@@ -290,8 +293,10 @@ void fragment(){
 		vec3 clothdeep=cloth*vec3(.46,.50,.47);
 		col=mix(col,clothdeep,clamp(smoothstep(.014,-.010,pos.y)*.88,0.,1.));
 		col=mix(col,cave,smoothstep(-.014,-.052,pos.y)*.95);
+		// Stage58: 袋口内衬包布唇边在咽喉阴影里，压低到台呢的六成
+		col*=.58;
 		c=col;
-		EMISSION=c*(.34+.12*crown*topf)+vec3(.002,.003,.002)*topf;
+		EMISSION=c*(.14+.08*crown*topf)+vec3(.002,.003,.002)*topf;
 		rough=topf>.5?mix(.94,.60,outer_band):.70; spec=.08+.08*topf*outer_band; METALLIC=.0;
 		}
 	}else if(kind==12){
