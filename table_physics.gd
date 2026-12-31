@@ -10,10 +10,14 @@ const SPOTS: = [
 	Vector2(BAULK_X, D_RADIUS), Vector2(BAULK_X, - D_RADIUS), Vector2(BAULK_X, 0.0), 
 	Vector2.ZERO, Vector2(HALF_LENGTH / 2.0, 0.0), Vector2(HALF_LENGTH - 0.324, 0.0)
 ]
-# 物理袋口宽度向台子模型的视觉袋口（角袋约 137mm、中袋 164mm 以上）靠拢，但不过度放大：
-# 角袋 96mm、中袋 110mm（原 84.15 / 99.21），减少“看着在袋口里、物理却撞到看不见的袋角”。
-const CORNER_MOUTH: = 0.096
-const SIDE_MOUTH: = 0.110
+# Stage62：按真实比赛规格重定袋口。GB/T 22751-2008（等同采用 WPBSA 2007 竞赛规则）表 1：
+# 英式斯诺克球台 袋口 角袋 83mm、中袋 87mm（±1mm）；WPBSA 模板口径“最近距离 85.0mm”。
+# 旧值 96/110 是为了迁就 GDRE 恢复资产的视觉袋口（视觉 137/164mm）而放大的，
+# 现在视觉库边与袋口都由 table_cushions.gd / table_pockets.gd 程序化生成，
+# 直接取用这两个常数，视觉与物理天然一致，不再需要迁就。
+# 角袋 83 是沿 45° 斜向两库头之间的最短距离，中袋 87 是两库头之间的直线距离。
+const CORNER_MOUTH: = 0.083
+const SIDE_MOUTH: = 0.087
 # 库边收口：让库边线段靠近袋口的那一端（袋口鼻尖）正好落在物理袋角的起点上。
 const CORNER_GAP: = CORNER_MOUTH * 0.70710678
 const SIDE_GAP: = SIDE_MOUTH * 0.5

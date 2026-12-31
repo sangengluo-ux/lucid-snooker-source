@@ -17,6 +17,8 @@ const Cushions: = preload("res://table_cushions.gd")
 const EXT: = 0.056
 const N_PTS: = 32
 const RIM: = 0.0020
+const LAT_PAD: = 0.010
+const PLATE_PAD: = 0.0015
 const RAIL_TOP: = 0.0392
 const TOP_Y: = 0.0004
 const SPLAY: = 0.40
@@ -152,7 +154,7 @@ static func _add_pocket(verts: PackedVector3Array, idx: PackedInt32Array, c: Vec
 		return false
 	var rings: = []
 	var specs: = [
-		[TOP_Y - 0.0002, (half + RIM) / half, (EXT + RIM) / EXT], 
+		[TOP_Y - 0.0002, (half + LAT_PAD) / half, (EXT + RIM) / EXT], 
 		[TOP_Y, 1.0, 1.0], 
 	]
 	for s in specs:
@@ -170,11 +172,12 @@ static func _add_pocket(verts: PackedVector3Array, idx: PackedInt32Array, c: Vec
 	var ang: = []
 	for p in base:
 		ang.append(atan2((p - ctr).dot(dn), (p - ctr).dot(lateral)))
+	var rk: = half / 0.0480
 	for k in THROAT.size():
 		var y: float = THROAT[k][0]
 		var blend: float = THROAT[k][1]
 		var back: float = THROAT[k][2]
-		var radius: float = RADII[k]
+		var radius: float = RADII[k] * rk
 		var ec: = ctr + dn * back
 		var ring: = PackedInt32Array()
 		for i in base.size():
@@ -204,8 +207,8 @@ static func _add_pocket(verts: PackedVector3Array, idx: PackedInt32Array, c: Vec
 		var j: = (i + 1) % last.size()
 		idx.append_array([cv, last[j], last[i]])
 	# 袋背皮革立板：把口部后方木框内立面整段遮住（真实球台的袋口衬皮一直做到木框顶）
-	var w1: Vector2 = quad[1] + dn * RIM
-	var w2: Vector2 = quad[2] + dn * RIM
+	var w1: Vector2 = quad[1] + dn * RIM - lateral * PLATE_PAD
+	var w2: Vector2 = quad[2] + dn * RIM + lateral * PLATE_PAD
 	var y0: float = TOP_Y - 0.0010
 	var y1: float = RAIL_TOP
 	var iw1: = verts.size()

@@ -42,11 +42,11 @@ void fragment(){
 		vec2 ba=abs(q);
 		float s1=ba.x+ba.y;
 		float lat=abs((ba.x-ba.y-0.8955)/1.41421);
-		bool inC=(s1>2.572 && s1<2.684 && lat<0.0620);
-		bool inM=(ba.x<0.0640 && ba.y>0.8820 && ba.y<0.9470);
+		bool inC=(s1>2.6260 && s1<2.6932 && lat<0.0470);
+		bool inM=(ba.x<0.0470 && ba.y>0.8970 && ba.y<0.9470);
 		if(inC || inM){discard;}
-		float outC=max(max(2.572-s1,s1-2.684),lat-0.0620);
-		float outM=max(max(ba.x-0.0640,0.8820-ba.y),ba.y-0.9470);
+		float outC=max(max(2.6260-s1,s1-2.6932),lat-0.0470);
+		float outM=max(max(ba.x-0.0470,0.8970-ba.y),ba.y-0.9470);
 		lip=1.-smoothstep(0.0015,0.0075,min(outC,outM));
 		lip*=lip;
 	}
@@ -76,7 +76,7 @@ if(kind==1 || kind==5){
 		// Stage58：库头端面（离袋口 85mm 内的侧立面）不该被长纤维掠射项刷成发白面板，
 		// 真实参考帧里端面只是比库顶暗一级的同一块台呢。
 		vec2 pq2=abs(q);
-		float d_throat=min(length(vec2(pq2.x-1.71662,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
+		float d_throat=min(length(vec2(pq2.x-1.72581,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
 		float throat_l=(1.-smoothstep(0.0,0.085,d_throat))*(1.-weights.y);
 		c=vec3(.2130,.2945,.2320)*(1.+nap*(kind==5?2.10:1.55)*(1.-.62*throat_l));
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
@@ -377,8 +377,8 @@ if(kind==1 || kind==5){
 	float psh=1.;
 	{
 		vec2 pb=abs(q);
-		float zc=smoothstep(2.498,2.578,pb.x+pb.y);
-		float zm=smoothstep(.812,.872,pb.y)*(1.-smoothstep(.070,.086,pb.x));
+		float zc=smoothstep(2.5072,2.5872,pb.x+pb.y);
+		float zm=smoothstep(.812,.872,pb.y)*(1.-smoothstep(.0554,.0680,pb.x));
 		float zone=clamp(zc+zm,0.,1.)*(1.-smoothstep(.022,.036,pos.y));
 		psh=kind==4?1.:1.-.62*zone;
 	}
