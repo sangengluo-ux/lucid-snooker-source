@@ -4,6 +4,8 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 uniform vec2 motion = vec2(0.0, 1.0);
 uniform float speed = 0.0;
 uniform float lift = 0.0;
+// 接触暗部自身的颜色：球底用深绿（压在台呢上更自然），桌腿用纯黑（压在黑地毯上不能比地毯亮）。
+uniform vec3 tint = vec3(0.010, 0.022, 0.014);
 
 void fragment() {
 	vec2 p = (UV - vec2(0.5)) * 2.0;
@@ -20,6 +22,6 @@ void fragment() {
 	float penumbra = 1.0 - smoothstep(0.30, 0.86, length(sq));
 	float alpha = core * 0.84 + penumbra * 0.12;
 	alpha *= mix(1.0, 0.88, speed) * (1.0 - 0.22 * lift);
-	ALBEDO = vec3(0.010, 0.022, 0.014);
+	ALBEDO = tint;
 	ALPHA = clamp(alpha, 0.0, 0.86);
 }

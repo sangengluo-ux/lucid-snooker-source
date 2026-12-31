@@ -466,7 +466,9 @@ static func prepare(root: Node3D) -> bool:
 		if kind == 3:
 			var shadow: = MeshInstance3D.new()
 			shadow.mesh = contact
-			shadow.material_override = shade
+			var leg_shade: = shade.duplicate() as ShaderMaterial
+			leg_shade.set_shader_parameter("tint", Vector3(0.0, 0.0, 0.0))
+			shadow.material_override = leg_shade
 			shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			shadow.position = bounds.get_center()
 			shadow.position.y = bounds.position.y + 0.001
