@@ -7,15 +7,15 @@ enum Mode{ON, OFF, FIRST}
 const T = preload("res://table_physics.gd")
 const Aim = preload("res://aim_geometry.gd")
 const AI = preload("res://computer_player.gd")
-@export_group("高位全景")
-@export var wide_height: = 3.2
-@export var wide_distance: = 2.6
-@export var wide_pitch: = 60.0
-@export var wide_fov: = 32.0
-@export_group("袋口低机位")
-@export var low_distance: = 1.0
-@export var low_height: = 0.55
-@export var low_fov: = 40.0
+const Broadcast = preload("res://broadcast_camera.gd")
+@export_group("转播机位包 WIDE")
+@export var wide_height: = 1.75
+@export var wide_focal: = 95.0
+@export var wide_cover: = 0.885
+@export_group("转播机位包 袋口低机位")
+@export var low_height: = 0.42
+@export var low_focal: = 135.0
+@export var low_distance: = 2.6
 @export_group("触发")
 @export var minimum_cue_run: = T.HALF_LENGTH
 @export var minimum_object_run: = 0.9
@@ -212,26 +212,18 @@ func arrange(choice: Shot, preview: = false) -> bool:
 	var obj: = point3(game.model.balls[ball_id].location)
 	var mouth: = point3(T.pocket_center(pocket_id))
 	center = (white + obj) * 0.5
+	var spec: Dictionary
 	if choice == Shot.LONG_POT:
-		anchor = mouth + (mouth - obj).normalized() * low_distance
-		anchor.y = low_height
-		start_fov = low_fov
+		# 长台进球：从袋口外侧回看台面（§4 POCKET 机位）
+		var outward: Vector3 = (mouth - obj).normalized()
+		spec = Broadcast.pocket(Vector3(mouth.x, 0.0, mouth.z), Vector3(outward.x, 0.0, outward.z), low_height, low_focal, low_distance, T.SIDE_MOUTH)
+		center = (white + obj) * 0.5
 	else:
-		var axis: = (white - obj).normalized()
-		anchor = axis * wide_distance + Vector3.UP * wide_height
-		var forward: = ( - axis * cos(deg_to_rad(wide_pitch)) + Vector3.DOWN * sin(deg_to_rad(wide_pitch))).normalized()
-		var pose: = Transform3D(Basis.IDENTITY, anchor).looking_at(anchor + forward)
-		var tangent: = tan(deg_to_rad(wide_fov / 2)) * 0.9
-		var screen: = normal_camera.get_viewport().get_visible_rect().size
-		var aspect: = screen.x / maxf(1, screen.y)
-		var extra: = 0.0
-		for x in [ - T.HALF_LENGTH - 0.15, T.HALF_LENGTH + 0.15]:
-			for z in [ - T.HALF_WIDTH - 0.15, T.HALF_WIDTH + 0.15]:
-				var corner: = pose.affine_inverse() * Vector3(x, 0, z)
-				extra = maxf(extra, corner.z + maxf(absf(corner.x) / (tangent * aspect), absf(corner.y) / tangent))
-		anchor += pose.basis.z * extra
-		center = anchor + forward * (anchor.y / - forward.y)
-		start_fov = wide_fov
+		# 薄球/布局：正侧面全场定位（§4 WIDE 机位）
+		spec = Broadcast.wide(Vector3.ZERO, wide_height, wide_cover, wide_focal)
+		center = Vector3(0.0, 0.02, 0.0)
+	anchor = spec["position"]
+	start_fov = spec["fov"]
 	if not preview and (blocked(anchor, obj) or blocked(anchor, white) or rail_blocks(anchor, obj)): return false
 	broadcast.global_transform = Transform3D(Basis.IDENTITY, anchor).looking_at(center)
 	broadcast.fov = start_fov
