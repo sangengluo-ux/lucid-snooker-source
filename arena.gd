@@ -954,7 +954,7 @@ func _seating():
 		return
 	var tea: = doc.generate_scene(aux) as Node3D
 	var textile: = Shader.new()
-	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tfloat rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);\r\n\tvec3 col=tone*weave*(.7+.3*smoothstep(-.83,-.30,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*(.05+.04*rim);\r\n\tROUGHNESS=.86;SPECULAR=.14;\r\n}\r\n"
+	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tvec3 col=tone*weave*(.62+.38*smoothstep(-.83,-.36,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*.026;\r\n\tROUGHNESS=.95;SPECULAR=.05;\r\n}\r\n"
 
 
 
@@ -1002,10 +1002,9 @@ func _seating():
 		pillow.position = Vector3(0, 0.451, - 0.159)
 		pillow.rotation = Vector3( - 0.27, 0.025, - 0.045)
 		pivot.add_child(pillow)
-		var desk: = tea.duplicate() as Node3D
-		add_child(desk)
-		desk.position = Vector3(2.1 * side, FLOOR_Y - 0.018, 4.27)
-		desk.scale = Vector3.ONE * 0.00093
+		# Stage55：侧桌（media/side.bin）只有桌面可见、桌腿在暗场里完全消失，
+		# 在围屏前方读成一块悬空的金色圆饼，还压住「LUCID SNOOKER」字标，先撤掉。
+		# 世锦赛选手座椅旁本来也没有这种小圆桌。
 	tea.free()
 	sofa.free()
 
@@ -1017,13 +1016,13 @@ func _chair_theme(index: int) -> Dictionary:
 	if index == 0:
 		return {
 			"node_name": "PlayerChairA",
-			"base": Color("#1f2d44"),
-			"cushion": Color("#16233a")
+			"base": Color("#1a2436"),
+			"cushion": Color("#141d2d")
 		}
 	return {
 		"node_name": "PlayerChairB",
-		"base": Color("#22304a"),
-		"cushion": Color("#19263c")
+		"base": Color("#1d2740"),
+		"cushion": Color("#16203a")
 	}
 
 func _chair_ellipsoid(parent: Node3D, at: Vector3, half_size: Vector3, color: Color) -> MeshInstance3D:
