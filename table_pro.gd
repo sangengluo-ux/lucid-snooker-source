@@ -11,6 +11,9 @@ const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledL
 const ProCushions: = preload("res://table_cushions.gd")
 const CUSHION_PROC: = true
 const HIDE_COLLARS: = false
+# Stage61：袋口内衬整块程序化重建（原 Collars 是皮革杯+网袋焊死的 520k 面一件）。
+const ProPockets: = preload("res://table_pockets.gd")
+const POCKET_PROC: = true
 
 # Stage53：袋口视觉宽度收窄。袋口形状烘在 GLB 网格里、没有可调参数，
 # 因此在运行时对 Cushions 顶点按袋心沿库边走向做压缩。
@@ -418,6 +421,14 @@ static func prepare(root: Node3D) -> bool:
 			var filleted: = _round_jaws(part.mesh as ArrayMesh, JAW_ROUND_R)
 			if filleted != null:
 				part.mesh = filleted
+		if key == "Collars" and POCKET_PROC:
+			var pocket_mesh: = ProPockets.build(Physics.HALF_LENGTH, Physics.HALF_WIDTH, Physics.CORNER_GAP, Physics.SIDE_GAP)
+			if pocket_mesh != null:
+				part.mesh = pocket_mesh
+				push_warning("[table] Collars rebuilt procedurally")
+			else:
+				push_error("[table] procedural pockets failed")
+				return false
 		if key == "Collars" and JAW_NARROW_COLLARS:
 			var trimmed: = _narrow_pockets(part.mesh as ArrayMesh, JAW_COLLAR_MIN_Y)
 			if trimmed != null:

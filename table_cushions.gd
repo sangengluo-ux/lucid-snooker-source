@@ -37,6 +37,41 @@ const SECTION = [
 	[0.00240, RAIL_TOP], 
 ]
 
+static func _world(seg: Dictionary, p: Vector2) -> Vector2:
+
+	var o: Vector2 = seg["o"]
+	var a: Vector2 = seg["a"]
+	var n: Vector2 = seg["n"]
+	return Vector2(o.x + a.x * p.x + n.x * p.y, o.y + a.y * p.x + n.y * p.y)
+
+
+static func _dir_world(seg: Dictionary, d: Vector2) -> Vector2:
+
+	var a: Vector2 = seg["a"]
+	var n: Vector2 = seg["n"]
+	return Vector2(a.x * d.x + n.x * d.y, a.y * d.x + n.y * d.y).normalized()
+
+
+static func facings(hl: float, hw: float, corner_gap: float, side_gap: float) -> Array:
+	# Stage61：输出每条库两端的 facing（袋口面）在世界 xz 上的线段，供袋口重建对接。
+	# tip  = 库鼻尖处的 facing 起点（袋口口的角点，落在物理鼻尖上）
+	# back = facing 与库背的交点
+	var out: = []
+	var u: = SECTION[0][0]
+	for seg in _specs(hl, hw, corner_gap, side_gap):
+		var length: float = seg["L"]
+		for pair in [[0.0, true, seg["start"]], [length, false, seg["end"]]]:
+			var k: Dictionary = _corner(u, pair[0], pair[1], pair[2])
+			var w_back: = BACK - u
+			var back0: Vector2 = _line_hit(Vector2(0.0, w_back), Vector2(1.0, 0.0), k["apex"] + k["n_in"] * u, k["fin"])
+			out.append({
+				"tip": _world(seg, k["face"]),
+				"back": _world(seg, back0),
+				"dir": _dir_world(seg, k["fin"]),
+			})
+	return out
+
+
 static func build(hl: float, hw: float, corner_gap: float, side_gap: float) -> ArrayMesh:
 
 	var specs: = _specs(hl, hw, corner_gap, side_gap)

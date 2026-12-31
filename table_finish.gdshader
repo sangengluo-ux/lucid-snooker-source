@@ -34,7 +34,23 @@ void fragment(){
 	float rough=.9;
 	float spec=.18;
 	vec3 c=vec3(.1);
-	if(kind==1 || kind==5){
+		// 台呢开袋口：在袋口漏斗足迹内裁掉布面，避免布平面穿过袋腔（数值与 table_pockets.gd 的
+	// EXT/口宽同步：角袋口线 |x|+|z|=2.610、中袋口线 |z|=0.893，向库体侧 56mm 内为袋腔）。
+	// lip=口沿 3mm 深色皮带，压住布边，读成包边。
+	float lip=0.;
+	if(kind==1 || kind==9){
+		vec2 ba=abs(q);
+		float s1=ba.x+ba.y;
+		float lat=abs((ba.x-ba.y-0.8955)/1.41421);
+		bool inC=(s1>2.572 && s1<2.684 && lat<0.0620);
+		bool inM=(ba.x<0.0640 && ba.y>0.8820 && ba.y<0.9470);
+		if(inC || inM){discard;}
+		float outC=max(max(2.572-s1,s1-2.684),lat-0.0620);
+		float outM=max(max(ba.x-0.0640,0.8820-ba.y),ba.y-0.9470);
+		lip=1.-smoothstep(0.0015,0.0075,min(outC,outM));
+		lip*=lip;
+	}
+if(kind==1 || kind==5){
 		// 纯毛台呢（Strachan 10 号风格）：对照参考实拍——均匀细密的短绒颗粒 + 顺毛方向短纤维，去掉大块斑驳。
 		float fuzz=detail(uv*vec2(1650.,1650.))*.092+detail(uv*vec2(2450.,2450.))*.072+detail(uv*vec2(3300.,3300.))*.042;
 		float fibre=detail(vec2(uv.x*560.,uv.y*1500.))*.048+detail(vec2(uv.x*250.,uv.y*820.))*.030;
@@ -113,6 +129,7 @@ void fragment(){
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
 			c*=mix(1.,felt_ao_value,.06);
 			EMISSION=c*(.078+.048*light_pool)*vec3(.97,1.,.97);
+			if(lip>0.){c*=mix(1.,.045,lip);EMISSION*=mix(1.,.045,lip);}
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
 			vec2 mark=vec2(-sign(pos.x)*pos.z/.112,(abs(pos.x)-1.812)/(.112*422./1320.))+.5;
@@ -142,6 +159,8 @@ void fragment(){
 			// 端面只按咽喉位置做一级压暗：下半截更暗（被库顶遮挡），上半截靠圆边仍受光。
 			c*=1.-.22*throat_l;
 			c*=1.-.12*throat_l*(1.-smoothstep(.28,.86,pos.y/rail_top));
+			// 库鼻顶端（袋口唇里的那段包布）在真实球台上被袋唇和库顶遮住，不读成亮绿三角
+			c*=1.-.44*smoothstep(.50,.96,throat_l);
 			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
 			float from_back=.0545-from_nose;
 			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
@@ -193,6 +212,13 @@ void fragment(){
 		// 色相在深枣红与暖棕之间轻微游走
 		c*=mix(vec3(.95,.90,.86),vec3(1.06,1.01,.96),.5+.5*noise2(vec2(along*.8,y*26.)));
 		rough=.24+.07*grain;spec=.26;
+		// 袋口内侧的木框内立面：真实球台这里被袋口皮革衬里覆盖、且无光，读作近黑。
+		// 只压 y<0.0355（不进库顶面）且限定在袋腔两侧 6cm 以内的内立面。
+		vec2 ba=abs(pos.xz);
+		float inck=step(1.778,ba.x)*step(.882,ba.y)*(1.-step(1.872,ba.x))*(1.-step(.978,ba.y));
+		float inm=step(.884,ba.y)*(1.-step(.958,ba.y))*(1.-step(.062,ba.x));
+		float pkm=clamp(inck+inm,0.,1.)*(1.-step(.0355,pos.y));
+		c*=mix(1.,.14,pkm);
 		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 		float fres=pow(1.-clamp(abs(dot(normalize(NORMAL),VIEW)),0.,1.),4.);
 		float clear=pow(1.-clamp(abs(dot(normalize(NORMAL),VIEW)),0.,1.),5.5);
@@ -256,72 +282,43 @@ void fragment(){
 			spec=mix(spec,.14,fill);
 		}
 	}else if(kind==4){
-		// 袋口：对照实拍世锦赛球台——台呢顺着库端绕进袋口形成圆弧绿色袋角，洞口内壁沉入暗影；
-		// 只有球台外侧拱边才露出米棕色牛皮（pocket leather）并带车线；不再做炭黑盖板、贴片或黑色包圈。
+		// Stage61：袋口内衬整块重建后的着色。几何现在是「皮革面（口部平台/唇边/袋背立板）→ 袋喉 → 网袋」三段，
+		// 所以按 pos.y 分段上色，不再用旧的「包布鼓角 + 外侧牛皮拱边」径向逻辑（那套对应的是已删除的鼓包几何）。
 		vec3 n=normalize(NORMAL);
-		bool mid=abs(q.x)<.2;
-		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q.x)*vec2(1.7845,.889);
-		vec2 rv=q-center;
-		float rlen=length(rv);
-		{
-		// 中袋（Stage53）：与角袋同一套"包布袋角 + 外侧牛皮 + 袋喉沉影"结构，
-		// 不再整块压成黑罩——实拍里中袋口同样是台呢顺着库端绕进去的绿色圆角。
-		vec2 odir=mid?vec2(0.,sign(q.y)):normalize(vec2(sign(q.x),sign(q.y)));
-		float outw=dot(normalize(rv+vec2(1e-5)),odir);
-		// 顶面判定只看朝上的面（鼓包曲面有坡度，不能按 |face.y| 归一）
-		float topf=smoothstep(.12,.42,face.y);
-		vec3 w=pow(abs(face),vec3(5.));
-		w/=max(.001,dot(w,vec3(1.)));
+		float upy=clamp(n.y,-1.,1.);
+		float lum=smoothstep(-.05,.85,upy);
 		vec3 pp=pos*9.0;
-		vec3 hide=texture(hide_grain,pp.zy).rgb*w.x+texture(hide_grain,pp.xz).rgb*w.y+texture(hide_grain,pp.xy).rgb*w.z;
+		vec3 hide=texture(hide_grain,pp.zy).rgb*abs(face.x)+texture(hide_grain,pp.xz).rgb*abs(face.y)+texture(hide_grain,pp.xy).rgb*abs(face.z);
 		float grain=dot(hide,vec3(.33,.51,.16))-(OUTPUT_IS_SRGB?.497:.224);
-		// 包布顶面：与台呢/库边同一色系与绒毛颗粒，袋口外缘鼓起、洞口边压暗
-		float napd=detail(q*vec2(1650.,2450.))*.070+detail(q*vec2(2450.,2450.))*.055+detail(vec2(q.x*600.,q.y*1650.))*.035;
-		float crown=smoothstep(.082,.100,rlen)*(1.-smoothstep(.114,.134,rlen));
-		vec3 cloth=vec3(.088,.158,.098)*(1.+napd*1.5);
-		cloth*=mix(.50,1.,smoothstep(.068,.094,rlen));
-		cloth*=.88+.24*crown;
-		// 球台外侧的牛皮拱边（pocket leather）：只在朝球台外侧的一段露出，做带衬垫的鼓面卷边
-		float outer_band=smoothstep(.112,.129,rlen)*smoothstep(-.15,.30,outw);
-		vec3 leather=vec3(.205,.140,.085);
-		float rt=clamp((rlen-.090)/(.134-.090),0.,1.);
-		float roll=sin(rt*3.14159265);
-		vec3 ltop=leather*(.70+.46*roll);
-		ltop*=mix(.60,1.,smoothstep(0.,.16,rt));
-		ltop*=mix(1.,.80,smoothstep(.80,1.,rt));
-		ltop+=vec3(.075,.055,.034)*pow(roll,3.0);
-		ltop*=1.+.14*grain;
-		float aa=max(.0005,fwidth(rlen)*1.2);
-		float stitch=(1.-smoothstep(.0004,.0013+aa,abs(rlen-.123)))*outer_band;
-		float dash=.55+.45*step(0.,sin(atan(rv.y,rv.x)*72.));
-		ltop=mix(ltop,vec3(.070,.045,.025),stitch*.70*dash);
-		vec3 topcol=mix(cloth,ltop,outer_band);
-		// 立面：内侧（朝台面）是包布绿袋角，朝球台外侧的裙边才是牛皮
-		float hy=clamp(pos.y/rail_top,0.,1.);
-		float bulge=sin(hy*3.14159265);
-		vec3 clothw=vec3(.085,.151,.093)*(1.+napd*1.3);
-		clothw*=mix(.58,1.,smoothstep(0.,.28,hy));
-		clothw*=.88+.16*bulge;
-		vec3 side_col=leather*(.62+.30*smoothstep(0.,.60,hy)+.16*bulge);
-		side_col*=1.+.08*grain;
-		side_col*=mix(.60,1.,smoothstep(0.,.012,pos.y));
-		vec3 wallbase=mix(clothw,side_col,smoothstep(.05,.40,outw));
-		// 洞口内壁/袋喉 → 近黑阴影
-		float inner_zone=1.-smoothstep(.094,.110,rlen);
-		vec3 cave=vec3(.013,.011,.010)*(1.-.45*smoothstep(.010,-.045,pos.y));
-		vec3 wallcol=mix(wallbase,cave,inner_zone);
-		vec3 col=mix(wallcol,topcol,topf);
-		// Stage53：袋喉先留一段被顶灯余光照到的暗绿布，再沉进袋底黑影，
-		// 避免中袋一开口就是一块纯黑平板。
-		vec3 clothdeep=cloth*vec3(.46,.50,.47);
-		col=mix(col,clothdeep,clamp(smoothstep(.014,-.010,pos.y)*.88,0.,1.));
-		col=mix(col,cave,smoothstep(-.014,-.052,pos.y)*.95);
-		// Stage58: 袋口内衬包布唇边在咽喉阴影里，压低到台呢的六成
-		col*=.58;
-		c=col;
-		EMISSION=c*(.14+.08*crown*topf)+vec3(.002,.003,.002)*topf;
-		rough=topf>.5?mix(.94,.60,outer_band):.70; spec=.08+.08*topf*outer_band; METALLIC=.0;
-		}
+		float fine=detail(q*1700.)*.55+detail(q*3200.)*.45;
+		// 1) 皮革：口部平台、唇边、袋背立板共用，朝上的面稍亮，立板越靠木框顶越亮一点
+		vec3 leat=vec3(.024,.016,.011);
+		// 袋腔内壁随深度迅速入暗：真实袋口在唇边以内 3cm 基本读作黑色，不读成棕色平板
+		leat*=mix(1.,.14,smoothstep(0.,-.018,pos.y));
+		leat*=mix(.66,.55,lum);
+		leat*=1.+.18*grain+.12*fine;
+		float wallf=1.-lum;
+		leat*=mix(1.,.18,wallf);
+		// 唇边（口沿那一圈窄边）提一点暖度，让袋口有可读的边界而不是纯黑洞
+		float lipr=1.-smoothstep(0.,.008,abs(pos.y));
+		leat+=vec3(.0022,.0016,.0010)*lipr;
+		vec3 c=leat;
+		// 2) 袋喉：材质仍是皮革，随深度压暗；上段留一点被顶灯余光照到的过渡，避免一开口纯黑
+		float d=clamp((-.0014-pos.y)/.100,0.,1.);
+		vec3 throat=mix(leat*vec3(.55,.53,.50),vec3(.010,.009,.008),pow(d,.85));
+		c=mix(c,throat,smoothstep(-.0003,-.0026,pos.y));
+		// 3) 网袋：细密菱形网眼（不做开孔，避免透出背景）
+		// 45 度旋转后取等距网线：得到真实菱形网眼，而不是原来的正弦摩尔纹（近景读成梳齿）
+		vec2 nu=vec2(q.x+q.y,q.x-q.y)*300.;
+		vec2 fr=abs(fract(nu)-.5);
+		float strand=max(1.-smoothstep(.040,.075,fr.x),1.-smoothstep(.040,.075,fr.y));
+		float net=.16+.84*strand;
+		net*=.86+.14*sin(pos.y*190.);
+		vec3 netc=vec3(.024,.023,.021)*net;
+		c=mix(c,netc,smoothstep(-.082,-.112,pos.y));
+		c*=mix(1.,.52,smoothstep(-.150,-.196,pos.y));
+		EMISSION=c*(.52+.28*lum)+vec3(.0018,.0018,.0020);
+		rough=.72+.16*smoothstep(-.02,-.12,pos.y); spec=.05; METALLIC=.0;
 	}else if(kind==12){
 		// 袋口橡胶包边圈（RolledLip）：实拍世锦赛球台袋口的哑光黑橡胶内衬圈，与台呢齐平、内沿沉入洞口
 		vec3 n=normalize(NORMAL);
@@ -374,6 +371,18 @@ void fragment(){
 		EMISSION=c*.46;
 		rough=.59;
 	}
+	// 袋口阴影：真实球台在袋唇以内、高度 3cm 以下是全暗的（被袋唇与库顶遮住），
+	// 所有材质统一乘这个因子，避免库鼻顶端那段包布读成两片荧光绿三角。
+	float psh=1.;
+	{
+		vec2 pb=abs(q);
+		float zc=smoothstep(2.498,2.578,pb.x+pb.y);
+		float zm=smoothstep(.812,.872,pb.y)*(1.-smoothstep(.070,.086,pb.x));
+		float zone=clamp(zc+zm,0.,1.)*(1.-smoothstep(.022,.036,pos.y));
+		psh=kind==4?1.:1.-.62*zone;
+	}
+	c*=psh;
+	EMISSION*=psh;
 	ALBEDO=OUTPUT_IS_SRGB?c:pow(c,vec3(2.2));
 	ROUGHNESS=rough;SPECULAR=spec;
 }
