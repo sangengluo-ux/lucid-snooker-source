@@ -694,8 +694,8 @@ func _crowd_hair_mesh() -> ArrayMesh:
 func _build_stage_display() -> void :
 	# v5.3.8：原先是卡通插画贴图（media/screen.jpg），一眼就像游戏。
 	# 世锦赛转播的背景是深色赛事背景板 + 金色赛事字标，这里改成程序化暗色板。
-	var ink: = _material("#070a10", 0.9)
-	var trim: = _material("#12161f", 0.62)
+	var ink: = _board_material()
+	var trim: = _material("#1a2230", 0.55)
 	var board_w: = 4.88
 	var size: = Vector2(board_w, board_w * 0.5625)
 	var center: = Vector3(0, 1.29, 5.56)
@@ -722,6 +722,30 @@ func _build_stage_display() -> void :
 	brand.font_weight = 700
 	_screen_text("LUCID SNOOKER", center - Vector3(0, 0.10, 0.094), 62, 0.0032, Color("#8e703f"), brand)
 	_screen_text("WORLD CHAMPIONSHIP", center - Vector3(0, -0.16, 0.094), 26, 0.0024, Color("#4a4438"), brand)
+
+
+func _board_material() -> ShaderMaterial :
+	# Stage54c：纯黑面板在远景里读成“墙上的黑洞”，
+	# 改成带上下渐变 + 字标背后暖光晕 + 极轻颗粒的实体背景板。
+	var shader: = Shader.new()
+	shader.code = """shader_type spatial;
+render_mode unshaded, cull_disabled;
+float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void fragment(){
+	vec2 uv = UV;
+	vec3 c = mix(vec3(.026,.032,.042), vec3(.062,.074,.094), clamp(uv.y,0.,1.));
+	vec2 d = (uv - vec2(.5,.54)) * vec2(1.35,2.10);
+	float halo = pow(max(0., 1.0 - length(d) * 1.75), 3.0);
+	c += vec3(.60,.46,.24) * halo * 0.13;
+	float edge = smoothstep(.0,.10,uv.x) * smoothstep(1.,.90,uv.x) * smoothstep(.0,.14,uv.y) * smoothstep(1.,.86,uv.y);
+	c *= 0.72 + 0.28 * edge;
+	c += vec3(h21(uv * vec2(1920.,1080.) ) - 0.5) * 0.004;
+	ALBEDO = c;
+}
+"""
+	var mat: = ShaderMaterial.new()
+	mat.shader = shader
+	return mat
 
 
 func _screen_text(value: String, at: Vector3, size: int, pixels: float, color: Color, font: Font) -> void :
