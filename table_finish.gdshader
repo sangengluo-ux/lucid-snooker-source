@@ -78,7 +78,7 @@ if(kind==1 || kind==5){
 		vec2 pq2=abs(q);
 		float d_throat=min(length(vec2(pq2.x-1.71662,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
 		float throat_l=(1.-smoothstep(0.0,0.085,d_throat))*(1.-weights.y);
-		c=vec3(.1801,.2945,.2276)*(1.+nap*(kind==5?2.10:1.55)*(1.-.62*throat_l));
+		c=vec3(.2130,.2945,.2320)*(1.+nap*(kind==5?2.10:1.55)*(1.-.62*throat_l));
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		if(kind==1){
 			vec3 fn=normalize(NORMAL);
@@ -102,8 +102,8 @@ if(kind==1 || kind==5){
 		c*=1.+sheen*(kind==1?.24:.27);
 		vec2 felt_uv=q*2.9;
 		if(kind==1){
-			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
-			c*=.820+.300*light_pool;
+			float light_pool=exp(-dot(q*vec2(.55,.95),q*vec2(.55,.95))*0.95);
+			c*=.660+.620*light_pool;
 			c*=.995+.010*smoothstep(-.004,.048,edge);
 			c*=1.+.016*detail(q*vec2(8.,130.));
 			// 远景绒毛：detail() 在远距会被导数淡出，改用屏幕空间稳定颗粒，保证广角也能读出呢面
@@ -211,7 +211,7 @@ if(kind==1 || kind==5){
 		c+=vec3(.072,.033,.015)*(burl+.45*veins);
 		// 色相在深枣红与暖棕之间轻微游走
 		c*=mix(vec3(.95,.90,.86),vec3(1.06,1.01,.96),.5+.5*noise2(vec2(along*.8,y*26.)));
-		rough=.24+.07*grain;spec=.26;
+		rough=.42+.10*grain;spec=.13;
 		// 袋口内侧的木框内立面：真实球台这里被袋口皮革衬里覆盖、且无光，读作近黑。
 		// 只压 y<0.0355（不进库顶面）且限定在袋腔两侧 6cm 以内的内立面。
 		vec2 ba=abs(pos.xz);
@@ -294,13 +294,14 @@ if(kind==1 || kind==5){
 		// 1) 皮革：口部平台、唇边、袋背立板共用，朝上的面稍亮，立板越靠木框顶越亮一点
 		vec3 leat=vec3(.024,.016,.011);
 		// 袋腔内壁随深度迅速入暗：真实袋口在唇边以内 3cm 基本读作黑色，不读成棕色平板
-		leat*=mix(1.,.14,smoothstep(0.,-.018,pos.y));
+		float dk=1.-smoothstep(-.005,.0002,pos.y);
+		leat*=mix(1.,.10,dk);
 		leat*=mix(.66,.55,lum);
 		leat*=1.+.18*grain+.12*fine;
 		float wallf=1.-lum;
 		leat*=mix(1.,.18,wallf);
 		// 唇边（口沿那一圈窄边）提一点暖度，让袋口有可读的边界而不是纯黑洞
-		float lipr=1.-smoothstep(0.,.008,abs(pos.y));
+		float lipr=1.-smoothstep(0.,.004,abs(pos.y));
 		leat+=vec3(.0022,.0016,.0010)*lipr;
 		vec3 c=leat;
 		// 2) 袋喉：材质仍是皮革，随深度压暗；上段留一点被顶灯余光照到的过渡，避免一开口纯黑
