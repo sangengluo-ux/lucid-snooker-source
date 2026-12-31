@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage56-jawplinth-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-31T01:07:12.9471859Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/REPORT.md",
+                      "bytes":  3914,
+                      "sha256":  "c32fe935e11628c20a175798598e467b79170967118728e74c8c0de62f566c18"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/report.json",
+                      "bytes":  20272,
+                      "sha256":  "10d274a53791cc9d119b96a85951c8b8965e83f1f0c7e973eba40f4d2ac2bbb1"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/pixel-audit.json",
+                      "bytes":  19958,
+                      "sha256":  "3b74cc772df76f617bd333db1ea2239b9cfaf48f4291326f3bfcd6e312ddf6cd"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/evidence-bundle.zip",
+                      "bytes":  33876994,
+                      "sha256":  "a11585ab42a4d9887d3591ccf4150cda81069abfa371ec35f6a92f164e20e374"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  944164,
+                      "sha256":  "3e877ebcc623579de83e49847b7a1f223870ae44606a3675a0391c5d9d9ff2f7"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage56-jawplinth-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  944164,
+                      "sha256":  "3e877ebcc623579de83e49847b7a1f223870ae44606a3675a0391c5d9d9ff2f7"
+                  }
+              ]
+}
