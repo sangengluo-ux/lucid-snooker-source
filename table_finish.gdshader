@@ -372,7 +372,8 @@ float capf=smoothstep(.0335,.0392,pos.y);
 		float broad=pow(max(0.,1.-abs(ray.y-.39)),6.);
 		float strip=pow(max(0.,1.-abs(ray.y-.63)),36.);
 		float rim=pow(1.-abs(dot(normalize(NORMAL),VIEW)),3.);
-		vec3 gold=vec3(.40,.265,.135);
+		// Stage66: legs are turned polished mahogany per the reference frame, the old gilded brass read as dirty metal
+		vec3 gold=vec3(.40,.128,.080);
 		c=gold;
 		rough=.46;
 		spec=.34;
@@ -382,7 +383,7 @@ float capf=smoothstep(.0335,.0392,pos.y);
 		float backing=.034;
 		float pool=kind==3?smoothstep(-.821,-.793,pos.y)*(1.-.53*smoothstep(-.34,-.15,pos.y)):1.;
 		float sheen=.083*smoothstep(-.05,.012,pos.y);
-		EMISSION=pool*(gold*(backing+.10*broad+.06*rim+.075*window+sheen)+vec3(.72,.65,.44)*(.20*strip+.12*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
+		EMISSION=pool*(gold*(backing+.10*broad+.06*rim+.075*window+sheen)+vec3(.60,.36,.22)*(.16*strip+.10*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
 	}else if(kind==7){
 		c=vec3(.84,.855,.764);
 	}else if(kind==10 || kind==11){
