@@ -47,9 +47,14 @@ void fragment(){
 			float top_nap=fuzz+fibre;
 			nap=weights.y*top_nap+(1.-weights.y)*side_nap;
 			nap+=detail(vec2(pos.x*110.+pos.z*34.,pos.y*1700.))*.028;
+			vec2 rail_nap=abs(q.x)>abs(q.y)?vec2(pos.z*86.,pos.y*3200.):vec2(pos.x*86.,pos.y*3200.);
+			nap+=detail(rail_nap)*.022+detail(rail_nap*vec2(1.9,1.0))*.013;
+			nap+=(detail(vec2(pos.x*23.,pos.z*23.))-0.5)*.085;
 		}else{
 			nap+=detail(vec2(uv.x*105.,uv.y*1450.))*.022;
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
+			nap+=detail(vec2(uv.x*95.,uv.y*4200.))*.026+
+				detail(vec2(uv.x*38.,uv.y*2600.))*.020;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
 		// Stage58：库头端面（离袋口 85mm 内的侧立面）不该被长纤维掠射项刷成发白面板，
@@ -57,8 +62,21 @@ void fragment(){
 		vec2 pq2=abs(q);
 		float d_throat=min(length(vec2(pq2.x-1.71662,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
 		float throat_l=(1.-smoothstep(0.0,0.085,d_throat))*(1.-weights.y);
-		c=vec3(.1801,.2945,.2276)*(1.+nap*1.55*(1.-.62*throat_l));
+		c=vec3(.1801,.2945,.2276)*(1.+nap*(kind==5?2.10:1.55)*(1.-.62*throat_l));
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
+		if(kind==1){
+			vec3 fn=normalize(NORMAL);
+			vec2 gA=vec2(detail(uv*3200.),detail(uv*3200.+vec2(13.7,5.3)));
+			vec2 gB=vec2(detail(uv*1600.),detail(uv*1600.+vec2(31.1,17.9)));
+			NORMAL=normalize(fn+vec3(gA.x*.075+gB.x*.048,0.,gA.y*.075+gB.y*.048));
+		}else if(kind==5){
+			vec3 fn=normalize(NORMAL);
+			vec2 gC=vec2(detail(pos.zy*2600.),detail(pos.zy*2600.+vec2(9.3,4.7)));
+			vec2 gD=vec2(detail(pos.xy*2600.),detail(pos.xy*2600.+vec2(6.1,8.9)));
+			vec3 pert=vec3(gC.x+gD.x,0.,gC.y+gD.y)*.042;
+			pert-=fn*dot(pert,fn);
+			NORMAL=normalize(fn+pert);
+		}
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);
 		float vel=pow(1.-clamp(abs(dot(nrm,vdir3)),0.,1.),2.25);
@@ -75,12 +93,17 @@ void fragment(){
 			// 远景绒毛：detail() 在远距会被导数淡出，改用屏幕空间稳定颗粒，保证广角也能读出呢面
 			c*=1.+.075*(hash21(floor(FRAGCOORD.xy*0.5))-.5);
 			// 经纬编织：世界坐标驱动的经/纬线，近景读出织纹、远景由导数自动退化成平均色
-			vec2 wp=q*vec2(430.,430.);
+			vec2 wp=q*vec2(620.,620.);
 			vec2 wf=abs(fract(wp)-0.5);
 			float wl=exp(-wf.x*15.)*.55+exp(-wf.y*15.)*.45;
+			vec2 wp2=q*vec2(1150.,1150.);
+			vec2 wf2=abs(fract(wp2)-0.5);
+			float wl2=exp(-wf2.x*17.)*.5+exp(-wf2.y*17.)*.5;
+			float wlod2=1.-smoothstep(.30,1.05,max(length(dFdx(wp2)),length(dFdy(wp2))));
 			float wlod=1.-smoothstep(.30,1.05,max(length(dFdx(wp)),length(dFdy(wp))));
 			wl*=.62+.76*detail(uv*42.);
-				c*=1.+((wl-.52)*.10+.010)*wlod;
+				c*=1.+((wl-.52)*.052+.006)*wlod;
+				c*=1.+(wl2-.50)*.020*wlod2;
 			// 袋口边缘收一道柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
 			c*=mix(.84,1.,smoothstep(.006,.054,d));
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
