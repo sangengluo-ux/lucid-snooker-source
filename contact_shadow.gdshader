@@ -14,11 +14,11 @@ void fragment() {
 	float stretch = mix(1.0, 1.30, speed);
 	float narrow = mix(1.0, 0.88, speed);
 	vec2 q = vec2(dot(p, m) / stretch, dot(p, across_m) / narrow);
-	float core = 1.0 - smoothstep(0.16 + 0.10 * lift, 0.42 + 0.16 * lift, length(q));
+	float core = 1.0 - smoothstep(0.34 + 0.05 * lift, 0.80 + 0.10 * lift, length(q));
 	vec2 sp = p - vec2(0.055, 0.035);
 	vec2 sq = vec2(dot(sp, m) / (stretch * 1.08), dot(sp, across_m) / narrow);
-	float penumbra = 1.0 - smoothstep(0.24, 0.94, length(sq));
-	float alpha = core * 0.74 + penumbra * 0.16;
+	float penumbra = 1.0 - smoothstep(0.30, 0.86, length(sq));
+	float alpha = core * 0.84 + penumbra * 0.12;
 	alpha *= mix(1.0, 0.88, speed) * (1.0 - 0.22 * lift);
 	ALBEDO = vec3(0.010, 0.022, 0.014);
 	ALPHA = clamp(alpha, 0.0, 0.86);

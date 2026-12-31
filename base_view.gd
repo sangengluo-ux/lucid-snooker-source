@@ -16,7 +16,7 @@ const BALL_RESIN: = preload("res://ball_resin.gdshader")
 const Preview: = preload("res://shot_preview.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const Arena: = preload("res://arena.gd")
-const BALL_COLOURS: = ["#e6d8bf", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
+const BALL_COLOURS: = ["#f2eee0", "#b01a23", "#d19a16", "#0d6b37", "#7d3e1f", "#1c4f96", "#c25a72", "#17191d"]
 # 拱门高架杆（蜘蛛架）总开关。
 # 按用户要求暂时关闭，等以后确定合适方案再打开；关闭时不创建蜘蛛架、不触发后斯诺高架姿态。
 # X 型延长架杆（低架杆）不受此开关影响，仍正常使用，并统一采用默认垂直击球机位。
@@ -62,12 +62,11 @@ func _ready() -> void :
 		var resin: = ShaderMaterial.new()
 		resin.shader = BALL_RESIN
 		resin.set_shader_parameter("base_color", Color(color))
-		resin.set_shader_parameter("resin_roughness", 0.085)
-		resin.set_shader_parameter("coat_amount", 0.90)
-		resin.set_shader_parameter("coat_roughness", 0.04)
-		resin.set_shader_parameter("softbox_gain", 1.18)
+		resin.set_shader_parameter("resin_roughness", 0.20)
+		resin.set_shader_parameter("coat_amount", 0.30)
+		resin.set_shader_parameter("coat_roughness", 0.17)
 		resin.set_shader_parameter("albedo_gain", 0.98)
-		resin.set_shader_parameter("fill_glow", 0.006)
+		resin.set_shader_parameter("fill_glow", 0.002)
 		ball_materials.append(resin)
 	shadow_material.shader = CONTACT_SHADOW
 	guides = Node3D.new()
@@ -240,22 +239,22 @@ func _light_room() -> void :
 	var world: = WorldEnvironment.new()
 	var env: = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0c0d12")
+	env.background_color = Color("#171c26")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#6e7488")
-	env.ambient_light_energy = 0.25
+	env.ambient_light_color = Color("#7c869c")
+	env.ambient_light_energy = 0.45
 	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
+	env.tonemap_exposure = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.24
+	env.glow_intensity = 0.12
 	env.glow_strength = 0.82
-	env.glow_bloom = 0.055
-	env.glow_hdr_threshold = 1.06
+	env.glow_bloom = 0.025
+	env.glow_hdr_threshold = 1.25
 	env.glow_hdr_scale = 1.2
 	env.ssr_enabled = true
 	env.ssr_max_steps = 64
@@ -273,7 +272,7 @@ func _light_room() -> void :
 	env.ssao_ao_channel_affect = 0.35
 	# 场馆内极淡的冷色薄雾，只为远景观众席/射灯增加空气感，不遮挡球台与瞄准线。
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_density = 0.008
 	env.volumetric_fog_albedo = Color("#93a6cf")
 	env.volumetric_fog_emission = Color("#0a0f1e")
 	env.volumetric_fog_anisotropy = 0.28
@@ -282,43 +281,82 @@ func _light_room() -> void :
 	env.volumetric_fog_ambient_inject = 0.35
 	world.environment = env
 	add_child(world)
+	_add_shadow_lift()
 	var key: = DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-65, -32, 0)
 	key.light_color = Color("#ffe2bd")
-	key.light_energy = 0.16
-	key.light_specular = 0.7
+	key.light_energy = 0.22
+	key.light_specular = 0.45
 	key.shadow_enabled = true
 	key.shadow_bias = 0.003
 	key.shadow_normal_bias = 0.012
+	key.light_angular_distance = 3.5
 	add_child(key)
 	var fill: = DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-36, 135, 0)
 	fill.light_color = Color("#8a6a52")
-	fill.light_energy = 0.19
+	fill.light_energy = 0.26
 	add_child(fill)
-	for x in [-1.04, 0.0, 1.04]:
+	for x in [-1.25, 0.0, 1.25]:
 		var lamp: = SpotLight3D.new()
 		add_child(lamp)
-		lamp.position = Vector3(x, 1.31, 0.0)
-		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
+		# 真实克鲁斯堡灯架高约 2.5-3 m：光源抬高后镜面高光的立体角变小，
+		# 球面高光从"过曝平台"变回小而亮的灯箱倒影，台呢靠提高灯能量补回亮度。
+		lamp.position = Vector3(x, 2.55, 0.0)
+		lamp.look_at(Vector3(x * 0.7, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 1.12
-		lamp.light_specular = 0.9
-		lamp.spot_range = 5.5
-		lamp.spot_angle = 58.0
-		lamp.spot_angle_attenuation = 0.46
+		lamp.light_energy = 1.65
+		lamp.light_specular = 0.030
+		lamp.spot_range = 9.0
+		lamp.spot_angle = 46.0
+		lamp.spot_angle_attenuation = 0.3
 		lamp.shadow_enabled = true
+		# Broadcast soft-source tuning: soften the hard CG shadow edge without adding more lights.
+		lamp.light_size = 1.40
+		lamp.shadow_blur = 2.0
 		lamp.shadow_bias = 0.0035
 		lamp.shadow_normal_bias = 0.014
 	var probe: = ReflectionProbe.new()
 	probe.position = Vector3(0.0, 1.05, 0.0)
 	probe.size = Vector3(4.8, 2.4, 3.0)
-	probe.intensity = 0.72
+	probe.intensity = 0.40
 	probe.max_distance = 8.0
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
 	self.ball_reflections = probe
 	_refresh_ball_reflections.call_deferred()
+
+func _add_shadow_lift() -> void :
+	# 转播级黑位：真实信号没有死黑，暗部按 (1-c)^2 曲线抬起，只影响暗部，中高光几乎不动。
+	var layer: = CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	var rect: = ColorRect.new()
+	rect.anchor_right = 1.0
+	rect.anchor_bottom = 1.0
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh: = Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float lift = 0.006;
+uniform float lo = 0.05;
+uniform float hi = 0.30;
+uniform float gamma_lift = 0.88;
+void fragment() {
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	float l = max(c.r, max(c.g, c.b));
+	float t = 1.0 - smoothstep(lo, hi, l);
+	// 暗部只补一点点，避免把黑压成灰；中间调用 gamma 抬，保住 p50 又不抬高 p1
+	vec3 out_c = pow(clamp(c + lift * t, vec3(0.0), vec3(1.0)), vec3(gamma_lift));
+	COLOR = vec4(min(out_c, vec3(1.0)), 1.0);
+}
+"""
+	var mat: = ShaderMaterial.new()
+	mat.shader = sh
+	rect.material = mat
+	layer.add_child(rect)
+
 
 func _refresh_ball_reflections() -> void :
 	if not ball_reflections:
@@ -338,14 +376,9 @@ func show_balls(balls: Array[Table.Ball]) -> void :
 	while ball_nodes.size() < balls.size():
 		var holder: = Node3D.new()
 		add_child(holder)
-		var sphere: = SphereMesh.new()
-		sphere.radius = R
-		sphere.height = R * 2.0
-		sphere.radial_segments = 64
-		sphere.rings = 40
-		_mesh(holder, Vector3.UP * R, sphere, ball_materials[0])
+		_mesh(holder, Vector3.UP * R, _ball_mesh(96, 128), ball_materials[0])
 		var shadow: = PlaneMesh.new()
-		shadow.size = Vector2.ONE * R * 3.6
+		shadow.size = Vector2.ONE * R * 3.0
 		var contact_material: = shadow_material.duplicate() as ShaderMaterial
 		var contact: = _mesh(holder, Vector3.UP * 0.0008, shadow, contact_material)
 		contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1308,3 +1341,35 @@ func toggle_pocket_debug(model: Table) -> void :
 	node.name = "PocketDebug"
 	node.mesh = lines
 	add_child(node)
+
+func _ball_mesh(p_rings: int, p_segments: int) -> ArrayMesh:
+	var verts: = PackedVector3Array()
+	var norms: = PackedVector3Array()
+	var idx: = PackedInt32Array()
+	for r in range(p_rings + 1):
+		var phi: = lerpf(-PI * 0.5, PI * 0.5, float(r) / float(p_rings))
+		for s in range(p_segments + 1):
+			var theta: = TAU * float(s) / float(p_segments)
+			var dir: = Vector3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
+			verts.append(dir * R)
+			norms.append(dir)
+	for r in range(p_rings):
+		for s in range(p_segments):
+			var i0: = r * (p_segments + 1) + s
+			var i1: = i0 + 1
+			var i2: = i0 + p_segments + 1
+			var i3: = i2 + 1
+			idx.append(i0)
+			idx.append(i1)
+			idx.append(i2)
+			idx.append(i1)
+			idx.append(i3)
+			idx.append(i2)
+	var arr: = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m: = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m

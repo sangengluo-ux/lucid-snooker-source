@@ -5,6 +5,24 @@ const Finish: = preload("res://table_finish.gdshader")
 const Physics: = preload("res://table_physics.gd")
 const RAIL_TOP: = 0.039018
 const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 12, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
+# Stage58：库边整块程序化重建（真实 L 型剖面 + 4mm 包布圆角 + 沿库边 6mm 布点）。
+# 原始 GLB 的 Cushions 是拉伸粗盒子（长库中段 0.74m 无顶点、剖面 6.6mm 硬台阶、库头刀口），
+# 顶点位移做过 3mm 圆角全部失败（正对 1 像素差 / 低角出面板接缝），只能重建。
+const ProCushions: = preload("res://table_cushions.gd")
+const CUSHION_PROC: = true
+const HIDE_COLLARS: = false
+
+# Stage53：袋口视觉宽度收窄。袋口形状烘在 GLB 网格里、没有可调参数，
+# 因此在运行时对 Cushions 顶点按袋心沿库边走向做压缩。
+const JAW_NARROW: = true
+const JAW_NARROW_COLLARS: = false
+const JAW_COLLAR_MIN_Y: = -0.010
+const JAW_MID_TIP: = 0.0895
+const JAW_MID_SCALE: = 0.6145
+const JAW_MID_FADE: = 0.075
+const JAW_CORNER_TIP: = 0.1385
+const JAW_CORNER_SCALE: = 0.4903
+const JAW_CORNER_FADE: = 0.090
 
 static func load_table() -> Node3D:
 
@@ -60,6 +78,292 @@ static func _image_texture(res_path: String) -> Texture2D:
 	push_error("Failed to load table image: " + res_path)
 	return ImageTexture.new()
 
+static func _jaw_curve(t: float, tip: float, k: float, fade: float) -> float:
+
+	if t <= 0.0:
+		return 0.0
+	if t >= tip + fade:
+		return t
+	if t <= tip:
+		return t * k
+	var s: = (t - tip) / fade
+	return lerpf(tip * k, t, s * s * (3.0 - 2.0 * s))
+
+static func _jaw_axis(a: float, span: float) -> float:
+
+	var t: = _jaw_curve(a, JAW_MID_TIP, JAW_MID_SCALE, JAW_MID_FADE)
+	var d: = span - t
+	if d <= 0.0:
+		return t
+	return span - _jaw_curve(d, JAW_CORNER_TIP, JAW_CORNER_SCALE, JAW_CORNER_FADE)
+
+static func _narrow_pockets(mesh: ArrayMesh, min_y: float) -> ArrayMesh:
+
+	if mesh == null or mesh.get_surface_count() != 1:
+		return null
+	var arrays: = mesh.surface_get_arrays(0)
+	if arrays[Mesh.ARRAY_VERTEX] == null:
+		return null
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals = arrays[Mesh.ARRAY_NORMAL]
+	var hl: = Physics.HALF_LENGTH
+	var hw: = Physics.HALF_WIDTH
+	var moved: = PackedVector3Array()
+	moved.resize(verts.size())
+	var has_normal: bool = normals is PackedVector3Array and normals.size() == verts.size()
+	var fixed: = PackedVector3Array()
+	if has_normal:
+		fixed.resize(verts.size())
+	var eps: = 0.0004
+	var changed: = 0
+	for i in verts.size():
+		var v: = verts[i]
+		var ax: = absf(v.x)
+		var az: = absf(v.z)
+		var nx: = _jaw_axis(ax, hl)
+		var nz: = _jaw_axis(az, hw)
+		if absf(nx - ax) > 0.000001 or absf(nz - az) > 0.000001:
+			changed += 1
+		if v.y < min_y:
+			moved[i] = v
+			continue
+		moved[i] = Vector3(nx if v.x >= 0.0 else - nx, v.y, nz if v.z >= 0.0 else - nz)
+		if has_normal:
+			var n: Vector3 = normals[i]
+			var kx: = clampf((_jaw_axis(ax + eps, hl) - nx) / eps, 0.18, 1.0)
+			var kz: = clampf((_jaw_axis(az + eps, hw) - nz) / eps, 0.18, 1.0)
+			fixed[i] = Vector3(n.x / kx, n.y, n.z / kz).normalized()
+	if changed == 0:
+		return null
+	arrays[Mesh.ARRAY_VERTEX] = moved
+	if has_normal:
+		arrays[Mesh.ARRAY_NORMAL] = fixed
+	var rebuilt: = ArrayMesh.new()
+	rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var before: = mesh.get_aabb()
+	var after: = rebuilt.get_aabb()
+	if absf(after.end.x - before.end.x) > 0.001 or absf(after.end.z - before.end.z) > 0.001 or absf(after.end.y - before.end.y) > 0.001:
+		push_warning("Jaw narrowing changed the cushion envelope; keeping the baked pockets.")
+		return null
+	print("[table_pro] jaw narrowing applied to %d of %d cushion vertices" % [changed, verts.size()])
+	return rebuilt
+
+# Stage57：库头端面 3mm 全圆角（网格层）。
+# 端面与库鼻在网格里是粗面相交（尖端附近最长的边 52mm），直接挪顶点只会得到折角，
+# 所以先在 12 个尖端 8mm 内做保形细分（按边中点去重，同一中点全网格共用，不留 T 形接缝），
+# 再把落在圆角方区内的顶点沿圆角圆心径向投影到 R=3mm 的四分之一圆弧上。
+const JAW_ROUND: = false
+const JAW_ROUND_R: = 0.003
+const JAW_ROUND_CAPTURE: = 0.006
+const JAW_ROUND_SEG: = 0.0005
+const JAW_ROUND_ROUNDS: = 9
+const JAW_ROUND_NUDGE: = 0.0006
+# 库鼻顶部的圆边（y≈0.0379~0.0390）不动：那里的转折已经靠原网格圆过去了，
+# 再插入圆角会在顶面拉出一条细棱。
+const JAW_ROUND_TOP: = 0.0375
+const JAW_ROUND_FADE: = 0.0015
+# 库鼻端面那条棱不是竖直线：它随高度后退（顶面在鼻面线上，球心高度处后退约 2.6mm），
+# 圆角必须跟着这条斜棱走，否则只能切到最上面几毫米。
+const JAW_ROUND_EDGE_BACK: = 0.0026
+const JAW_ROUND_EDGE_SPAN: = 0.013
+const JAW_TIP_SIDE: = 0.0567
+const JAW_TIP_CORNER_X: = 1.7258
+const JAW_TIP_CORNER_Z: = 0.8296
+
+static func _jaw_frames() -> Array:
+
+	var hw: = Physics.HALF_WIDTH
+	var hl: = Physics.HALF_LENGTH
+	var frames: = []
+	for sx in [1.0, - 1.0]:
+		for sz in [1.0, - 1.0]:
+			frames.append([Vector3(JAW_TIP_SIDE * sx, 0.0, hw * sz), Vector3(0.0, 0.0, - sz), Vector3(sx, 0.0, 0.0)])
+			frames.append([Vector3(JAW_TIP_CORNER_X * sx, 0.0, hw * sz), Vector3(0.0, 0.0, - sz), Vector3( - sx, 0.0, 0.0)])
+			frames.append([Vector3(hl * sx, 0.0, JAW_TIP_CORNER_Z * sz), Vector3( - sx, 0.0, 0.0), Vector3(0.0, 0.0, - sz)])
+	return frames
+
+static func _edge_back(h: float) -> float:
+	# 棱线在不同高度相对鼻面的后退量（线性近似实测两点）。
+	return - clampf((RAIL_TOP - h) / JAW_ROUND_EDGE_SPAN, 0.0, 1.0) * JAW_ROUND_EDGE_BACK
+
+static func _in_tip_box(p: Vector3, frames: Array, cap: float) -> bool:
+
+	for fr in frames:
+		var d: = p - (fr[0] as Vector3)
+		var u: = d.dot(fr[1])
+		var v: = d.dot(fr[2])
+		if u > - cap and u < cap and v > - cap and v < cap and p.y < JAW_ROUND_TOP:
+			return true
+	return false
+
+static func _fillet_point(p: Vector3, fr: Array, r: float) -> Vector3:
+	# 库鼻平面：u=0；端面：v=0；实体在 u<=0 且 v>=0 一侧。圆角圆心在 (u=-r, v=+r)。
+	var origin: Vector3 = fr[0]
+	var en: Vector3 = fr[1]
+	var et: Vector3 = fr[2]
+	var d: = p - origin
+	var v: = d.dot(et)
+	var back: = _edge_back(p.y)
+	var u: = d.dot(en) - back
+	if u < - r - 0.0000001 or u > 0.0000001 or v < - 0.0000001 or v > r + 0.0000001:
+		return p
+	var cn: = u + r
+	var ct: = v - r
+	var planar: = sqrt(cn * cn + ct * ct)
+	if planar <= r or planar < 0.0000001:
+		return p
+	var k: = r / planar
+	var arc: = origin + en * (k * cn - r + back) + et * (k * ct + r) + Vector3(0.0, d.y, 0.0)
+	# 库顶盖面保持原样：只在库鼻布面高度内做圆角，向上 2.5mm 内平滑收掉，
+	# 否则顶面被径向内推会在台面上拉出一条细棱。
+	var fade_h: = JAW_ROUND_FADE
+	var top: = JAW_ROUND_TOP
+	var f: = clampf((top - p.y) / fade_h, 0.0, 1.0)
+	if f <= 0.0:
+		return p
+	if f >= 1.0:
+		return arc
+	return p.lerp(arc, f)
+
+static func _fillet_normal(p: Vector3, fr: Array, r: float) -> Vector3:
+
+	var origin: Vector3 = fr[0]
+	var en: Vector3 = fr[1]
+	var et: Vector3 = fr[2]
+	var d: = p - origin
+	var cn: = d.dot(en) - _edge_back(p.y) + r
+	var ct: = d.dot(et) - r
+	var planar: = sqrt(cn * cn + ct * ct)
+	if planar < 0.0000001:
+		return en
+	return (en * (cn / planar) + et * (ct / planar)).normalized()
+
+static func _round_jaws(mesh: ArrayMesh, r: float) -> ArrayMesh:
+
+	if mesh == null or mesh.get_surface_count() != 1:
+		return null
+	var arrays: = mesh.surface_get_arrays(0)
+	if arrays[Mesh.ARRAY_VERTEX] == null or arrays[Mesh.ARRAY_INDEX] == null:
+		return null
+	var verts: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	var raw_normal = arrays[Mesh.ARRAY_NORMAL]
+	var has_normal: bool = raw_normal is PackedVector3Array and (raw_normal as PackedVector3Array).size() == verts.size()
+	var normals: = PackedVector3Array()
+	if has_normal:
+		normals = (raw_normal as PackedVector3Array).duplicate()
+	var raw_tangent = arrays[Mesh.ARRAY_TANGENT]
+	var has_tangent: bool = raw_tangent is PackedFloat32Array and (raw_tangent as PackedFloat32Array).size() == verts.size() * 4
+	var tangents: = PackedFloat32Array()
+	if has_tangent:
+		tangents = (raw_tangent as PackedFloat32Array).duplicate()
+	var raw_uv = arrays[Mesh.ARRAY_TEX_UV]
+	var has_uv: bool = raw_uv is PackedVector2Array and (raw_uv as PackedVector2Array).size() == verts.size()
+	var uvs: = PackedVector2Array()
+	if has_uv:
+		uvs = (raw_uv as PackedVector2Array).duplicate()
+	var idx: PackedInt32Array = (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).duplicate()
+	var frames: = _jaw_frames()
+	var cap: = JAW_ROUND_CAPTURE
+	var seg: = JAW_ROUND_SEG
+	var added: = 0
+	for _round in JAW_ROUND_ROUNDS:
+		var mids: = {}
+		var out: = PackedInt32Array()
+		var touched: = false
+		var t: = 0
+		while t < idx.size():
+			var tri: = [idx[t], idx[t + 1], idx[t + 2]]
+			var m: = [ - 1, - 1, - 1]
+			var ends: = [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]]
+			for j in 3:
+				var i0: int = ends[j][0]
+				var i1: int = ends[j][1]
+				var key: = "%d_%d" % [mini(i0, i1), maxi(i0, i1)]
+				if mids.has(key):
+					m[j] = mids[key]
+					continue
+				var va: = verts[i0]
+				var vb: = verts[i1]
+				if va.distance_to(vb) <= seg or not _in_tip_box((va + vb) * 0.5, frames, cap):
+					continue
+				var nv: = verts.size()
+				verts.append((va + vb) * 0.5)
+				if has_normal:
+					normals.append((normals[i0] + normals[i1]).normalized())
+				if has_tangent:
+					for q in 4:
+						tangents.append((tangents[i0 * 4 + q] + tangents[i1 * 4 + q]) * 0.5)
+				if has_uv:
+					uvs.append((uvs[i0] + uvs[i1]) * 0.5)
+				mids[key] = nv
+				m[j] = nv
+				added += 1
+				touched = true
+			var a: int = tri[0]
+			var b: int = tri[1]
+			var c: int = tri[2]
+			var ab: int = m[0]
+			var bc: int = m[1]
+			var ca: int = m[2]
+			var n: = 0
+			if ab >= 0:
+				n += 1
+			if bc >= 0:
+				n += 1
+			if ca >= 0:
+				n += 1
+			if n == 0:
+				out.append_array([a, b, c])
+			elif n == 1:
+				if ab >= 0:
+					out.append_array([a, ab, c, ab, b, c])
+				elif bc >= 0:
+					out.append_array([a, b, bc, a, bc, c])
+				else:
+					out.append_array([a, b, ca, ca, b, c])
+			elif n == 2:
+				if ab >= 0 and bc >= 0:
+					out.append_array([b, bc, ab, a, ab, c, ab, bc, c])
+				elif bc >= 0 and ca >= 0:
+					out.append_array([c, ca, bc, a, b, bc, bc, ca, a])
+				else:
+					out.append_array([a, ab, ca, ab, b, ca, ca, b, c])
+			else:
+				out.append_array([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca])
+			t += 3
+		idx = out
+		if not touched:
+			break
+	if added == 0:
+		return null
+	var moved: = 0
+	for i in verts.size():
+		var p: = verts[i]
+		for fr in frames:
+			var q: = _fillet_point(p, fr, r)
+			if not q.is_equal_approx(p):
+				verts[i] = q
+				if has_normal:
+					var f: = clampf((JAW_ROUND_TOP - p.y) / JAW_ROUND_FADE, 0.0, 1.0)
+					var an: = _fillet_normal(q, fr, r)
+					normals[i] = (normals[i] * (1.0 - f) + an * f).normalized()
+				moved += 1
+				break
+	if moved == 0:
+		return null
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	if has_normal:
+		arrays[Mesh.ARRAY_NORMAL] = normals
+	if has_tangent:
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+	if has_uv:
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var rebuilt: = ArrayMesh.new()
+	rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	print("[table_pro] jaw fillet r=%.4f added_verts=%d moved_verts=%d tris=%d" % [r, added, moved, idx.size() / 3])
+	return rebuilt
+
 static func prepare(root: Node3D) -> bool:
 	var seen: = {}
 	var leg_count: = 0
@@ -84,6 +388,8 @@ static func prepare(root: Node3D) -> bool:
 		if kind == 0 or not part.mesh or part.mesh.get_surface_count() != 1:
 			return false
 		seen[key] = true
+		if key == "Collars" and HIDE_COLLARS:
+			part.visible = false
 		var bounds: = part.get_aabb()
 		if not AABB(Vector3(-1.95, - 0.82, -1.05), Vector3(3.9, 0.88, 2.1)).encloses(bounds):
 			return false
@@ -96,6 +402,26 @@ static func prepare(root: Node3D) -> bool:
 				return false
 			if absf(bounds.end.y - (0.0 if kind == 1 else RAIL_TOP)) > 0.0002:
 				return false
+		if key == "Cushions" and CUSHION_PROC:
+			var built: = ProCushions.build(Physics.HALF_LENGTH, Physics.HALF_WIDTH, Physics.CORNER_GAP, Physics.SIDE_GAP)
+			if built != null:
+				part.mesh = built
+				push_warning("[table] Cushions rebuilt procedurally")
+			else:
+				push_error("[table] procedural cushions failed")
+				return false
+		elif key == "Cushions" and JAW_NARROW:
+			var narrowed: = _narrow_pockets(part.mesh as ArrayMesh, - 1.0)
+			if narrowed != null:
+				part.mesh = narrowed
+		if key == "Cushions" and not CUSHION_PROC and JAW_ROUND:
+			var filleted: = _round_jaws(part.mesh as ArrayMesh, JAW_ROUND_R)
+			if filleted != null:
+				part.mesh = filleted
+		if key == "Collars" and JAW_NARROW_COLLARS:
+			var trimmed: = _narrow_pockets(part.mesh as ArrayMesh, JAW_COLLAR_MIN_Y)
+			if trimmed != null:
+				part.mesh = trimmed
 		if not mats.has(kind):
 			var mat: = ShaderMaterial.new()
 			mat.shader = Finish

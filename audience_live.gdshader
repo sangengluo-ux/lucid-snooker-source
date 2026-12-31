@@ -68,6 +68,13 @@ void fragment() {
 	c *= 0.82 + 0.18 * smoothstep(0.08, 0.92, uv.y);
 	c *= mix(0.46, 1.0, smoothstep(0.0, 0.13, uv.y));
 
+	// 纵深：后排只吃场馆环境光，越往里越暗、越冷，前排保留顶灯暖调。
+	// 真实克鲁斯堡宽景里观众席是「前面几张脸清楚、后面沉进黑里」，不是整片一样亮。
+	float depth = float(row) / max(float(row_count - 1), 1.0);
+	float falloff = mix(1.0, 0.46, smoothstep(0.0, 1.0, depth));
+	c *= falloff;
+	c = mix(c, c * vec3(0.90, 0.95, 1.10), smoothstep(0.15, 1.0, depth) * 0.55);
+
 	// 兴奋时零星手机/相机闪光：小光点而不是整块方格，保持稀疏。
 	float fl_t = floor(t * 2.4 + seed * 3.0);
 	float fl_roll = hash21(vec2(fl_t, row * 31.0 + 2.0));

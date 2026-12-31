@@ -52,7 +52,12 @@ void fragment(){
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
 		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.098,.176,.108)*(1.+nap*1.55);
+		// Stage58：库头端面（离袋口 85mm 内的侧立面）不该被长纤维掠射项刷成发白面板，
+		// 真实参考帧里端面只是比库顶暗一级的同一块台呢。
+		vec2 pq2=abs(q);
+		float d_throat=min(length(vec2(pq2.x-1.71662,pq2.y-0.889)),length(vec2(pq2.x,pq2.y-0.889)));
+		float throat_l=(1.-smoothstep(0.0,0.085,d_throat))*(1.-weights.y);
+		c=vec3(.1801,.2945,.2276)*(1.+nap*1.55*(1.-.62*throat_l));
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);
@@ -64,9 +69,18 @@ void fragment(){
 		vec2 felt_uv=q*2.9;
 		if(kind==1){
 			float light_pool=exp(-dot(q*vec2(.42,.72),q*vec2(.42,.72))*0.72);
-			c*=.955+.085*light_pool;
+			c*=.820+.300*light_pool;
 			c*=.995+.010*smoothstep(-.004,.048,edge);
 			c*=1.+.016*detail(q*vec2(8.,130.));
+			// 远景绒毛：detail() 在远距会被导数淡出，改用屏幕空间稳定颗粒，保证广角也能读出呢面
+			c*=1.+.075*(hash21(floor(FRAGCOORD.xy*0.5))-.5);
+			// 经纬编织：世界坐标驱动的经/纬线，近景读出织纹、远景由导数自动退化成平均色
+			vec2 wp=q*vec2(430.,430.);
+			vec2 wf=abs(fract(wp)-0.5);
+			float wl=exp(-wf.x*15.)*.55+exp(-wf.y*15.)*.45;
+			float wlod=1.-smoothstep(.30,1.05,max(length(dFdx(wp)),length(dFdy(wp))));
+			wl*=.62+.76*detail(uv*42.);
+				c*=1.+((wl-.52)*.10+.010)*wlod;
 			// 袋口边缘收一道柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
 			c*=mix(.84,1.,smoothstep(.006,.054,d));
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
@@ -75,7 +89,7 @@ void fragment(){
 			c*=1.+(felt_luma-.126)*2.6;
 			float felt_ao_value=texture(felt_ao,felt_uv).r;
 			c*=mix(1.,felt_ao_value,.06);
-			EMISSION=c*(.160+.112*light_pool)*vec3(.97,1.,.97);
+			EMISSION=c*(.078+.048*light_pool)*vec3(.97,1.,.97);
 		}else{
 			// Positive X and negative X have opposite reading directions from the two end rails.
 			vec2 mark=vec2(-sign(pos.x)*pos.z/.112,(abs(pos.x)-1.812)/(.112*422./1320.))+.5;
@@ -98,8 +112,13 @@ void fragment(){
 			float half_len=end_rail?1.7845:.889;
 			float from_nose=across-half_len;
 			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
-			c*=1.+wall_face*bevel*.16*smoothstep(.40,.98,pos.y/rail_top);
-			c*=1.+top_face*bevel*.20;
+			c*=1.+wall_face*bevel*.07*smoothstep(.40,.98,pos.y/rail_top);
+			c*=1.+top_face*bevel*.09;
+			// Stage58：库头已是真实 45 度平端面 + 4mm 包布圆边（网格重建），
+			// Stage56 那套压暗整块轴向面再伪亮带的做法不再需要，而且它把库鼻立面一起压暗了两成。
+			// 端面只按咽喉位置做一级压暗：下半截更暗（被库顶遮挡），上半截靠圆边仍受光。
+			c*=1.-.22*throat_l;
+			c*=1.-.12*throat_l*(1.-smoothstep(.28,.86,pos.y/rail_top));
 			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
 			float from_back=.0545-from_nose;
 			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
@@ -111,7 +130,9 @@ void fragment(){
 			vec2 cuv=weights.y>.5?felt_uv:(abs(face.x)>abs(face.z)?vec2(pos.z,pos.y)*2.9:vec2(pos.x,pos.y)*2.9);
 			float cl=dot(texture(felt_color,cuv).rgb,vec3(.299,.587,.114));
 			c*=1.+(cl-.126)*2.2;
-			EMISSION=c*(0.160+0.112*smoothstep(0.0, rail_top, pos.y))*vec3(.97,1.,.97);
+			// Stage58：端面/袋口侧不做随高度提亮（真实参考里端面不会比库顶亮），
+			// 咽喉深度处只保留底色，避免近景读成一块发白的面板。
+			EMISSION=c*(0.082+0.050*smoothstep(0.0, rail_top, pos.y)*(1.-0.60*throat_l))*vec3(.97,1.,.97);
 		}
 		float grazing=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
 		c+=vec3(.006,.014,.010)*grazing;
@@ -219,15 +240,10 @@ void fragment(){
 		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q.x)*vec2(1.7845,.889);
 		vec2 rv=q-center;
 		float rlen=length(rv);
-		if(mid){
-			// 中袋：实拍是两端圆弧包布库之间的暗色袋口，这里整块圆罩压成袋腔暗影，读起来就是洞口
-			float tm=smoothstep(.42,.86,face.y);
-			vec3 dk=vec3(.0145,.0135,.0125)*(.62+.46*tm)+vec3(.0035,.0045,.0035)*tm;
-			dk*=mix(.42,1.,smoothstep(-.045,.015,pos.y));
-			dk*=mix(.70,1.,smoothstep(.06,.10,rlen));
-			c=dk; EMISSION=dk*.85; rough=.86; spec=.05; METALLIC=.0;
-		}else{
-		vec2 odir=normalize(vec2(sign(q.x),sign(q.y)));
+		{
+		// 中袋（Stage53）：与角袋同一套"包布袋角 + 外侧牛皮 + 袋喉沉影"结构，
+		// 不再整块压成黑罩——实拍里中袋口同样是台呢顺着库端绕进去的绿色圆角。
+		vec2 odir=mid?vec2(0.,sign(q.y)):normalize(vec2(sign(q.x),sign(q.y)));
 		float outw=dot(normalize(rv+vec2(1e-5)),odir);
 		// 顶面判定只看朝上的面（鼓包曲面有坡度，不能按 |face.y| 归一）
 		float topf=smoothstep(.12,.42,face.y);
@@ -239,7 +255,7 @@ void fragment(){
 		// 包布顶面：与台呢/库边同一色系与绒毛颗粒，袋口外缘鼓起、洞口边压暗
 		float napd=detail(q*vec2(1650.,2450.))*.070+detail(q*vec2(2450.,2450.))*.055+detail(vec2(q.x*600.,q.y*1650.))*.035;
 		float crown=smoothstep(.082,.100,rlen)*(1.-smoothstep(.114,.134,rlen));
-		vec3 cloth=vec3(.098,.176,.108)*(1.+napd*1.5);
+		vec3 cloth=vec3(.088,.158,.098)*(1.+napd*1.5);
 		cloth*=mix(.50,1.,smoothstep(.068,.094,rlen));
 		cloth*=.88+.24*crown;
 		// 球台外侧的牛皮拱边（pocket leather）：只在朝球台外侧的一段露出，做带衬垫的鼓面卷边
@@ -260,7 +276,7 @@ void fragment(){
 		// 立面：内侧（朝台面）是包布绿袋角，朝球台外侧的裙边才是牛皮
 		float hy=clamp(pos.y/rail_top,0.,1.);
 		float bulge=sin(hy*3.14159265);
-		vec3 clothw=vec3(.094,.169,.104)*(1.+napd*1.3);
+		vec3 clothw=vec3(.085,.151,.093)*(1.+napd*1.3);
 		clothw*=mix(.58,1.,smoothstep(0.,.28,hy));
 		clothw*=.88+.16*bulge;
 		vec3 side_col=leather*(.62+.30*smoothstep(0.,.60,hy)+.16*bulge);
@@ -272,9 +288,15 @@ void fragment(){
 		vec3 cave=vec3(.013,.011,.010)*(1.-.45*smoothstep(.010,-.045,pos.y));
 		vec3 wallcol=mix(wallbase,cave,inner_zone);
 		vec3 col=mix(wallcol,topcol,topf);
-		col=mix(col,cave,smoothstep(.018,-.040,pos.y)*.94);
+		// Stage53：袋喉先留一段被顶灯余光照到的暗绿布，再沉进袋底黑影，
+		// 避免中袋一开口就是一块纯黑平板。
+		vec3 clothdeep=cloth*vec3(.46,.50,.47);
+		col=mix(col,clothdeep,clamp(smoothstep(.014,-.010,pos.y)*.88,0.,1.));
+		col=mix(col,cave,smoothstep(-.014,-.052,pos.y)*.95);
+		// Stage58: 袋口内衬包布唇边在咽喉阴影里，压低到台呢的六成
+		col*=.58;
 		c=col;
-		EMISSION=c*(1.0+.10*crown*topf)+vec3(.003,.004,.003)*topf;
+		EMISSION=c*(.14+.08*crown*topf)+vec3(.002,.003,.002)*topf;
 		rough=topf>.5?mix(.94,.60,outer_band):.70; spec=.08+.08*topf*outer_band; METALLIC=.0;
 		}
 	}else if(kind==12){
@@ -305,23 +327,25 @@ void fragment(){
 		float broad=pow(max(0.,1.-abs(ray.y-.39)),6.);
 		float strip=pow(max(0.,1.-abs(ray.y-.63)),36.);
 		float rim=pow(1.-abs(dot(normalize(NORMAL),VIEW)),3.);
-		vec3 gold=vec3(.73,.51,.25);
+		vec3 gold=vec3(.40,.265,.135);
 		c=gold;
-		rough=.33;
-		spec=.46;
-		METALLIC=.58;
+		rough=.46;
+		spec=.34;
+		METALLIC=.42;
 		float window=pow(abs(dot(ray.xz,vec2(.8944,.4472))),6.);
 		float edge_light=pow(abs(dot(ray.xz,vec2(-.600,.800))),26.);
-		float backing=.072;
+		float backing=.034;
 		float pool=kind==3?smoothstep(-.821,-.793,pos.y)*(1.-.53*smoothstep(-.34,-.15,pos.y)):1.;
 		float sheen=.083*smoothstep(-.05,.012,pos.y);
-		EMISSION=pool*(gold*(backing+.25*broad+.12*rim+.2*window+sheen)+vec3(.72,.65,.44)*(.56*strip+.32*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
+		EMISSION=pool*(gold*(backing+.10*broad+.06*rim+.075*window+sheen)+vec3(.72,.65,.44)*(.20*strip+.12*edge_light)+vec3(.07,.088,.12)*exp(-abs(ray.y+.23)*9.));
 	}else if(kind==7){
 		c=vec3(.84,.855,.764);
 	}else if(kind==10 || kind==11){
-		c=kind==10?vec3(.21,.203,.207):vec3(.53,.63,.75);
-		rough=.29;METALLIC=.48;spec=.52;
-		EMISSION=c*(.43+.3*abs(normalize(face).y));
+		// Stage54：Bracket/Hardware 原来用亮蓝金属 + 0.43~0.73 自发光，
+		// 桌下被顶灯一打就变成几根发光的白线，一眼假。改成深铁色、低自发光。
+		c=kind==10?vec3(.135,.128,.122):vec3(.055,.053,.051);
+		rough=kind==10?.45:.62;METALLIC=kind==10?.35:.22;spec=kind==10?.30:.16;
+		EMISSION=c*(.12);
 	}else{
 		c=vec3(.62,.61,.57)*(.42+.58*smoothstep(.005,.14,-pos.y));
 		EMISSION=c*.46;
