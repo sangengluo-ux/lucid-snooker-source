@@ -109,6 +109,15 @@ void fragment(){
 			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
 			c*=1.+wall_face*bevel*.07*smoothstep(.40,.98,pos.y/rail_top);
 			c*=1.+top_face*bevel*.09;
+			// Stage56：袋口侧库端（cut end）本来是一刀切平的端面，30cm 近景读成塑料块。
+			// 端面法线基本沿库边轴向，这里把朝轴的整块面压暗，并在端面与顶/立面的交界加一条柔和圆边亮带，
+			// 做出包布卷边的圆角错觉（不改网格，只改着色）。
+			vec3 fn5=normalize(face);
+			float cap=abs(end_rail?fn5.x:fn5.z);
+			float cap_zone=smoothstep(.42,.86,cap);
+			float cap_roll=(1.-smoothstep(.86,1.0,cap))*smoothstep(.30,.72,cap);
+			c*=1.-.26*cap_zone;
+			c*=1.+.13*cap_roll;
 			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
 			float from_back=.0545-from_nose;
 			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
