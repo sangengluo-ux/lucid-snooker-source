@@ -315,6 +315,19 @@ if(kind==1 || kind==5){
 		float lipr=1.-smoothstep(0.,.004,abs(pos.y));
 		leat+=vec3(.0022,.0016,.0010)*lipr;
 		vec3 c=leat;
+		// Stage65：袋口衬是象牙白皮革，但实拍里只在两处露出来 —— 口沿平台那一圈薄边，
+		// 和木框顶角那条滚边；袋腔与立板中下部仍是深色，否则整片白会读成立在袋口里的白板。
+		vec3 liner=vec3(.262,.236,.196);
+		liner*=mix(.80,1.,lum);
+		liner*=1.+.12*grain;
+		float upf=smoothstep(.35,.85,upy);
+		float lipf=0.;
+		// 只给立板顶到木框顶那 5mm 一条滚边：实拍象牙白皮革就是压在木框顶角上的那圈滚边，
+// 口沿平台本身在袋口里是暗的，不能整圈染白（会读成立在袋口里的白板）
+float capf=smoothstep(.0335,.0392,pos.y);
+		liner*=mix(.48,1.,max(lipf,smoothstep(.028,.039,pos.y)));
+		liner+=vec3(.008,.007,.005)*lipr;
+		c=mix(c,liner,clamp(max(lipf,capf),0.,1.));
 		// 2) 袋喉：材质仍是皮革，随深度压暗；上段留一点被顶灯余光照到的过渡，避免一开口纯黑
 		float d=clamp((-.0014-pos.y)/.100,0.,1.);
 		vec3 throat=mix(leat*vec3(.55,.53,.50),vec3(.010,.009,.008),pow(d,.85));
