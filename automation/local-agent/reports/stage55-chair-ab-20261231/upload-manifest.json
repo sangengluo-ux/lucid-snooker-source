@@ -1,0 +1,39 @@
+﻿{
+    "schema":  "lucid-snooker-upload-manifest-v1",
+    "task_id":  "stage55-chair-ab-20261231",
+    "repository":  "sangengluo-ux/lucid-snooker-source",
+    "branch":  "automation/local-test-agent",
+    "created_utc":  "2026-12-31T00:57:22.9529511Z",
+    "files":  [
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/REPORT.md",
+                      "bytes":  3908,
+                      "sha256":  "29e7f97e729f9292f27e986ca6a3287e527f42cf33df9edbdfc63f1eceb99d64"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/report.json",
+                      "bytes":  20249,
+                      "sha256":  "6598bff66a01f84a9d3c945df2ce57efb9ef3d8efc9c833cc10f6ef3fa320a06"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/pixel-audit.json",
+                      "bytes":  19959,
+                      "sha256":  "f7a8093a64c6e0e8da3ef5e05b2c2beedb26eadb23dc3cbe7d58e5dacb5e26d9"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/evidence-bundle.zip",
+                      "bytes":  33879940,
+                      "sha256":  "87934cbc5c9f7ee5bfa72931ae98e91d06eb0ae00b055d9f7d7730c967ffb335"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/A-ball-contact-sheet.png",
+                      "bytes":  944164,
+                      "sha256":  "3e877ebcc623579de83e49847b7a1f223870ae44606a3675a0391c5d9d9ff2f7"
+                  },
+                  {
+                      "path":  "automation/local-agent/reports/stage55-chair-ab-20261231/B-ball-contact-sheet.png",
+                      "bytes":  944164,
+                      "sha256":  "3e877ebcc623579de83e49847b7a1f223870ae44606a3675a0391c5d9d9ff2f7"
+                  }
+              ]
+}
