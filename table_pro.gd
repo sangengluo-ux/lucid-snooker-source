@@ -6,6 +6,18 @@ const Physics: = preload("res://table_physics.gd")
 const RAIL_TOP: = 0.039018
 const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 12, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
 
+# Stage53：袋口视觉宽度收窄。袋口形状烘在 GLB 网格里、没有可调参数，
+# 因此在运行时对 Cushions 顶点按袋心沿库边走向做压缩。
+const JAW_NARROW: = true
+const JAW_NARROW_COLLARS: = false
+const JAW_COLLAR_MIN_Y: = -0.010
+const JAW_MID_TIP: = 0.0895
+const JAW_MID_SCALE: = 0.6145
+const JAW_MID_FADE: = 0.075
+const JAW_CORNER_TIP: = 0.1385
+const JAW_CORNER_SCALE: = 0.4903
+const JAW_CORNER_FADE: = 0.090
+
 static func load_table() -> Node3D:
 
 	if not OS.has_feature("editor"):
@@ -60,6 +72,76 @@ static func _image_texture(res_path: String) -> Texture2D:
 	push_error("Failed to load table image: " + res_path)
 	return ImageTexture.new()
 
+static func _jaw_curve(t: float, tip: float, k: float, fade: float) -> float:
+
+	if t <= 0.0:
+		return 0.0
+	if t >= tip + fade:
+		return t
+	if t <= tip:
+		return t * k
+	var s: = (t - tip) / fade
+	return lerpf(tip * k, t, s * s * (3.0 - 2.0 * s))
+
+static func _jaw_axis(a: float, span: float) -> float:
+
+	var t: = _jaw_curve(a, JAW_MID_TIP, JAW_MID_SCALE, JAW_MID_FADE)
+	var d: = span - t
+	if d <= 0.0:
+		return t
+	return span - _jaw_curve(d, JAW_CORNER_TIP, JAW_CORNER_SCALE, JAW_CORNER_FADE)
+
+static func _narrow_pockets(mesh: ArrayMesh, min_y: float) -> ArrayMesh:
+
+	if mesh == null or mesh.get_surface_count() != 1:
+		return null
+	var arrays: = mesh.surface_get_arrays(0)
+	if arrays[Mesh.ARRAY_VERTEX] == null:
+		return null
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals = arrays[Mesh.ARRAY_NORMAL]
+	var hl: = Physics.HALF_LENGTH
+	var hw: = Physics.HALF_WIDTH
+	var moved: = PackedVector3Array()
+	moved.resize(verts.size())
+	var has_normal: bool = normals is PackedVector3Array and normals.size() == verts.size()
+	var fixed: = PackedVector3Array()
+	if has_normal:
+		fixed.resize(verts.size())
+	var eps: = 0.0004
+	var changed: = 0
+	for i in verts.size():
+		var v: = verts[i]
+		var ax: = absf(v.x)
+		var az: = absf(v.z)
+		var nx: = _jaw_axis(ax, hl)
+		var nz: = _jaw_axis(az, hw)
+		if absf(nx - ax) > 0.000001 or absf(nz - az) > 0.000001:
+			changed += 1
+		if v.y < min_y:
+			moved[i] = v
+			continue
+		moved[i] = Vector3(nx if v.x >= 0.0 else - nx, v.y, nz if v.z >= 0.0 else - nz)
+		if has_normal:
+			var n: Vector3 = normals[i]
+			var kx: = clampf((_jaw_axis(ax + eps, hl) - nx) / eps, 0.18, 1.0)
+			var kz: = clampf((_jaw_axis(az + eps, hw) - nz) / eps, 0.18, 1.0)
+			fixed[i] = Vector3(n.x / kx, n.y, n.z / kz).normalized()
+	if changed == 0:
+		return null
+	arrays[Mesh.ARRAY_VERTEX] = moved
+	if has_normal:
+		arrays[Mesh.ARRAY_NORMAL] = fixed
+	var rebuilt: = ArrayMesh.new()
+	rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var before: = mesh.get_aabb()
+	var after: = rebuilt.get_aabb()
+	if absf(after.end.x - before.end.x) > 0.001 or absf(after.end.z - before.end.z) > 0.001 or absf(after.end.y - before.end.y) > 0.001:
+		push_warning("Jaw narrowing changed the cushion envelope; keeping the baked pockets.")
+		return null
+	print("[table_pro] jaw narrowing applied to %d of %d cushion vertices" % [changed, verts.size()])
+	return rebuilt
+
 static func prepare(root: Node3D) -> bool:
 	var seen: = {}
 	var leg_count: = 0
@@ -96,6 +178,14 @@ static func prepare(root: Node3D) -> bool:
 				return false
 			if absf(bounds.end.y - (0.0 if kind == 1 else RAIL_TOP)) > 0.0002:
 				return false
+		if key == "Cushions" and JAW_NARROW:
+			var narrowed: = _narrow_pockets(part.mesh as ArrayMesh, - 1.0)
+			if narrowed != null:
+				part.mesh = narrowed
+		if key == "Collars" and JAW_NARROW_COLLARS:
+			var trimmed: = _narrow_pockets(part.mesh as ArrayMesh, JAW_COLLAR_MIN_Y)
+			if trimmed != null:
+				part.mesh = trimmed
 		if not mats.has(kind):
 			var mat: = ShaderMaterial.new()
 			mat.shader = Finish

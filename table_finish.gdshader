@@ -107,8 +107,8 @@ void fragment(){
 			float half_len=end_rail?1.7845:.889;
 			float from_nose=across-half_len;
 			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
-			c*=1.+wall_face*bevel*.16*smoothstep(.40,.98,pos.y/rail_top);
-			c*=1.+top_face*bevel*.20;
+			c*=1.+wall_face*bevel*.07*smoothstep(.40,.98,pos.y/rail_top);
+			c*=1.+top_face*bevel*.09;
 			// 库边与木框衔接处压一条柔和过渡暗带，弱化生硬台阶
 			float from_back=.0545-from_nose;
 			float seam=top_face*(1.-smoothstep(0.0,.014,from_back));
@@ -120,7 +120,7 @@ void fragment(){
 			vec2 cuv=weights.y>.5?felt_uv:(abs(face.x)>abs(face.z)?vec2(pos.z,pos.y)*2.9:vec2(pos.x,pos.y)*2.9);
 			float cl=dot(texture(felt_color,cuv).rgb,vec3(.299,.587,.114));
 			c*=1.+(cl-.126)*2.2;
-			EMISSION=c*(0.160+0.112*smoothstep(0.0, rail_top, pos.y))*vec3(.97,1.,.97);
+			EMISSION=c*(0.082+0.050*smoothstep(0.0, rail_top, pos.y))*vec3(.97,1.,.97);
 		}
 		float grazing=pow(1.-clamp(abs(dot(VIEW,NORMAL)),0.,1.),3.);
 		c+=vec3(.006,.014,.010)*grazing;
@@ -228,15 +228,10 @@ void fragment(){
 		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q.x)*vec2(1.7845,.889);
 		vec2 rv=q-center;
 		float rlen=length(rv);
-		if(mid){
-			// 中袋：实拍是两端圆弧包布库之间的暗色袋口，这里整块圆罩压成袋腔暗影，读起来就是洞口
-			float tm=smoothstep(.42,.86,face.y);
-			vec3 dk=vec3(.0145,.0135,.0125)*(.62+.46*tm)+vec3(.0035,.0045,.0035)*tm;
-			dk*=mix(.42,1.,smoothstep(-.045,.015,pos.y));
-			dk*=mix(.70,1.,smoothstep(.06,.10,rlen));
-			c=dk; EMISSION=dk*.85; rough=.86; spec=.05; METALLIC=.0;
-		}else{
-		vec2 odir=normalize(vec2(sign(q.x),sign(q.y)));
+		{
+		// 中袋（Stage53）：与角袋同一套"包布袋角 + 外侧牛皮 + 袋喉沉影"结构，
+		// 不再整块压成黑罩——实拍里中袋口同样是台呢顺着库端绕进去的绿色圆角。
+		vec2 odir=mid?vec2(0.,sign(q.y)):normalize(vec2(sign(q.x),sign(q.y)));
 		float outw=dot(normalize(rv+vec2(1e-5)),odir);
 		// 顶面判定只看朝上的面（鼓包曲面有坡度，不能按 |face.y| 归一）
 		float topf=smoothstep(.12,.42,face.y);
@@ -281,9 +276,13 @@ void fragment(){
 		vec3 cave=vec3(.013,.011,.010)*(1.-.45*smoothstep(.010,-.045,pos.y));
 		vec3 wallcol=mix(wallbase,cave,inner_zone);
 		vec3 col=mix(wallcol,topcol,topf);
-		col=mix(col,cave,smoothstep(.018,-.040,pos.y)*.94);
+		// Stage53：袋喉先留一段被顶灯余光照到的暗绿布，再沉进袋底黑影，
+		// 避免中袋一开口就是一块纯黑平板。
+		vec3 clothdeep=cloth*vec3(.46,.50,.47);
+		col=mix(col,clothdeep,clamp(smoothstep(.014,-.010,pos.y)*.88,0.,1.));
+		col=mix(col,cave,smoothstep(-.014,-.052,pos.y)*.95);
 		c=col;
-		EMISSION=c*(1.0+.10*crown*topf)+vec3(.003,.004,.003)*topf;
+		EMISSION=c*(.34+.12*crown*topf)+vec3(.002,.003,.002)*topf;
 		rough=topf>.5?mix(.94,.60,outer_band):.70; spec=.08+.08*topf*outer_band; METALLIC=.0;
 		}
 	}else if(kind==12){
