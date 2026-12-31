@@ -19,7 +19,7 @@ const N_PTS: = 32
 const RIM: = 0.0020
 const LAT_PAD: = 0.010
 const PLATE_PAD: = 0.0015
-const RAIL_TOP: = 0.0392
+const RAIL_TOP: = 0.0395
 const TOP_Y: = 0.0004
 const SPLAY: = 0.40
 # 袋喉：[y, blend 向圆袋过渡, 向库体后方偏移]

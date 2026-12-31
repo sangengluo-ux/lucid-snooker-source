@@ -3,7 +3,9 @@ extends RefCounted
 const FILE: = "res://assets/table_ultra_data.bin"
 const Finish: = preload("res://table_finish.gdshader")
 const Physics: = preload("res://table_physics.gd")
-const RAIL_TOP: = 0.039018
+const RAIL_TOP: = 0.0395
+# 原始 table_ultra_data.bin 里库顶就是 0.039018，边界校验只能比这个值
+const ASSET_TOP: = 0.039018
 const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 12, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
 # Stage58：库边整块程序化重建（真实 L 型剖面 + 4mm 包布圆角 + 沿库边 6mm 布点）。
 # 原始 GLB 的 Cushions 是拉伸粗盒子（长库中段 0.74m 无顶点、剖面 6.6mm 硬台阶、库头刀口），
@@ -403,7 +405,7 @@ static func prepare(root: Node3D) -> bool:
 			target += Vector2.ONE * (0.042 if kind == 1 else 0.0545)
 			if Vector2(bounds.end.x, bounds.end.z).distance_to(target) > 0.0005 or Vector2(bounds.position.x, bounds.position.z).distance_to( - target) > 0.0005:
 				return false
-			if absf(bounds.end.y - (0.0 if kind == 1 else RAIL_TOP)) > 0.0002:
+			if absf(bounds.end.y - (0.0 if kind == 1 else ASSET_TOP)) > 0.0002:
 				return false
 		if key == "Cushions" and CUSHION_PROC:
 			var built: = ProCushions.build(Physics.HALF_LENGTH, Physics.HALF_WIDTH, Physics.CORNER_GAP, Physics.SIDE_GAP)

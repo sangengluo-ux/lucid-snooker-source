@@ -383,10 +383,11 @@ func _check_pocket(ball: Ball, dt: float) -> void :
 	var axis: = pocket_outward(index)
 	var corner: = not is_middle_pocket(index)
 	var speed: = ball.velocity.length()
-	# 球心越过两库鼻连线后开始受袋口重力约束：慢球刚过袋口线就落，快球需要再进深一点，
-	# 但都在真实袋口宽度与喇叭形袋腔以内判定，不再要求球心滚到台角外面才捕获。
+	# 球心越过两库鼻连线后开始受袋口重力约束：慢球刚过袋口线就落，快球需要再进深一点。
+	# 判定按「球边过口」：可用半径 = 袋腔半宽 - 球半径，83mm 口 + 52.5mm 球 => 球心只有 ±15.25mm。
+	# 超过这个范围的偏球不再被提前吸进，先撞库鼻、再靠喇叭形袋腔往深处才能真正落袋。
 	var drop_depth: = lerpf(0.0015, 0.014, smoothstep(0.12, 2.8, speed)) if corner else lerpf(0.002, 0.016, smoothstep(0.12, 2.8, speed))
-	var half_width: = pocket_half_width(index, maxf(local.x, 0.0)) + 0.002
+	var half_width: = pocket_half_width(index, maxf(local.x, 0.0)) + 0.002 - BALL_RADIUS
 	if local.x > drop_depth and absf(local.y) <= half_width:
 		var direct: = maxf(0.0, ball.velocity.dot(axis))
 		var strength: = maxf(ball.lip_speed, speed * 0.55 + direct * 0.45)
