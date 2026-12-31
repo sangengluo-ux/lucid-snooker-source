@@ -102,7 +102,7 @@ if(kind==1 || kind==5){
 		c*=1.+sheen*(kind==1?.24:.27);
 		vec2 felt_uv=q*2.9;
 		if(kind==1){
-			float light_pool=exp(-dot(q*vec2(.55,.95),q*vec2(.55,.95))*0.95);
+			float light_pool=exp(-dot(q*vec2(.50,.86),q*vec2(.50,.86))*0.70);
 			c*=.660+.620*light_pool;
 			c*=.995+.010*smoothstep(-.004,.048,edge);
 			c*=1.+.016*detail(q*vec2(8.,130.));
