@@ -692,40 +692,37 @@ func _crowd_hair_mesh() -> ArrayMesh:
 
 
 func _build_stage_display() -> void :
-	var poster_texture: = load("res://media/screen.jpg") as Texture2D
-	if poster_texture == null:
-		push_warning("Missing stage poster")
-		return
-	var ink: = _material("#100b14", 0.6)
-
+	# v5.3.8：原先是卡通插画贴图（media/screen.jpg），一眼就像游戏。
+	# 世锦赛转播的背景是深色赛事背景板 + 金色赛事字标，这里改成程序化暗色板。
+	var ink: = _material("#070a10", 0.9)
+	var trim: = _material("#12161f", 0.62)
 	var board_w: = 4.88
-	var size: = Vector2(board_w, board_w * poster_texture.get_height() / poster_texture.get_width())
+	var size: = Vector2(board_w, board_w * 0.5625)
 	var center: = Vector3(0, 1.29, 5.56)
 
 	var bezel: = QuadMesh.new()
-	bezel.size = size + Vector2(0.08, 0.08)
-	var frame: = _panel("StageFrame", bezel, ink)
-	frame.position = center - Vector3(0, 0, 0.068)
+	bezel.size = size + Vector2(0.09, 0.09)
+	var frame: = _panel("StageFrame", bezel, trim)
+	frame.position = center - Vector3(0, 0, 0.082)
 	frame.rotation.y = PI
-	var poster: = MeshInstance3D.new()
-	var panel: = QuadMesh.new()
-	panel.size = size
-	var paint: = StandardMaterial3D.new()
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.albedo_texture = poster_texture
-	paint.texture_repeat = false
-	paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	panel.material = paint
-	poster.mesh = panel
-	poster.name = "MatchPoster"
-	poster.position = center - Vector3(0, 0, 0.074)
-	poster.rotation.y = PI
-	poster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(poster)
-	var rear: = poster.duplicate() as MeshInstance3D
-	rear.rotation.y = 0.0
-	rear.position = center - Vector3(0, 0, 0.062)
-	add_child(rear)
+
+	for offset in [0.074, 0.062]:
+		var panel: = MeshInstance3D.new()
+		var quad: = QuadMesh.new()
+		quad.size = size
+		panel.mesh = quad
+		panel.material_override = ink
+		panel.position = center - Vector3(0, 0, offset)
+		panel.rotation.y = PI if offset > 0.07 else 0.0
+		panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(panel)
+
+	var brand: = SystemFont.new()
+	brand.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
+	brand.font_weight = 700
+	_screen_text("LUCID SNOOKER", center - Vector3(0, 0.10, 0.094), 62, 0.0032, Color("#8e703f"), brand)
+	_screen_text("WORLD CHAMPIONSHIP", center - Vector3(0, -0.16, 0.094), 26, 0.0024, Color("#4a4438"), brand)
+
 
 func _screen_text(value: String, at: Vector3, size: int, pixels: float, color: Color, font: Font) -> void :
 	var label: = Label3D.new()

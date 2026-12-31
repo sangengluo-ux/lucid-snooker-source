@@ -327,9 +327,11 @@ void fragment(){
 	}else if(kind==7){
 		c=vec3(.84,.855,.764);
 	}else if(kind==10 || kind==11){
-		c=kind==10?vec3(.21,.203,.207):vec3(.53,.63,.75);
-		rough=.29;METALLIC=.48;spec=.52;
-		EMISSION=c*(.43+.3*abs(normalize(face).y));
+		// Stage54：Bracket/Hardware 原来用亮蓝金属 + 0.43~0.73 自发光，
+		// 桌下被顶灯一打就变成几根发光的白线，一眼假。改成深铁色、低自发光。
+		c=kind==10?vec3(.135,.128,.122):vec3(.055,.053,.051);
+		rough=kind==10?.45:.62;METALLIC=kind==10?.35:.22;spec=kind==10?.30:.16;
+		EMISSION=c*(.12);
 	}else{
 		c=vec3(.62,.61,.57)*(.42+.58*smoothstep(.005,.14,-pos.y));
 		EMISSION=c*.46;
