@@ -122,6 +122,12 @@ if(kind==1 || kind==5){
 				c*=1.+(wl2-.50)*.020*wlod2;
 			// 袋口边缘收一道柔和阴影：藏住台呢切口的多边形折边，读起来像包边压进袋口
 			c*=mix(.84,1.,smoothstep(.006,.054,d));
+			// Stage64：库脚压在台呢上的接触阴影。真实台呢在库脚外 15mm 内明显压暗一级，
+			// 越贴近越深，往外平滑消失；没有它就等于一块悬空的绿布，库脚读成硬切边。
+			float d_foot=min(1.7845-abs(q.x),0.889-abs(q.y));
+			float foot_ao=1.-smoothstep(0.0015,0.019,d_foot);
+			foot_ao*=foot_ao;
+			c*=1.-.26*foot_ao;
 			vec3 felt_tex=texture(felt_color,felt_uv).rgb;
 			float felt_luma=dot(felt_tex,vec3(.299,.587,.114));
 			c*=mix(vec3(1.),felt_tex/max(felt_luma,.001),.16);
@@ -152,8 +158,13 @@ if(kind==1 || kind==5){
 			float half_len=end_rail?1.7845:.889;
 			float from_nose=across-half_len;
 			float bevel=1.-smoothstep(0.0,.018,abs(from_nose));
-			c*=1.+wall_face*bevel*.07*smoothstep(.40,.98,pos.y/rail_top);
-			c*=1.+top_face*bevel*.09;
+			c*=1.+wall_face*bevel*.034*smoothstep(.40,.98,pos.y/rail_top);
+			c*=1.+top_face*bevel*.046;
+			// 包布翻过库鼻的那条折缝：真实库鼻顶端是一条细暗线，不是一道亮边
+			float wrap_seam=(1.-smoothstep(0.0006,0.0032,abs(from_nose+0.0016)))*smoothstep(.55,.92,face.y);
+			c*=1.-.16*wrap_seam;
+			// 库鼻到台面的收影：台呢侧脚部阴影已在 kind1 里给，这里给库鼻立面底缘一级更深的过渡
+			c*=1.-.10*(1.-smoothstep(0.0,0.0055,pos.y))*smoothstep(.30,.86,abs(face.y));
 			// Stage58：库头已是真实 45 度平端面 + 4mm 包布圆边（网格重建），
 			// Stage56 那套压暗整块轴向面再伪亮带的做法不再需要，而且它把库鼻立面一起压暗了两成。
 			// 端面只按咽喉位置做一级压暗：下半截更暗（被库顶遮挡），上半截靠圆边仍受光。
