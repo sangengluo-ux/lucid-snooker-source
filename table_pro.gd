@@ -4,7 +4,7 @@ const FILE: = "res://assets/table_ultra_data.bin"
 const Finish: = preload("res://table_finish.gdshader")
 const Physics: = preload("res://table_physics.gd")
 const RAIL_TOP: = 0.039018
-const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 5, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
+const TYPES: = {"Baize": 1, "Rosewood": 2, "SkirtFront": 2, "SkirtBack": 2, "Collars": 4, "Cushions": 5, "RolledLip": 5, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
 
 static func load_table() -> Node3D:
 
@@ -137,12 +137,16 @@ static func prepare(root: Node3D) -> bool:
 		if kind in [1, 2, 4, 5, 7, 9, 10, 11]:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	var has_skirt: = seen.has("SkirtFront") and seen.has("SkirtBack")
 	for tier in [Vector3(3.43, 0.119, 1.66), Vector3(3.45, 0.012, 1.68), Vector3(3.438, 0.006, 1.668)]:
-		var fascia: = MeshInstance3D.new()
-		var panel: = BoxMesh.new()
-		panel.size = tier
-		fascia.mesh = panel
-		fascia.position.y = - 0.143 if tier.y > 0.1 else ( - 0.205 if tier.y > 0.01 else - 0.19)
-		fascia.material_override = mats[2] if tier.y > 0.01 else mats[3]
-		root.add_child(fascia)
+		var fascia_size: Vector3 = Vector3(0.085, tier.y, tier.z) if has_skirt else tier
+		var end_offsets: Array = [-1.0, 1.0] if has_skirt else [0.0]
+		for side: float in end_offsets:
+			var fascia: = MeshInstance3D.new()
+			var panel: = BoxMesh.new()
+			panel.size = fascia_size
+			fascia.mesh = panel
+			fascia.position = Vector3(side * 1.673, - 0.143 if tier.y > 0.1 else ( - 0.205 if tier.y > 0.01 else - 0.19), 0.0)
+			fascia.material_override = mats[2] if tier.y > 0.01 else mats[3]
+			root.add_child(fascia)
 	return seen.has_all(TYPES.keys()) and leg_count == 8
