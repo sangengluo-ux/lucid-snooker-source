@@ -230,8 +230,8 @@ void fragment(){
 		EMISSION=c*1.0;
 		rough=.86; spec=.08; METALLIC=.0;
 	}else if(kind==9){
-		// 袋网：深炭灰细网，只在袋腔暗部隐约可见
-		c=vec3(.030,.032,.036)*(.62+.38*smoothstep(.005,.15,-pos.y));
+		// 袋网：试色 colorcard_s101.json 白色网兜 #c3bab1（sRGB 均值 195.3 / 186.4 / 177.4，原值直填）
+		c=vec3(.765882,.730980,.695686);
 		EMISSION=c*.02;
 		rough=.92;
 		spec=.04;
