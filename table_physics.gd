@@ -10,7 +10,7 @@ const SPOTS: = [
 	Vector2(BAULK_X, D_RADIUS), Vector2(BAULK_X, - D_RADIUS), Vector2(BAULK_X, 0.0), 
 	Vector2.ZERO, Vector2(HALF_LENGTH / 2.0, 0.0), Vector2(HALF_LENGTH - 0.324, 0.0)
 ]
-# v5.3.9 按用户要求把球桌切回最原始那代（v5.0.2 / 莫里斯那代）的物理袋口与旧折线袋角。
+# v5.3.9 按用户要求把球桌切回最原始那代（v5.0.2 初始版）的物理袋口与旧折线袋角。
 # CORNER_GAP / SIDE_GAP 为库边在袋口处的收口起点；SIDE_POCKET / CORNER_POCKET 为袋口判定参数。
 const CORNER_GAP: = 0.111
 const SIDE_GAP: = 0.094
