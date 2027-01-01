@@ -212,71 +212,16 @@ void fragment(){
 			spec=mix(spec,.14,fill);
 		}
 	}else if(kind==4){
-		// 袋口：对照实拍世锦赛球台——台呢顺着库端绕进袋口形成圆弧绿色袋角，洞口内壁沉入暗影；
-		// 只有球台外侧拱边才露出米棕色牛皮（pocket leather）并带车线；不再做炭黑盖板、贴片或黑色包圈。
-		vec3 n=normalize(NORMAL);
-		bool mid=abs(q.x)<.2;
-		vec2 center=mid?vec2(sign(q.x)*.00146,sign(q.y)*.889):sign(q.x)*vec2(1.7845,.889);
-		vec2 rv=q-center;
-		float rlen=length(rv);
-		if(mid){
-			// 中袋：实拍是两端圆弧包布库之间的暗色袋口，这里整块圆罩压成袋腔暗影，读起来就是洞口
-			float tm=smoothstep(.42,.86,face.y);
-			vec3 dk=vec3(.0145,.0135,.0125)*(.62+.46*tm)+vec3(.0035,.0045,.0035)*tm;
-			dk*=mix(.42,1.,smoothstep(-.045,.015,pos.y));
-			dk*=mix(.70,1.,smoothstep(.06,.10,rlen));
-			c=dk; EMISSION=dk*.85; rough=.86; spec=.05; METALLIC=.0;
-		}else{
-		vec2 odir=normalize(vec2(sign(q.x),sign(q.y)));
-		float outw=dot(normalize(rv+vec2(1e-5)),odir);
-		// 顶面判定只看朝上的面（鼓包曲面有坡度，不能按 |face.y| 归一）
-		float topf=smoothstep(.12,.42,face.y);
+		// 原版袋口皮革：中袋与四个角袋包边统一使用原版卡其牛皮色、三向皮纹与上下受光渐变。
 		vec3 w=pow(abs(face),vec3(5.));
 		w/=max(.001,dot(w,vec3(1.)));
-		vec3 pp=pos*9.0;
-		vec3 hide=texture(hide_grain,pp.zy).rgb*w.x+texture(hide_grain,pp.xz).rgb*w.y+texture(hide_grain,pp.xy).rgb*w.z;
+		vec3 p=pos*4.2;
+		vec3 hide=texture(hide_grain,p.zy).rgb*w.x+texture(hide_grain,p.xz).rgb*w.y+texture(hide_grain,p.xy).rgb*w.z;
 		float grain=dot(hide,vec3(.33,.51,.16))-(OUTPUT_IS_SRGB?.497:.224);
-		// 包布顶面：与台呢/库边同一色系与绒毛颗粒，袋口外缘鼓起、洞口边压暗
-		float napd=detail(q*vec2(1650.,2450.))*.070+detail(q*vec2(2450.,2450.))*.055+detail(vec2(q.x*600.,q.y*1650.))*.035;
-		float crown=smoothstep(.082,.100,rlen)*(1.-smoothstep(.114,.134,rlen));
-		vec3 cloth=vec3(.098,.176,.108)*(1.+napd*1.5);
-		cloth*=mix(.50,1.,smoothstep(.068,.094,rlen));
-		cloth*=.88+.24*crown;
-		// 球台外侧的牛皮拱边（pocket leather）：只在朝球台外侧的一段露出，做带衬垫的鼓面卷边
-		float outer_band=smoothstep(.112,.129,rlen)*smoothstep(-.15,.30,outw);
-		vec3 leather=vec3(.205,.140,.085);
-		float rt=clamp((rlen-.090)/(.134-.090),0.,1.);
-		float roll=sin(rt*3.14159265);
-		vec3 ltop=leather*(.70+.46*roll);
-		ltop*=mix(.60,1.,smoothstep(0.,.16,rt));
-		ltop*=mix(1.,.80,smoothstep(.80,1.,rt));
-		ltop+=vec3(.075,.055,.034)*pow(roll,3.0);
-		ltop*=1.+.14*grain;
-		float aa=max(.0005,fwidth(rlen)*1.2);
-		float stitch=(1.-smoothstep(.0004,.0013+aa,abs(rlen-.123)))*outer_band;
-		float dash=.55+.45*step(0.,sin(atan(rv.y,rv.x)*72.));
-		ltop=mix(ltop,vec3(.070,.045,.025),stitch*.70*dash);
-		vec3 topcol=mix(cloth,ltop,outer_band);
-		// 立面：内侧（朝台面）是包布绿袋角，朝球台外侧的裙边才是牛皮
-		float hy=clamp(pos.y/rail_top,0.,1.);
-		float bulge=sin(hy*3.14159265);
-		vec3 clothw=vec3(.094,.169,.104)*(1.+napd*1.3);
-		clothw*=mix(.58,1.,smoothstep(0.,.28,hy));
-		clothw*=.88+.16*bulge;
-		vec3 side_col=leather*(.62+.30*smoothstep(0.,.60,hy)+.16*bulge);
-		side_col*=1.+.08*grain;
-		side_col*=mix(.60,1.,smoothstep(0.,.012,pos.y));
-		vec3 wallbase=mix(clothw,side_col,smoothstep(.05,.40,outw));
-		// 洞口内壁/袋喉 → 近黑阴影
-		float inner_zone=1.-smoothstep(.094,.110,rlen);
-		vec3 cave=vec3(.013,.011,.010)*(1.-.45*smoothstep(.010,-.045,pos.y));
-		vec3 wallcol=mix(wallbase,cave,inner_zone);
-		vec3 col=mix(wallcol,topcol,topf);
-		col=mix(col,cave,smoothstep(.018,-.040,pos.y)*.94);
-		c=col;
-		EMISSION=c*(1.0+.10*crown*topf)+vec3(.003,.004,.003)*topf;
-		rough=topf>.5?mix(.94,.60,outer_band):.70; spec=.08+.08*topf*outer_band; METALLIC=.0;
-		}
+		float shade=.86+.14*smoothstep(-.012,rail_top,pos.y);
+		c=vec3(.886,.842,.754)*shade*(1.+.43*grain);
+		EMISSION=c*(1.-smoothstep(.004,rail_top,pos.y))*.16;
+		rough=clamp(.58-grain*.30,.42,.82);spec=.18;
 	}else if(kind==12){
 		// 袋口橡胶包边圈（RolledLip）：实拍世锦赛球台袋口的哑光黑橡胶内衬圈，与台呢齐平、内沿沉入洞口
 		vec3 n=normalize(NORMAL);
