@@ -192,14 +192,6 @@ void fragment(){
 			c=vec3(.034,.030,.032);
 			rough=.78;spec=.08;EMISSION=vec3(0.);
 		}
-	
-		// 袋口空腔内露出的木面压成暗皮革，避免透过袋网看到棕色木格
-		bool mid_p=abs(q.x)<.5;
-		vec2 pc_p=mid_p?vec2(sign(q.x)*.00146,sign(q.y)*.889):vec2(sign(q.x)*1.7845,sign(q.y)*.889);
-		if(length(q-pc_p)<.122 && pos.y<.034){
-			c=vec3(.014,.014,.016);
-			rough=.86;spec=.05;EMISSION=vec3(0.);
-		}
 
 		vec2 lettering=vec2(sign(pos.z)*pos.x-.89225,-pos.y-.049)/vec2(.48,.054)+.5;
 		if(abs(pos.z)>.94 && sign(pos.z)*fn.z>.5 && max(abs(lettering.x-.5),abs(lettering.y-.5))<.5){
