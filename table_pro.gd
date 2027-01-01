@@ -4,7 +4,7 @@ const FILE: = "res://assets/table_ultra_data.bin"
 const Finish: = preload("res://table_finish.gdshader")
 const Physics: = preload("res://table_physics.gd")
 const RAIL_TOP: = 0.039018
-const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 12, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
+const TYPES: = {"Baize": 1, "Rosewood": 2, "Collars": 4, "Cushions": 5, "RolledLip": 5, "Spots": 7, "Weave": 9, "Hardware": 10, "Bracket": 11}
 
 static func load_table() -> Node3D:
 
@@ -136,9 +136,6 @@ static func prepare(root: Node3D) -> bool:
 
 		if kind in [1, 2, 4, 5, 7, 9, 10, 11]:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if key == "RolledLip":
-			# v5.3.7：实拍世锦赛袋口没有这一圈凸起黑边，袋口由台呢包布袋角 + 暗袋喉构成。
-			part.visible = false
 
 	for tier in [Vector3(3.43, 0.119, 1.66), Vector3(3.45, 0.012, 1.68), Vector3(3.438, 0.006, 1.668)]:
 		var fascia: = MeshInstance3D.new()
