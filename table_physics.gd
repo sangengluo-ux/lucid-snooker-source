@@ -10,29 +10,19 @@ const SPOTS: = [
 	Vector2(BAULK_X, D_RADIUS), Vector2(BAULK_X, - D_RADIUS), Vector2(BAULK_X, 0.0), 
 	Vector2.ZERO, Vector2(HALF_LENGTH / 2.0, 0.0), Vector2(HALF_LENGTH - 0.324, 0.0)
 ]
-# 职业比赛标准袋口（WPBSA 规格模板）：角袋 84.15mm、中袋 99.21mm。
-# v5.3.8 从 v5.2.9 的游戏手感放宽值（角袋 96mm、中袋 110mm）取回 v5.1.4 的标准尺寸。
-const CORNER_MOUTH: = 0.08415
-const SIDE_MOUTH: = 0.09921
-# 库边收口：让库边线段靠近袋口的那一端（袋口鼻尖）正好落在物理袋角的起点上。
-const CORNER_GAP: = CORNER_MOUTH * 0.70710678
-const SIDE_GAP: = SIDE_MOUTH * 0.5
-const JAW_DEPTH: = 0.090
-const JAW_THROAT: = 0.012
-const JAW_SEGMENTS: = 12
-const CORNER_TAPER: = 0.0008
-const SIDE_TAPER: = 0.0006
-const CORNER_FLARE: = 0.034
-const SIDE_FLARE: = 0.024
+# v5.3.9 按用户要求把球桌切回最原始那代（v5.0.2 / 莫里斯那代）的物理袋口与旧折线袋角。
+# CORNER_GAP / SIDE_GAP 为库边在袋口处的收口起点；SIDE_POCKET / CORNER_POCKET 为袋口判定参数。
+const CORNER_GAP: = 0.111
+const SIDE_GAP: = 0.094
 const SUBSTEPS: = 8
 const STOP_SPEED: = 0.0005
 const SLIDING_FRICTION: = 1.18
 const SPIN_LIMIT: = 0.8
 const CUSHION_FRICTION: = 0.14
 
-# x: 袋口两鼻之间宽度；y: 捕获/阴影判定半径；z: 0；w: 袋角回弹。
-const SIDE_POCKET: = Vector4(SIDE_MOUTH, SIDE_MOUTH * 0.5, 0.0, 0.65)
-const CORNER_POCKET: = Vector4(CORNER_MOUTH, CORNER_MOUTH * 0.5, 0.0, 0.70)
+# x: 袋口两鼻之间宽度；y: 捕获/阴影判定半径；z: 袋口中心内缩深度；w: 袋角回弹（最原始 v5.0.2 值）。
+const SIDE_POCKET: = Vector4(0.094, 0.047, 0.046, 0.68)
+const CORNER_POCKET: = Vector4(0.1, 0.05, 0.048, 0.74)
 
 const SIDE_CAPTURE: = Vector4(0.18, 4.4, 0.12, 0.005)
 const CORNER_CAPTURE: = Vector4(0.23, 3.05, 0.37, 0.02)
@@ -97,49 +87,38 @@ func _init() -> void :
 		rails.append(Vector4( - HALF_LENGTH + CORNER_GAP, z, - SIDE_GAP, z))
 		rails.append(Vector4(SIDE_GAP, z, HALF_LENGTH - CORNER_GAP, z))
 		rails.append(Vector4(x, - HALF_WIDTH + CORNER_GAP, x, HALF_WIDTH - CORNER_GAP))
-	for index in POCKETS.size():
-		_build_jaws(index)
+	for rail in rails:
+		var a: = Vector2(rail.x, rail.y)
+		var b: = Vector2(rail.z, rail.w)
+		var along: = a.direction_to(b)
+		var outward: = rail_outward(a, b)
+		var start: = _jaw(a, - along, outward)
+		var finish: = _jaw(b, along, outward)
+		var profile: = PackedVector2Array()
+		for i in range(start.size() - 1, - 1, - 1):
+			profile.append(start[i])
+		profile.append_array(finish)
+		rail_profiles.append(profile)
+		for i in range(profile.size() - 1):
+			if i == start.size() - 1:
+				continue
+			var p: = profile[i]
+			var q: = profile[i + 1]
+			jaws.append(Vector4(p.x, p.y, q.x, q.y))
+			jaw_pockets.append(_nearest_pocket((p + q) * 0.5))
+			var inward: = p.direction_to(q).orthogonal()
+			jaw_inward.append( - inward if inward.dot(outward) > 0.0 else inward)
 
-func _build_jaws(index: int) -> void :
-	# WPBSA 风格：两鼻间袋口为官方宽度，向里先略收至喉部，再圆滑外扩成喇叭形袋腔。
-	var center: = pocket_center(index)
-	var outward: = pocket_outward(index)
-	var tangent: = outward.orthogonal()
-	var profile: = pocket_profile(index)
-	var half: = profile.x * 0.5
-	var corner: = not is_middle_pocket(index)
-	var taper: = CORNER_TAPER if corner else SIDE_TAPER
-	var flare: = CORNER_FLARE if corner else SIDE_FLARE
-	for side: float in [ - 1.0, 1.0]:
-		var points: = PackedVector2Array()
-		for i in range(JAW_SEGMENTS + 1):
-			var depth: float
-			var lateral: float
-			if i <= 3:
-				var u: = float(i) / 3.0
-				depth = JAW_THROAT * u
-				lateral = half - taper * u
-			else:
-				var u: = float(i - 3) / float(JAW_SEGMENTS - 3)
-				depth = lerpf(JAW_THROAT, JAW_DEPTH, u)
-				lateral = half - taper + (taper + flare) * smoothstep(0.0, 1.0, u)
-			points.append(center + outward * depth + tangent * (lateral * side))
-		_append_jaw(points, index)
+static func _jaw(start: Vector2, toward: Vector2, outward: Vector2) -> PackedVector2Array:
 
-func _append_jaw(points: PackedVector2Array, index: int) -> void :
-	var center: = pocket_center(index)
-	var outward: = pocket_outward(index)
-	for i in range(points.size() - 1):
-		var p: = points[i]
-		var q: = points[i + 1]
-		jaws.append(Vector4(p.x, p.y, q.x, q.y))
-		jaw_pockets.append(index)
-		var normal: = p.direction_to(q).orthogonal()
-		var middle: = (p + q) * 0.5
-		var reference: = center + outward * maxf(0.0, (middle - center).dot(outward))
-		if normal.dot(reference - middle) < 0.0:
-			normal = - normal
-		jaw_inward.append(normal)
+	const SIDE: = [94, 85, 78, 71, 65, 60, 56, 52, 49, 47, 45, 42, 40]
+	const CORNER: = [111, 95, 81, 68, 57, 47, 39, 32, 26, 23, 20, 14, 11]
+	const DEPTH: = [0, 2, 4, 8, 12, 17, 22, 28, 34, 38, 42, 48, 54]
+	var profile: = SIDE if absf(start.x) < 0.1 else CORNER
+	var path: = PackedVector2Array()
+	for i in range(13):
+		path.append(start + toward * ((profile[0] - profile[i]) * 0.001) + outward * (DEPTH[i] * 0.001))
+	return path
 
 static func rail_outward(a: Vector2, b: Vector2) -> Vector2:
 	var middle: = (a + b) * 0.5
@@ -153,28 +132,7 @@ static func pocket_outward(index: int) -> Vector2:
 	return Vector2(signf(edge.x), signf(edge.y)).normalized()
 
 static func pocket_center(index: int) -> Vector2:
-	# 袋口中心：中袋在台边中点；角袋在两颗库鼻连线中点（朝台内收 CORNER_GAP / 2）。
-	if is_middle_pocket(index):
-		return POCKETS[index]
-	var edge: Vector2 = POCKETS[index]
-	return edge + Vector2( - signf(edge.x), - signf(edge.y)) * (CORNER_GAP * 0.5)
-
-static func pocket_local(index: int, point: Vector2) -> Vector2:
-	# x: 越过袋口线的深度（向外为正）；y: 沿袋口线的横向偏移。
-	var relative: = point - pocket_center(index)
-	var normal: = pocket_outward(index)
-	return Vector2(relative.dot(normal), relative.dot(normal.orthogonal()))
-
-static func pocket_half_width(index: int, depth: float) -> float:
-	var profile: = pocket_profile(index)
-	var half: = profile.x * 0.5
-	var corner: = not is_middle_pocket(index)
-	var taper: = CORNER_TAPER if corner else SIDE_TAPER
-	var flare: = CORNER_FLARE if corner else SIDE_FLARE
-	if depth <= JAW_THROAT:
-		return half - taper * clampf(depth / JAW_THROAT, 0.0, 1.0)
-	var u: = clampf((depth - JAW_THROAT) / (JAW_DEPTH - JAW_THROAT), 0.0, 1.0)
-	return half - taper + (taper + flare) * smoothstep(0.0, 1.0, u)
+	return POCKETS[index] + pocket_outward(index) * pocket_profile(index).z
 
 static func pocket_profile(index: int) -> Vector4:
 	return SIDE_POCKET if is_middle_pocket(index) else CORNER_POCKET
@@ -201,8 +159,7 @@ static func opening_radius(index: int, point: Vector2) -> float:
 	return point.distance_to(pocket_center(index)) / pocket_profile(index).y
 
 static func catches_at(index: int, point: Vector2) -> bool:
-	var local: = pocket_local(index, point)
-	return absf(local.x) <= 0.025 and absf(local.y) <= pocket_half_width(index, maxf(local.x, 0.0))
+	return opening_radius(index, point) <= DROP_SCALE
 
 func reset(positions: Array[Vector2], values: Array[int] = []) -> void :
 	balls.clear()
@@ -375,34 +332,63 @@ func _apply_cloth(ball: Ball, dt: float) -> void :
 
 func _check_pocket(ball: Ball, dt: float) -> void :
 	var index: = _nearest_pocket(ball.location)
-	var local: = pocket_local(index, ball.location)
+	var radius: = opening_radius(index, ball.location)
+	var center: = pocket_center(index)
 	var axis: = pocket_outward(index)
+	var offset: = ball.location - center
+	if radius > 0.93 and offset.dot(axis) > 0 and absf(offset.dot(axis.orthogonal())) < pocket_axes(index).x:
+
+		var inward: = - offset.normalized()
+		var approach: = ball.velocity.dot(inward)
+		if approach < 0:
+			if trace_contacts:
+				contact_log.append({"substep": trace_step, "ball": balls.find(ball), "position": ball.location, "velocity": ball.velocity, "normal": inward, "pocket": index, "jaw": -1})
+			ball.lip_speed = maxf(ball.lip_speed, - approach)
+			ball.velocity -= inward * approach * 1.55
+			ball.roll = ball.roll.lerp(ball.velocity, 0.55)
+		ball.location = center + offset * (0.93 / radius)
+		radius = opening_radius(index, ball.location)
 	var corner: = not is_middle_pocket(index)
-	var speed: = ball.velocity.length()
-	# 球心越过两库鼻连线后开始受袋口重力约束：慢球刚过袋口线就落，快球需要再进深一点，
-	# 但都在真实袋口宽度与喇叭形袋腔以内判定，不再要求球心滚到台角外面才捕获。
-	var drop_depth: = lerpf(0.0015, 0.014, smoothstep(0.12, 2.8, speed)) if corner else lerpf(0.002, 0.016, smoothstep(0.12, 2.8, speed))
-	var half_width: = pocket_half_width(index, maxf(local.x, 0.0)) + 0.002
-	if local.x > drop_depth and absf(local.y) <= half_width:
+	var slow: = 1.0 - smoothstep(0.08, 0.45, ball.velocity.length())
+	var drop: = 0.88 + 0.05 * slow if corner else 0.82 + 0.10 * slow
+	if radius <= drop:
+
+		var speed: = ball.velocity.length()
 		var direct: = maxf(0.0, ball.velocity.dot(axis))
 		var strength: = maxf(ball.lip_speed, speed * 0.55 + direct * 0.45)
-		_note_impact(ball.location, strength, 4)
+		_note_impact(ball.location, strength, 2)
 		ball.lip_speed = 0.0
 		ball.falling = 0.0
 		ball.velocity = Vector2.ZERO
 		ball.roll = Vector2.ZERO
 		ball.side_spin = 0.0
+	elif radius < 1.0:
+
+		# 只有球心已经越过台边、且处在袋口中间净空区时，才让重力把球送进袋。
+		# 碰到袋角皮头的慢球不会再被从台边吸走，而是按袋角弹性向外回弹。
+		var edge_depth: float = (ball.location - POCKETS[index]).dot(axis)
+		var lateral_offset: float = absf(offset.dot(axis.orthogonal()))
+		var clear_half_width: float = maxf(0.008, pocket_axes(index).x - BALL_RADIUS * 0.72)
+		if edge_depth > 0.0 and lateral_offset < clear_half_width:
+			var settle: float = 1.0 - smoothstep(0.15, 0.9, ball.velocity.length())
+			var pull: float = (0.55 + 1.65 * (1.0 - radius)) * (0.65 + 0.35 * settle)
+			var downhill: = ball.location.direction_to(center)
+			var impulse: = downhill * pull * dt
+			ball.velocity += impulse
+			ball.roll += impulse
 
 func _keep_ball_on_bed(ball: Ball) -> void :
-	var pocket: = _nearest_pocket(ball.location)
-	var local: = pocket_local(pocket, ball.location)
+	if opening_radius(_nearest_pocket(ball.location), ball.location) < 1.0:
+		return
 	var x_limit: = HALF_LENGTH - BALL_RADIUS
 	var z_limit: = HALF_WIDTH - BALL_RADIUS
 	var near_corner: = absf(ball.location.x) > HALF_LENGTH - CORNER_GAP and absf(ball.location.y) > HALF_WIDTH - CORNER_GAP
 	var near_middle: = absf(ball.location.x) < SIDE_GAP
 	if near_corner or near_middle:
-		var corridor: = pocket_half_width(pocket, maxf(local.x, 0.0)) + BALL_RADIUS * 0.5
-		if local.x > 0.02 and absf(local.y) > corridor:
+		var pocket: = _nearest_pocket(ball.location)
+		var normal: = pocket_outward(pocket)
+		var offset: = ball.location - pocket_center(pocket)
+		if offset.dot(normal) > 0.0 and absf(offset.dot(normal.orthogonal())) > pocket_axes(pocket).x + BALL_RADIUS * 0.12:
 			near_corner = false
 			near_middle = false
 	if not near_corner and absf(ball.location.x) > x_limit:
@@ -435,6 +421,9 @@ func _collide_rails(ball: Ball) -> void :
 				best = dist
 				nearest = i
 		if nearest >= 0:
+			var id: = jaw_pockets[nearest]
+			if not is_middle_pocket(id) and opening_radius(id, ball.location) < 0.98:
+				continue
 			_collide_segment(ball, jaws[nearest], jaw_inward[nearest], jaw_pockets[nearest])
 
 func _collide_segment(ball: Ball, segment: Vector4, inward: Vector2, pocket: = -1) -> void :
@@ -475,13 +464,13 @@ func _collide_segment(ball: Ball, segment: Vector4, inward: Vector2, pocket: = -
 
 			bounce *= lerpf(0.935, 0.825, smoothstep(0.25, 3.6, - approach))
 		if pocket >= 0:
-			# 袋角皮头比库边更吸振：慢球擦角会被软化送向袋内，而不是硬弹回台面。
-			bounce *= lerpf(0.72, 1.0, smoothstep(0.06, 1.25, - approach))
+			# 袋角皮头保留足够的回弹，慢速擦到袋角会弹回台面，而不是被“吃掉”速度。
+			bounce *= lerpf(0.76, 1.0, smoothstep(0.06, 1.25, - approach))
 		if pocket >= 0 and not is_middle_pocket(pocket):
 			var into: = ball.velocity.dot(ball.location.direction_to(pocket_center(pocket)))
 			if into > 0.0:
 				var graze: = clampf( - approach / maxf(0.001, ball.velocity.length()), 0.0, 1.0)
-				bounce *= lerpf(0.64, 0.94, smoothstep(0.25, 0.86, graze))
+				bounce *= lerpf(0.70, 0.95, smoothstep(0.25, 0.86, graze))
 		var friction: = CUSHION_FRICTION if pocket < 0 else pocket_capture(pocket).x
 		var friction_limit: = - approach * (1.0 + bounce) * friction
 		var friction_impulse: = clampf( - slip / 3.5, - friction_limit, friction_limit)
