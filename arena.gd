@@ -128,10 +128,11 @@ func _process(delta: float) -> void :
 			mat.set_shader_parameter("blend", smoothstep(0.0, 2.0, elapsed))
 
 func _perimeter(rim: Array) -> void :
+	var board: = _led_board_texture()
 	for key in ["Home", "A", "B", "C"]:
 		posters.append(_print(key + (".jpg" if key in ["B"] else ".png"), Color.WHITE).albedo_texture)
 	var led: = Shader.new()
-	led.code = "\r\nshader_type spatial;\r\nrender_mode unshaded, fog_disabled, cull_disabled;\r\nuniform sampler2D prior : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform sampler2D poster : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform float span;\r\nuniform vec2 portion;\r\nuniform float blend = 1.;\r\nvec3 screen_image(sampler2D tex, vec2 coords){\r\n\tvec2 dims=vec2(textureSize(tex,0));\r\n\tfloat aspect=dims.x/dims.y;\r\n\tfloat count=max(1.,round(span/aspect));\r\n\tvec2 scale=vec2(count,1.);\r\n\tvec2 p=vec2(fract(coords.x*count),coords.y);\r\n\treturn textureGrad(tex,p,dFdx(coords)*scale,dFdy(coords)*scale).rgb;\r\n}\r\nvoid fragment(){\r\n\tfloat along=portion.x+UV.x*portion.y;\r\n\tvec2 st=vec2(FRONT_FACING?along:1.-along,UV.y);\r\n\tvec3 c=mix(screen_image(prior,st),screen_image(poster,st),blend);\r\n\tc=pow(max(c,vec3(0.)),vec3(1.40));\r\n\tc=mix(vec3(dot(c,vec3(.299,.587,.114))),c,1.28)*.60;\r\n\tc*=vec3(.93,.96,1.05)*(.955+.045*sin(UV.y*620.));\r\n\tfloat edge=min(UV.y,1.-UV.y);\r\n\tc=mix(vec3(.02,.025,.045),c,smoothstep(.019,.022,edge));\r\n\tfloat d=abs(edge-.024);\r\n\tfloat aa=max(.001,fwidth(edge)*.6);\r\n\tALBEDO=mix(c+vec3(.018,.12,.42)*exp(-d*42.),vec3(.34,.64,.96),1.-smoothstep(.009-aa,.009+aa,d));\r\n}\r\n"
+	led.code = "\r\nshader_type spatial;\r\nrender_mode unshaded, fog_disabled, cull_disabled;\r\nuniform sampler2D prior : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform sampler2D poster : source_color, filter_linear_mipmap_anisotropic, repeat_disable;\r\nuniform float span;\r\nuniform vec2 portion;\r\nuniform float blend = 1.;\r\nvec3 screen_image(sampler2D tex, vec2 coords){\r\n\tvec2 dims=vec2(textureSize(tex,0));\r\n\tfloat aspect=dims.x/dims.y;\r\n\tfloat count=max(1.,round(span/aspect));\r\n\tvec2 scale=vec2(count,1.);\r\n\tvec2 p=vec2(fract(coords.x*count),coords.y);\r\n\treturn textureGrad(tex,p,dFdx(coords)*scale,dFdy(coords)*scale).rgb;\r\n}\r\nvoid fragment(){\r\n\tfloat along=portion.x+UV.x*portion.y;\r\n\tvec2 st=vec2(FRONT_FACING?along:1.-along,UV.y);\r\n\tvec3 c=mix(screen_image(prior,st),screen_image(poster,st),blend);\r\n\tc=pow(max(c,vec3(0.)),vec3(1.40));\r\n\tc=mix(vec3(dot(c,vec3(.299,.587,.114))),c,.42)*.52;\r\n\tc*=vec3(.93,.96,1.05)*(.955+.045*sin(UV.y*620.));\r\n\tfloat edge=min(UV.y,1.-UV.y);\r\n\tc=mix(vec3(.02,.025,.045),c,smoothstep(.019,.022,edge));\r\n\tfloat d=abs(edge-.024);\r\n\tfloat aa=max(.001,fwidth(edge)*.6);\r\n\tALBEDO=mix(c+vec3(.018,.12,.42)*exp(-d*42.),vec3(.34,.64,.96),1.-smoothstep(.009-aa,.009+aa,d));\r\n}\r\n"
 
 
 
@@ -174,8 +175,8 @@ func _perimeter(rim: Array) -> void :
 		var width = a.distance_to(b)
 		var mat: = ShaderMaterial.new()
 		mat.shader = led
-		mat.set_shader_parameter("poster", posters[0])
-		mat.set_shader_parameter("prior", posters[0])
+		mat.set_shader_parameter("poster", board)
+		mat.set_shader_parameter("prior", board)
 		var extent: float = width
 		var start: = 0.0
 		if i >= 6:
@@ -185,13 +186,39 @@ func _perimeter(rim: Array) -> void :
 			extent += other
 			if k == 1 or k == 2: start = other
 		mat.set_shader_parameter("portion", Vector2(start / extent, width / extent))
-		mat.set_shader_parameter("span", extent / 0.94)
-		walls.append(mat)
+		mat.set_shader_parameter("span", extent / 0.62)
+		# 围屏固定为世锦赛字标板，不加入旧插画轮播列表，避免 20 秒后被旧贴图覆盖。
 		var quad: = QuadMesh.new()
-		quad.size = Vector2(width + 0.003, 0.94)
+		quad.size = Vector2(width + 0.003, 0.62)
 		var face = _panel("Board" + str(i), quad, mat)
-		face.position = Vector3(mid.x, FLOOR_Y + 0.47, mid.y)
+		face.position = Vector3(mid.x, FLOOR_Y + 0.31, mid.y)
 		face.rotation.y = - (b - a).angle()
+
+func _led_board_texture() -> Texture2D:
+	# 世锦赛式围屏：深藏青底板 + 金色赛事字标，替换原先的卡通插画贴图。
+	var vp: = SubViewport.new()
+	vp.size = Vector2i(640, 120)
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var bg: = ColorRect.new()
+	bg.color = Color("#080d18")
+	bg.size = Vector2(640, 120)
+	vp.add_child(bg)
+	var font: = SystemFont.new()
+	font.font_names = PackedStringArray(["Microsoft YaHei", "Arial"])
+	font.font_weight = 700
+	var label: = Label.new()
+	label.text = "LUCID SNOOKER"
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", 46)
+	label.add_theme_color_override("font_color", Color("#f2d7a3"))
+	label.position = Vector2(0, 30)
+	label.size = Vector2(640, 60)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vp.add_child(label)
+	add_child(vp)
+	return vp.get_texture()
 
 func _cup() -> void :
 	var f: = FileAccess.open("res://media/cup.bin", FileAccess.READ)
@@ -762,13 +789,9 @@ func _seating():
 		push_error("Seat load failed")
 		return
 	var sofa: = doc.generate_scene(state) as Node3D
-	var aux: = GLTFState.new()
-	if doc.append_from_buffer(FileAccess.get_file_as_bytes("res://media/side.bin"), "", aux) != OK:
-		push_error("Side table load failed")
-		return
-	var tea: = doc.generate_scene(aux) as Node3D
 	var textile: = Shader.new()
-	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tfloat rim=pow(1.-abs(dot(NORMAL,VIEW)),3.);\r\n\tvec3 col=tone*weave*(.7+.3*smoothstep(-.83,-.30,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*(.24+.11*rim);\r\n\tROUGHNESS=.86;SPECULAR=.14;\r\n}\r\n"
+	# 绒面：去掉 rim 掠射自发光，避免转动视角时椅背和边缘闪出亮斑/闪点；自发光固定为 ALBEDO*.24。
+	textile.code = "\r\nshader_type spatial;\r\nrender_mode cull_disabled;\r\nvarying vec3 pt;\r\nuniform vec3 tone;\r\nvoid vertex(){pt=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}\r\nvoid fragment(){\r\n\tvec2 v=vec2(pt.x+pt.z*.71,pt.y+pt.z*.63)*730.;\r\n\tfloat speck=fract(52.982*fract(dot(floor(v),vec2(.06711,.00583))))-.5;\r\n\tfloat weave=1.+.13*speck*(1.-smoothstep(.55,2.,length(fwidth(v))));\r\n\tvec3 col=tone*weave*(.7+.3*smoothstep(-.83,-.30,pt.y));\r\n\tALBEDO=OUTPUT_IS_SRGB?col:pow(col,vec3(2.2));\r\n\tEMISSION=ALBEDO*.24;\r\n\tROUGHNESS=.95;SPECULAR=.05;\r\n}\r\n"
 
 
 
@@ -816,38 +839,25 @@ func _seating():
 		pillow.position = Vector3(0, 0.451, - 0.159)
 		pillow.rotation = Vector3( - 0.27, 0.025, - 0.045)
 		pivot.add_child(pillow)
-		_build_chair_character(pillow, chair_index, theme)
-		var desk: = tea.duplicate() as Node3D
-		add_child(desk)
-		desk.position = Vector3(2.1 * side, FLOOR_Y - 0.018, 4.27)
-		desk.scale = Vector3.ONE * 0.00093
-	tea.free()
+		# 世锦赛选手椅：保留素色靠垫，不再叠加卡通五官和角。
+		# 侧桌（media/side.bin）按旧分支做法撤掉：暗场里只剩悬空的金色圆饼，且压住「LUCID SNOOKER」字标。
 	sofa.free()
 
 func _color_vector(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
 func _chair_theme(index: int) -> Dictionary:
+	# 世锦赛选手座椅：深藏青绒面 + 深蓝靠垫，不再是卡通角色造型。
 	if index == 0:
 		return {
-			"node_name": "PinkBeanChair",
-			"base": Color("#ee9fbe"),
-			"cushion": Color("#ffd9e7"),
-			"belly": Color("#fff5f7"),
-			"dark": Color("#402637"),
-			"accent": Color("#8057b8"),
-			"blush": Color("#f0719d"),
-			"tongue": Color("#ff8b91")
+			"node_name": "PlayerChairA",
+			"base": Color("#2f4569"),
+			"cushion": Color("#263858")
 		}
 	return {
-		"node_name": "WhiteYetiChair",
-		"base": Color("#eaf6fb"),
-		"cushion": Color("#ffffff"),
-		"belly": Color("#d9f0fb"),
-		"dark": Color("#2e526d"),
-		"accent": Color("#9ed8f2"),
-		"blush": Color("#b9e6f7"),
-		"nose": Color("#f2a93b")
+		"node_name": "PlayerChairB",
+		"base": Color("#33496e"),
+		"cushion": Color("#2a3b5c")
 	}
 
 func _chair_ellipsoid(parent: Node3D, at: Vector3, half_size: Vector3, color: Color) -> MeshInstance3D:
