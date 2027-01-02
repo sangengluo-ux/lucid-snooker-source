@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+// 光滑凸面球体不接收阴影贴图：避免近景出现球面横向阴影摩尔纹；台球仍由材质高光与 N·L 明暗表现圆润表面，接触阴影由现有阴影贴片负责。
+render_mode diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
 // 树脂台球材质：在保留现有灯光能量的前提下，用材质本身的高清漆层、
 // 反射探针和顶部条灯的长条高光，贴近 PCOL 参考的球面质感。
