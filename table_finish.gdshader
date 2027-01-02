@@ -51,8 +51,8 @@ void fragment(){
 			nap+=detail(vec2(uv.x*105.,uv.y*1450.))*.022;
 			nap+=detail(vec2(uv.x*46.,uv.y*520.))*.010;
 		}
-		// 亮祖母绿台呢底色（对照参考实拍取样：中景约 RGB 38,118,51）
-		c=vec3(.098,.176,.108)*(1.+nap*1.55);
+		// 2026 决赛转播色卡台呢（colorcard_wc2026_lighting.json，三块净台呢均值 #21831a）标定
+		c=vec3(.098,.242,.066)*(1.+nap*1.55);
 		// 绒面方向光泽：沿台长纤维方向的视角掠射泛光，近景不再是均匀麻布感。
 		vec3 nrm=normalize(NORMAL);
 		vec3 vdir3=normalize(VIEW);

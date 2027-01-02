@@ -11,6 +11,8 @@ uniform float excite = 0.0;
 uniform float mirror_x = 0.0;
 uniform float seed = 0.0;
 uniform float look = 0.0;
+uniform vec3 stage_tint = vec3(1.0);
+uniform float stage_gain = 1.0;
 
 varying float v_row;
 
@@ -82,5 +84,7 @@ void fragment() {
 	float ex = min(uv.x, 1.0 - uv.x);
 	c *= mix(0.55, 1.0, smoothstep(0.0, 0.035, ex));
 
+	// 2026 决赛转播观众席光色（按 visual_audit/colorcard_wc2026_lighting.json 采样目标标定）
+	c *= stage_tint * stage_gain;
 	ALBEDO = c * dim;
 }

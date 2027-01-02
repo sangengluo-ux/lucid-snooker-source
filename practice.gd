@@ -14,6 +14,7 @@ const OnlineLobbyScript: = preload("res://online_lobby.gd")
 const AimGeometry: = preload("res://aim_geometry.gd")
 const MatchAudio: = preload("res://match_audio.gd")
 const Director: = preload("res://camera_director.gd")
+const Broadcast: = preload("res://broadcast_camera.gd")
 const UI: = preload("res://ui_theme.gd")
 const PREVIEW_POWER: = 0.6
 const AI_STROKE_TIME: = 0.24
@@ -145,6 +146,8 @@ var cinematic: = true
 var quick_shot: = false
 var camera_mode_button
 var broadcast_button
+var broadcast_camera_option
+var broadcast_camera_index: = 0
 var broadcast_view: = true
 var camera_attributes: CameraAttributesPractical
 var shot_view: = false
@@ -1156,15 +1159,21 @@ func _update_camera() -> void :
 	var overview_eye: Vector3
 	var overview_target: Vector3 = orbit_target
 	var overview_fov: float = 50.0
+	var overview_lamp: = true
 	if broadcast_view:
-		# 电视转播主机位：退到球台端线后方、贴近看台高度，用长焦压缩纵深，
-		# 让近端库边、整张球台和远处观众席进入同一画面，同时保留原有的旋转/缩放自由视角。
-		var focus: = Vector3(0.12, 0.02, 0.0).rotated(Vector3.UP, observation_yaw)
-		overview_target = focus + orbit_target
-		var offset: = Vector3(-5.17, 1.28 + orbit_pitch * 0.92, 0.30).rotated(Vector3.UP, observation_yaw)
+		# 转播固定机位：默认斜侧高位（2026 决赛参考帧），可切换预设；鼠标拖动/滚轮仍在选定机位上环绕缩放。
+		var presets: = Broadcast.fixed_presets()
+		var preset: Dictionary = presets[clampi(broadcast_camera_index, 0, presets.size() - 1)]
+		var base_target: Vector3 = preset.target
+		var base_eye: Vector3 = preset.position
+		overview_lamp = bool(preset.get("lamp_visible", true))
+		var focus: = base_target + orbit_target.rotated(Vector3.UP, observation_yaw)
+		overview_target = focus
+		var offset: = (base_eye - base_target).rotated(Vector3.UP, observation_yaw)
+		offset.y += orbit_pitch * 0.92
 		overview_eye = overview_target + offset * observation_distance
 		overview_eye.y = maxf(overview_eye.y, 0.28)
-		overview_fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(30.5 * 0.5)) * maxf(1.0, 1.6 / maxf(aspect, 0.01))))
+		overview_fov = Broadcast.fov_from_focal(float(preset.get("focal", 58.0))) * maxf(1.0, 1.6 / maxf(aspect, 0.01))
 	else:
 		overview_eye = Vector3(-3.62, 2.72 + orbit_pitch, 2.86).rotated(Vector3.UP, observation_yaw)
 		overview_eye *= observation_distance * maxf(1.0, 1.46 / maxf(aspect, 0.01))
@@ -1202,7 +1211,7 @@ func _update_camera() -> void :
 	if stance_camera_blend < 1.0:
 		camera.fov = lerpf(stance_fov_from, camera.fov, smoothstep(0.0, 1.0, stance_camera_blend))
 	camera.global_transform = stance_camera_from.interpolate_with(desired, smoothstep(0.0, 1.0, stance_camera_blend)) if stance_camera_blend < 1.0 else desired
-	camera.set_cull_mask_value(2, view_progress < 0.05 or (view_progress > 0.98 and stance_camera_blend > 0.98))
+	camera.set_cull_mask_value(2, (view_progress < 0.05 and overview_lamp) or (view_progress > 0.98 and stance_camera_blend > 0.98))
 
 func _smooth_observation_camera(delta: float) -> void :
 	var changed: = false
@@ -2840,6 +2849,20 @@ func _build_settings_panel(screen: Control) -> void :
 	view_group.add_child(camera_mode_button)
 	broadcast_button = UI.make_toggle_row("转播画面", broadcast_view, _toggle_broadcast, "自动切换的电视转播机位")
 	view_group.add_child(broadcast_button)
+	var camera_row: = HBoxContainer.new()
+	camera_row.add_theme_constant_override("separation", 10)
+	camera_row.custom_minimum_size.y = 44
+	view_group.add_child(camera_row)
+	var camera_label: = _label(camera_row, "固定机位", 15, UI.IVORY)
+	camera_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	broadcast_camera_option = OptionButton.new()
+	for preset in Broadcast.fixed_presets():
+		broadcast_camera_option.add_item(str(preset.name))
+	UI.style_option(broadcast_camera_option, "hud", 14, 40)
+	broadcast_camera_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	broadcast_camera_option.item_selected.connect(_select_broadcast_camera)
+	camera_row.add_child(broadcast_camera_option)
 
 	# 辅助线
 	var line_group: = _settings_group(left, "辅助线")
@@ -3015,14 +3038,30 @@ func _load_cue_path_setting() -> void :
 
 func _load_broadcast_setting() -> void :
 	broadcast_view = bool(library.data.get_value("view", "broadcast", true))
+	broadcast_camera_index = clampi(int(library.data.get_value("view", "broadcast_camera", 0)), 0, Broadcast.fixed_presets().size() - 1)
 	if broadcast_button != null:
 		broadcast_button.set_on(broadcast_view)
+	if broadcast_camera_option != null:
+		broadcast_camera_option.select(broadcast_camera_index)
 
 func _toggle_broadcast() -> void :
 	broadcast_view = not broadcast_view
 	if broadcast_button != null:
 		broadcast_button.set_on(broadcast_view)
 	library.store_value("view", "broadcast", broadcast_view)
+	_update_camera()
+
+func _select_broadcast_camera(index: int) -> void :
+	broadcast_camera_index = clampi(index, 0, Broadcast.fixed_presets().size() - 1)
+	if broadcast_camera_option != null:
+		broadcast_camera_option.select(broadcast_camera_index)
+	observation_yaw = 0.0
+	observation_distance = 1.0
+	observation_distance_target = 1.0
+	orbit_pitch = 0.0
+	orbit_target = Vector3.ZERO
+	orbit_target_target = Vector3.ZERO
+	library.store_value("view", "broadcast_camera", broadcast_camera_index)
 	_update_camera()
 
 func _use_layout(title: String, points: Array[Vector2], values: Array[int]) -> void :

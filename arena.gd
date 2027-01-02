@@ -33,8 +33,8 @@ func _ready() -> void :
 	for side: float in [-1.0, 1.0]:
 		var ambience: = OmniLight3D.new()
 		ambience.position = Vector3(0.8, 1.7, side * 3.96)
-		ambience.light_color = Color("#d89a5a")
-		ambience.light_energy = 0.16
+		ambience.light_color = Color("#b478c0")
+		ambience.light_energy = 0.14
 		ambience.omni_range = 5.2
 		add_child(ambience)
 
@@ -297,6 +297,8 @@ func _make_crowd_mat(tex: Texture2D, mirror: bool, seed: float, dim: float) -> S
 	mat.set_shader_parameter("dim", dim)
 	mat.set_shader_parameter("excite", 0.0)
 	mat.set_shader_parameter("look", 0.0)
+	mat.set_shader_parameter("stage_tint", Vector3(1.68, 1.0, 1.52))
+	mat.set_shader_parameter("stage_gain", 1.0)
 	_aud_mats.append(mat)
 	return mat
 

@@ -240,17 +240,17 @@ func _light_room() -> void :
 	var world: = WorldEnvironment.new()
 	var env: = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0c0d12")
+	env.background_color = Color("#0a0709")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#6e7488")
-	env.ambient_light_energy = 0.25
+	env.ambient_light_color = Color("#7a6684")
+	env.ambient_light_energy = 0.16
 	# 赛事转播色调：ACES 高光滚降 + 轻微对比，让灯下的台呢和球更立体，暗部保持冷调层次。
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.08
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.02
+	env.adjustment_saturation = 1.05
 	env.glow_enabled = true
 	env.glow_intensity = 0.24
 	env.glow_strength = 0.82
@@ -273,9 +273,9 @@ func _light_room() -> void :
 	env.ssao_ao_channel_affect = 0.35
 	# 场馆内极淡的冷色薄雾，只为远景观众席/射灯增加空气感，不遮挡球台与瞄准线。
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color("#93a6cf")
-	env.volumetric_fog_emission = Color("#0a0f1e")
+	env.volumetric_fog_density = 0.0045
+	env.volumetric_fog_albedo = Color("#b394c0")
+	env.volumetric_fog_emission = Color("#120a16")
 	env.volumetric_fog_anisotropy = 0.28
 	env.volumetric_fog_length = 30.0
 	env.volumetric_fog_detail_spread = 2.0
@@ -285,7 +285,7 @@ func _light_room() -> void :
 	var key: = DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-65, -32, 0)
 	key.light_color = Color("#ffe2bd")
-	key.light_energy = 0.16
+	key.light_energy = 0.20
 	key.light_specular = 0.7
 	key.shadow_enabled = true
 	key.shadow_bias = 0.003
@@ -293,8 +293,8 @@ func _light_room() -> void :
 	add_child(key)
 	var fill: = DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-36, 135, 0)
-	fill.light_color = Color("#8a6a52")
-	fill.light_energy = 0.19
+	fill.light_color = Color("#a85c8a")
+	fill.light_energy = 0.22
 	add_child(fill)
 	for x in [-1.04, 0.0, 1.04]:
 		var lamp: = SpotLight3D.new()
@@ -302,7 +302,7 @@ func _light_room() -> void :
 		lamp.position = Vector3(x, 1.31, 0.0)
 		lamp.look_at(Vector3(x * 0.8, 0.0, 0.0), Vector3.FORWARD)
 		lamp.light_color = Color("#fff6e8")
-		lamp.light_energy = 1.12
+		lamp.light_energy = 1.05
 		lamp.light_specular = 0.9
 		lamp.spot_range = 5.5
 		lamp.spot_angle = 58.0
